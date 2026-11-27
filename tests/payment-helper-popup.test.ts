@@ -11,6 +11,10 @@ let scripting: ReturnType<typeof vi.fn>;
 let getTab: ReturnType<typeof vi.fn>;
 let queryTabs: ReturnType<typeof vi.fn>;
 let runtimeMessage: ReturnType<typeof vi.fn>;
+let storageListener: (
+  changes: Record<string, any>,
+  area: string,
+) => Promise<void>;
 const el = (id: string) => window.document.getElementById(id) as any;
 const sample = {
   id: "popup-article",
@@ -79,7 +83,15 @@ beforeEach(async () => {
   vi.stubGlobal("document", window.document);
   vi.stubGlobal("location", window.location);
   vi.stubGlobal("chrome", {
-    storage: { session: storage(session), local: storage(local) },
+    storage: {
+      session: storage(session),
+      local: storage(local),
+      onChanged: {
+        addListener: (listener: typeof storageListener) => {
+          storageListener = listener;
+        },
+      },
+    },
     tabs: { get: getTab, query: queryTabs, create: vi.fn() },
     scripting: { executeScript: scripting },
     permissions: {
@@ -644,6 +656,66 @@ test("a successfully recorded article shows its reference instead of asking for 
     "Already recorded in OTEManager with reference 20260102030405000001",
   );
   expect(el("warnings").textContent).not.toMatch(/reconcile/i);
+});
+
+test("live payments immediately select the next unpaid article and Prepare can leave the recorded receipt", async () => {
+  const origin = "https://manager.example.test";
+  const live = {
+    status: "payments",
+    batch: session.batch,
+    publications: [],
+    connection: { protocolVersion: 1, bridgeId: "live-bridge" },
+  };
+  const [first, next] = live.batch.payments;
+  queryTabs.mockResolvedValue([
+    { id: 8, url: `${origin}/utilities/payment-manager` },
+  ]);
+  scripting.mockResolvedValueOnce([{ result: live }]);
+  el("manager-url").value = origin;
+  el("connect-live").click();
+  await vi.waitFor(() =>
+    expect(el("status").textContent).toContain("Choose the volume"),
+  );
+  expect(el("payment").value).toBe(first.id);
+
+  const receipt = {
+    reference: "20260102030405000001",
+    recipientEmail: first.recipientEmail,
+    message: first.message,
+  };
+  const recorded = {
+    bankTabId: 7,
+    connection: { origin },
+    data: {
+      payment: first,
+      receipt: { ...receipt, sourceAccountLastFour: "1234" },
+    },
+    synced: true,
+    capturedAt: new Date().toISOString(),
+  };
+  local.paymentReceipts = {
+    recorded,
+    awaitingWriteBack: { ...recorded, synced: false },
+    differentTab: { ...recorded, bankTabId: 9 },
+    differentSite: {
+      ...recorded,
+      connection: { origin: "https://elsewhere.test" },
+    },
+  };
+  await storageListener(
+    { paymentReceipts: { newValue: local.paymentReceipts } },
+    "local",
+  );
+  expect(el("payment").value).toBe(next.id);
+  expect(
+    Array.from(el("payment").options, (option: any) => option.value),
+  ).toEqual([next.id]);
+
+  scripting.mockResolvedValueOnce([{ result: live }]);
+  (window.document.querySelector('[data-action="prepare"]') as any).click();
+  await vi.waitFor(() => expect(scripting).toHaveBeenCalledTimes(3));
+  expect(scripting.mock.calls[2][0].args[0]).toBe("prepare");
+  expect(scripting.mock.calls[2][0].args[5]).toEqual([receipt]);
 });
 
 test("window preference is saved through the worker and explains reopening the toolbar", async () => {

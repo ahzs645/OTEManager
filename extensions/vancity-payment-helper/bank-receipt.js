@@ -101,8 +101,7 @@ export function watchBankReceipt(watchId, once = false) {
   let stopped = false;
   const attempted = new Set();
   const observer = new MutationObserver(() => {
-    clearTimeout(debounce);
-    debounce = setTimeout(scan, 100);
+    if (debounce === undefined) debounce = setTimeout(scan, 100);
   });
   function stop() {
     stopped = true;
@@ -111,6 +110,7 @@ export function watchBankReceipt(watchId, once = false) {
     clearTimeout(debounce);
   }
   async function scan() {
+    debounce = undefined;
     if (stopped) return;
     const receipt = read();
     if (!receipt || attempted.has(receipt.reference)) return;

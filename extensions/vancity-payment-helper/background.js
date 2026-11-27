@@ -5,7 +5,11 @@ import { writePaymentConfirmation, readLivePayments } from "./manager-page.js";
 import { managerSite, requestManager } from "./manager-client.js";
 import { executeBankAction } from "./bank.js";
 import { initializeHelperSurface, saveHelperSurface } from "./surface.js";
-import { readSentTransfer, matchSentTransfer } from "./bank-history.js";
+import {
+  readSentTransfer,
+  matchSentTransfer,
+  recoverSentReceipt,
+} from "./bank-history.js";
 import { isBankingTab } from "./bank-tab.js";
 import { validateSecurityPreset } from "./security-preset.js";
 import { validateSourceAccount } from "./account-preset.js";
@@ -119,6 +123,7 @@ async function capture(receipt, pending) {
       error: "",
       bankTabId: pending.bankTabId,
       autoNext: pending.autoNext || null,
+      ...(pending.historyCheck ? { historyCheck: pending.historyCheck } : {}),
     };
   // Save durable evidence before attempting any write-back. A failed app
   // connection cannot turn a confirmed bank transfer back into "unsent".
@@ -136,9 +141,7 @@ async function capture(receipt, pending) {
   else await chrome.action.setBadgeText({ text: "✓" });
   return { captured: true, reference: receipt.reference };
 }
-async function armReceipt(message) {
-  const tab = await chrome.tabs.get(message.bankTabId);
-  if (!bankTab(tab)) throw new Error("The connected bank tab is unavailable.");
+function paymentSnapshot(message) {
   const batch = validateBatch(message.batch);
   const payment = batch.payments.find((p) => p.id === message.paymentId);
   if (
@@ -147,8 +150,26 @@ async function armReceipt(message) {
     message.expectedMessage.length > 400
   )
     throw new Error("A valid prepared payment is required.");
-  const { paymentReceipts = {} } =
-    await chrome.storage.local.get("paymentReceipts");
+  return {
+    batchId: batch.batchId,
+    exportedAt: batch.createdAt,
+    expectedMessage: message.expectedMessage,
+    payment: {
+      id: payment.id,
+      authorId: payment.authorId,
+      recipientEmail: payment.recipientEmail,
+      amountCents: payment.amountCents,
+      articles: payment.articles.map(({ id, title, issue, amountCents }) => ({
+        id,
+        title,
+        issue,
+        amountCents,
+      })),
+    },
+  };
+}
+
+function assertNoCapturedArticles(payment, paymentReceipts) {
   if (
     Object.values(paymentReceipts).some((e) =>
       e.data.payment.articles.some((a) =>
@@ -159,6 +180,15 @@ async function armReceipt(message) {
     throw new Error(
       "An included article already has a captured bank receipt. Reconcile it before preparing another transfer.",
     );
+}
+
+async function armReceipt(message) {
+  const tab = await chrome.tabs.get(message.bankTabId);
+  if (!bankTab(tab)) throw new Error("The connected bank tab is unavailable.");
+  const { paymentReceipts = {} } =
+    await chrome.storage.local.get("paymentReceipts");
+  const data = paymentSnapshot(message);
+  assertNoCapturedArticles(data.payment, paymentReceipts);
   const { managerConnection, autoWriteBack } = await chrome.storage.session.get(
     ["managerConnection", "autoWriteBack"],
   );
@@ -167,7 +197,7 @@ async function armReceipt(message) {
   if (
     previousPending &&
     (previousPending.bankTabId !== tab.id ||
-      previousPending.data.payment.id !== payment.id)
+      previousPending.data.payment.id !== data.payment.id)
   )
     throw new Error(
       "Another prepared payment is waiting for confirmation. Finish or reconcile it first.",
@@ -186,26 +216,10 @@ async function armReceipt(message) {
       managerConnection?.live &&
       managerConnection.origin === config.origin &&
       config.bankTabId === tab.id &&
-      inAutoNextScope(payment, config)
+      inAutoNextScope(data.payment, config)
         ? config
         : null,
-    data: {
-      batchId: batch.batchId,
-      exportedAt: batch.createdAt,
-      expectedMessage: message.expectedMessage,
-      payment: {
-        id: payment.id,
-        authorId: payment.authorId,
-        recipientEmail: payment.recipientEmail,
-        amountCents: payment.amountCents,
-        articles: payment.articles.map(({ id, title, issue, amountCents }) => ({
-          id,
-          title,
-          issue,
-          amountCents,
-        })),
-      },
-    },
+    data,
   };
   await chrome.storage.session.set({ pendingPayment });
   const result = await chrome.scripting.executeScript({
@@ -465,6 +479,27 @@ async function prepareNext(reference, automatic = false) {
   }
 }
 
+async function openSentDetail(bankTabId) {
+  const tab = await chrome.tabs.get(bankTabId);
+  if (!bankTab(tab))
+    throw new Error("Open the helper on the Vancity Sent history tab first.");
+  const [{ result } = {}] = await chrome.scripting.executeScript({
+    target: { tabId: tab.id },
+    func: readSentTransfer,
+  });
+  if (result?.status !== "history-detail")
+    throw new Error(result?.message || "The Sent transfer could not be read.");
+  return result.detail;
+}
+
+function checkedHistory(detail) {
+  return {
+    bankStatus: detail.bankStatus,
+    transactionDate: detail.transactionDate,
+    checkedAt: new Date().toISOString(),
+  };
+}
+
 export async function handleReceiptMessage(message, sender) {
   await startupRecovery;
   if (message?.kind === "ote-bank-receipt") {
@@ -487,30 +522,54 @@ export async function handleReceiptMessage(message, sender) {
     throw new Error("Only the payment helper can request this action.");
   if (message?.kind === "ote-set-surface")
     return saveHelperSurface(message.surface);
-  if (message?.kind === "ote-match-sent-transfer") {
-    const tab = await chrome.tabs.get(message.bankTabId);
-    if (!bankTab(tab))
-      throw new Error("Open the helper on the Vancity Sent history tab first.");
-    const results = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: readSentTransfer,
-    });
-    const result = results[0]?.result;
-    if (result?.status !== "history-detail")
+  if (message?.kind === "ote-recover-sent-receipt") {
+    const { pendingPayment, managerConnection, autoWriteBack } =
+      await chrome.storage.session.get([
+        "pendingPayment",
+        "managerConnection",
+        "autoWriteBack",
+      ]);
+    const connection = pendingPayment
+      ? pendingPayment.connection
+      : managerConnection;
+    if (!autoWriteBack || !connection)
       throw new Error(
-        result?.message || "The Sent transfer could not be read.",
+        "Connect to OTEManager and enable automatic receipt recording first.",
       );
+    if (pendingPayment && pendingPayment.bankTabId !== message.bankTabId)
+      throw new Error(
+        "Open the Sent transfer in the original Vancity tab for this prepared payment.",
+      );
+    const data = pendingPayment?.data || paymentSnapshot(message);
+    const detail = await openSentDetail(message.bankTabId);
+    const receipt = recoverSentReceipt(detail, message.reference, message.fee);
     const { paymentReceipts = {} } =
       await chrome.storage.local.get("paymentReceipts");
-    const { reference, entry } = matchSentTransfer(
-      result.detail,
-      paymentReceipts,
-    );
-    entry.historyCheck = {
-      bankStatus: result.detail.bankStatus,
-      transactionDate: result.detail.transactionDate,
-      checkedAt: new Date().toISOString(),
+    if (paymentReceipts[receipt.reference])
+      throw new Error(
+        "This reference is already saved. Check the receipt status or retry OTEManager write-back below.",
+      );
+    assertNoCapturedArticles(data.payment, paymentReceipts);
+    await capture(receipt, {
+      data,
+      connection,
+      bankTabId: message.bankTabId,
+      historyCheck: checkedHistory(detail),
+    });
+    const stored = (await chrome.storage.local.get("paymentReceipts"))
+      .paymentReceipts[receipt.reference];
+    return {
+      reference: receipt.reference,
+      synced: stored.synced,
+      error: stored.error,
     };
+  }
+  if (message?.kind === "ote-match-sent-transfer") {
+    const detail = await openSentDetail(message.bankTabId);
+    const { paymentReceipts = {} } =
+      await chrome.storage.local.get("paymentReceipts");
+    const { reference, entry } = matchSentTransfer(detail, paymentReceipts);
+    entry.historyCheck = checkedHistory(detail);
     await chrome.storage.local.set({ paymentReceipts });
     const { pendingPayment } =
       await chrome.storage.session.get("pendingPayment");
@@ -532,11 +591,11 @@ export async function handleReceiptMessage(message, sender) {
       "Expired",
       "Declined",
       "Returned",
-    ].includes(result.detail.bankStatus);
+    ].includes(detail.bankStatus);
     return {
       matched: true,
       reference,
-      message: `${result.detail.recipientName}: Sent history matches receipt ${reference}. Bank status: ${result.detail.bankStatus}. ${changed ? "Review this changed bank status and reconcile the article in OTEManager." : entry.synced ? "Already recorded in OTEManager; no duplicate payment record was added." : "Use Retry OTEManager write-back to record the saved original receipt."}`,
+      message: `${detail.recipientName}: Sent history matches receipt ${reference}. Bank status: ${detail.bankStatus}. ${changed ? "Review this changed bank status and reconcile the article in OTEManager." : entry.synced ? "Already recorded in OTEManager; no duplicate payment record was added." : "Use Retry OTEManager write-back to record the saved original receipt."}`,
     };
   }
   if (message?.kind === "ote-auto-next-status") {
@@ -625,6 +684,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       "ote-update-next-scope",
       "ote-set-surface",
       "ote-match-sent-transfer",
+      "ote-recover-sent-receipt",
     ].includes(message?.kind)
   )
     return;

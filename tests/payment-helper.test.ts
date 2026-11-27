@@ -60,9 +60,13 @@ function html(value: string) {
 function value(id: string) {
   return (window.document.getElementById(id) as any).value;
 }
-function sendForm(email = payment.recipientEmail, amount = "0.00") {
+function sendForm(
+  email = payment.recipientEmail,
+  amount = "0.00",
+  account = fundedAccount,
+) {
   html(
-    `<h1>Send money</h1><input id="RetailEtransfer_contactEmailId_input" value="${email}"><input type="radio" id="RetailEtransfer_notificationPreference_input_E-input" checked><input id="RetailEtransfer_paymentAmount_input" value="${amount}"><textarea id="RetailEtransfer_remarks_input" maxlength="400"></textarea><input hidden id="RetailEtransfer_securityAnswer_input" value="secret"><button>Continue</button><button>Send</button>`,
+    `<h1>Send money</h1><box role="button" class="account-card" aria-label="Select source account ${account.name} ${account.type} ${account.accountNumber} Balance CAD $0.00"><box class="account-header"><h2>${account.name}</h2><p>${account.type} ${account.accountNumber}</p></box></box><input id="RetailEtransfer_contactEmailId_input" value="${email}"><input type="radio" id="RetailEtransfer_notificationPreference_input_E-input" checked><input id="RetailEtransfer_paymentAmount_input" value="${amount}"><textarea id="RetailEtransfer_remarks_input" maxlength="400"></textarea><input hidden id="RetailEtransfer_securityAnswer_input" value="secret"><button>Continue</button><button>Send</button>`,
   );
 }
 function contacts(rows: string) {
@@ -118,17 +122,18 @@ function paymentReview(
   );
 }
 
-test("leaves only the matching recorded send receipt and returns to contacts without payment confirmation", async () => {
-  paymentReview();
-  const confirm = vi.spyOn(window.document.querySelector("button")!, "click");
-  const reference = "20260102030405000001";
+function sendReceipt(receipt: {
+  reference: string;
+  recipientEmail: string;
+  message: string;
+}) {
   const dialog = window.document.createElement("div");
   dialog.setAttribute("role", "dialog");
   dialog.innerHTML = `<box class="ETRANSFERSENDMONEY success"><box class="confirmation-description-text" aria-label="Your transfer has been sent."></box></box><button>Back to e-Transfers</button>`;
   for (const [label, text] of Object.entries({
-    "Reference #": reference,
-    "Email address": payment.recipientEmail,
-    Message: message,
+    "Reference #": receipt.reference,
+    "Email address": receipt.recipientEmail,
+    Message: receipt.message,
   })) {
     const row = window.document.createElement(
       "app-display-label-value-control",
@@ -138,15 +143,22 @@ test("leaves only the matching recorded send receipt and returns to contacts wit
     dialog.querySelector(".success")!.append(row);
   }
   window.document.body.append(dialog);
+  return dialog;
+}
+
+test("leaves only the matching recorded send receipt and returns to contacts without payment confirmation", async () => {
+  paymentReview();
+  const confirm = vi.spyOn(window.document.querySelector("button")!, "click");
+  const recorded = {
+    reference: "20260102030405000001",
+    recipientEmail: payment.recipientEmail,
+    message,
+  };
+  const dialog = sendReceipt(recorded);
   const back = vi.spyOn(dialog.querySelector("button")!, "click");
   dialog
     .querySelector("button")!
     .addEventListener("click", () => contacts(row(payment.recipientEmail)));
-  const recorded = {
-    reference,
-    recipientEmail: payment.recipientEmail,
-    message,
-  };
   expect(
     (
       await runBankAction("leave-recorded-receipt", null, "", null, null, {
@@ -170,6 +182,50 @@ test("leaves only the matching recorded send receipt and returns to contacts wit
   ).toBe("navigated");
   expect(back).toHaveBeenCalledOnce();
   expect(confirm).not.toHaveBeenCalled();
+});
+
+test("manual Prepare waits for the bank to load after leaving a verified recorded receipt", async () => {
+  paymentReview();
+  const confirm = vi.spyOn(window.document.querySelector("button")!, "click");
+  const previous = {
+    reference: "20260102030405000001",
+    recipientEmail: "previous@example.test",
+    message: "Previous article",
+  };
+  const dialog = sendReceipt(previous);
+  const backButton = dialog.querySelector("button")!;
+  const back = vi.spyOn(backButton, "click");
+  backButton.addEventListener("click", () => {
+    html('<div role="status">Loading</div>');
+    setTimeout(() => {
+      html("<h1>Interac e-Transfer®</h1><button disabled>Send money</button>");
+      const send = window.document.querySelector("button")!;
+      send.addEventListener("click", () => {
+        contacts(row(payment.recipientEmail));
+        window.document
+          .querySelector(".contact-virtual-row")!
+          .addEventListener("click", () => sendForm());
+      });
+      setTimeout(() => {
+        send.disabled = false;
+      }, 200);
+    }, 300);
+  });
+
+  expect(
+    await runBankAction("prepare", payment, message, null, null, []),
+  ).toMatchObject({
+    status: "error",
+    message: expect.stringContaining("has not been recorded"),
+  });
+  expect(back).not.toHaveBeenCalled();
+  expect(
+    await runBankAction("prepare", payment, message, null, null, [previous]),
+  ).toMatchObject({ status: "filled" });
+  expect(back).toHaveBeenCalledOnce();
+  expect(confirm).not.toHaveBeenCalled();
+  expect(value("RetailEtransfer_paymentAmount_input")).toBe("45.00");
+  expect(value("RetailEtransfer_remarks_input")).toBe(message);
 });
 
 test("next preparation cannot discard another payment form or an unrecorded Review", async () => {
@@ -881,7 +937,7 @@ const fundedAccount = {
   type: "Chequing Account",
 };
 function accountFixture(available = [emptyAccount, fundedAccount]) {
-  sendForm();
+  sendForm(payment.recipientEmail, "0.00", emptyAccount);
   const main = window.document.querySelector('[role="main"]')!;
   const counts = {
     selections: 0,
@@ -893,10 +949,6 @@ function accountFixture(available = [emptyAccount, fundedAccount]) {
   const [next, send] = main.querySelectorAll("button");
   next.addEventListener("click", () => counts.paymentContinues++);
   send.addEventListener("click", () => counts.paymentSends++);
-  main.insertAdjacentHTML(
-    "afterbegin",
-    `<box role="button" class="account-card" aria-label="Select source account ${emptyAccount.name} Chequing Account ${emptyAccount.accountNumber} Balance CAD $0.00"><box class="account-header"><h2>${emptyAccount.name}</h2><p>Chequing Account ${emptyAccount.accountNumber}</p></box></box>`,
-  );
   const source = main.querySelector(".account-card")!;
   source.addEventListener("click", () => {
     main.setAttribute("aria-hidden", "true");
@@ -947,6 +999,23 @@ function accountFixture(available = [emptyAccount, fundedAccount]) {
   });
   return counts;
 }
+
+test("waits for Vancity's default funding account before entering a payment amount", async () => {
+  sendForm();
+  const card = window.document.querySelector(".account-card")!;
+  const loadedLabel = card.getAttribute("aria-label")!;
+  card.setAttribute(
+    "aria-label",
+    "Select source account undefined Balance USD $0.00",
+  );
+  const task = injectedBankAction("prepare", payment, message);
+  await vi.advanceTimersByTimeAsync(1200);
+  expect(value("RetailEtransfer_paymentAmount_input")).toBe("0.00");
+  card.setAttribute("aria-label", loadedLabel);
+  await vi.advanceTimersByTimeAsync(3000);
+  expect((await task).status).toBe("filled");
+  expect(value("RetailEtransfer_paymentAmount_input")).toBe("45.00");
+});
 
 test("reads current and available accounts without selecting one or changing the payment", async () => {
   const counts = accountFixture();

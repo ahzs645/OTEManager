@@ -211,6 +211,9 @@ function updateButtons() {
     "check-receipt",
     "retry-receipts",
     "match-history",
+    "recovery-reference",
+    "recovery-fee",
+    "recover-receipt",
     "download-receipts",
     "payment",
     "import",
@@ -398,13 +401,27 @@ function render() {
   if (batch) {
     $("batch-info").textContent =
       `${batch.grouping === "article" ? "Separate transfers per article" : "Combined transfers per author"} · ${liveMode ? "updated" : "exported"} ${new Date(batch.createdAt).toLocaleString()}`;
-    for (const p of batch.payments) {
+    const recordedArticles =
+      liveMode && liveSite
+        ? Object.values(paymentReceipts)
+            .filter(
+              (entry) =>
+                entry.synced && entry.connection?.origin === liveSite.origin,
+            )
+            .flatMap((entry) =>
+              entry.data.payment.articles.map((article) => article.id),
+            )
+        : [];
+    const payments = batch.payments.filter(
+      (p) => !hasSentArticles(p, recordedArticles),
+    );
+    for (const p of payments) {
       const option = document.createElement("option");
       option.value = p.id;
       option.textContent = `${hasSentArticles(p, Object.keys(sentArticles)) ? "Recorded sent · " : ""}${p.recipientName} · ${money(p.amountCents)} · ${p.articles[0].title}`;
       $("payment").append(option);
     }
-    if (batch.payments.some((p) => p.id === state.selectedId))
+    if (payments.some((p) => p.id === state.selectedId))
       $("payment").value = state.selectedId;
     showPayment();
   }
@@ -519,6 +536,10 @@ async function refreshLive({ quiet = false } = {}) {
 async function bankAction(action, payment = null, message = "") {
   const { pendingPayment: waiting } =
     await chrome.storage.session.get("pendingPayment");
+  if (action === "prepare" && waiting)
+    throw new Error(
+      "Another payment is waiting for bank confirmation. Finish or reconcile it before continuing.",
+    );
   const tab = await resolveBankingTab(
     waiting?.bankTabId || connectedBankTabId,
     { locked: !!waiting },
@@ -547,6 +568,31 @@ async function bankAction(action, payment = null, message = "") {
       .defaultSourceAccount;
     sourceAccount = saved ? validateSourceAccount(saved) : null;
   }
+  let recordedReceipts = null;
+  if (action === "prepare") {
+    const { paymentReceipts: savedReceipts = {} } =
+      await chrome.storage.local.get("paymentReceipts");
+    recordedReceipts = Object.values(savedReceipts)
+      .filter(
+        (entry) =>
+          entry.bankTabId === tab.id &&
+          (entry.connection
+            ? entry.synced &&
+              entry.connection.origin === managerConnection?.origin
+            : !managerConnection),
+      )
+      .map(
+        ({
+          data: {
+            receipt: { reference, recipientEmail, message },
+          },
+        }) => ({
+          reference,
+          recipientEmail,
+          message,
+        }),
+      );
+  }
   const injected = await chrome.scripting
     .executeScript({
       target: { tabId: tab.id },
@@ -563,6 +609,7 @@ async function bankAction(action, payment = null, message = "") {
         message,
         preset,
         sourceAccount,
+        ...(recordedReceipts ? [recordedReceipts] : []),
       ],
     })
     .catch((error) => {
@@ -1377,23 +1424,72 @@ $("retry-receipts").addEventListener("click", () =>
     status("Retried saved receipts. Check their OTEManager status below.");
   }),
 );
+async function historyTabId() {
+  const active = (
+    await chrome.tabs.query({ active: true, currentWindow: true })
+  )[0];
+  return active?.url && new URL(active.url).origin === "https://my.vancity.com"
+    ? active.id
+    : connectedBankTabId;
+}
 $("match-history").addEventListener("click", () =>
   task(async () => {
-    const active = (
-      await chrome.tabs.query({ active: true, currentWindow: true })
-    )[0];
-    const tabId =
-      active?.url && new URL(active.url).origin === "https://my.vancity.com"
-        ? active.id
-        : connectedBankTabId;
     const result = await chrome.runtime.sendMessage({
       kind: "ote-match-sent-transfer",
-      bankTabId: tabId,
+      bankTabId: await historyTabId(),
     });
     if (result?.error) throw new Error(result.error);
     if (!result?.matched)
       throw new Error("No matching saved receipt was returned.");
     status(result.message);
+  }),
+);
+$("recover-receipt").addEventListener("click", () =>
+  task(async () => {
+    const reference = $("recovery-reference").value.trim();
+    const fee = $("recovery-fee").value.trim();
+    if (!reference || !fee)
+      throw new Error(
+        "Enter the reference and service fee from the original Vancity receipt.",
+      );
+    const { pendingPayment: waiting } =
+      await chrome.storage.session.get("pendingPayment");
+    const payment = selectedPayment();
+    const expectedMessage = $("message").value;
+    if (!waiting) {
+      if (!liveMode || !payment)
+        throw new Error(
+          "Connect to OTEManager and choose the matching unpaid payment first.",
+        );
+      state.selectedId = payment.id;
+      await refreshLive();
+      if (JSON.stringify(selectedPayment()) !== JSON.stringify(payment))
+        throw new Error(
+          "The payment changed in OTEManager. Review the refreshed list before recording it.",
+        );
+    }
+    const result = await chrome.runtime.sendMessage({
+      kind: "ote-recover-sent-receipt",
+      bankTabId: await historyTabId(),
+      reference,
+      fee,
+      batch: waiting ? undefined : batch,
+      paymentId: payment?.id,
+      expectedMessage,
+    });
+    if (!result?.reference)
+      throw new Error(
+        result?.error || "The existing transfer could not be recorded.",
+      );
+    $("recovery-reference").value = "";
+    $("recovery-fee").value = "";
+    if (result.synced)
+      status(`Recorded Vancity reference ${result.reference} in OTEManager.`);
+    else
+      status(
+        `Saved Vancity reference ${result.reference}. OTEManager write-back is pending: ${result.error}`,
+        true,
+      );
   }),
 );
 $("download-receipts").addEventListener("click", () => {

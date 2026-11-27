@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "OTE Vancity Payment Helper",
-  "version": "0.12.2",
+  "version": "0.12.5",
   "description": "Connect to OTEManager, check and create missing contacts, and prepare Vancity forms for manual review.",
   "minimum_chrome_version": "116",
   "permissions": ["activeTab", "scripting", "storage", "sidePanel"],

@@ -128,21 +128,23 @@ export async function executeBankAction(
         throw new Error(
           "Vancity has an unfinished contact or payment form. Review or clear it before navigating to another recipient.",
         );
-      const nav = [...document.querySelectorAll('[role="menuitem"]')].filter(
-        (el) =>
-          visible(el) &&
-          (el.getAttribute("aria-label") || el.textContent).trim() ===
-            "e-Transfers",
-      );
-      if (nav.length !== 1)
-        throw new Error(
-          "Sign in to Vancity first. The e-Transfers navigation is unavailable.",
+      if (!controls(root(), "Send money").length) {
+        const nav = [...document.querySelectorAll('[role="menuitem"]')].filter(
+          (el) =>
+            visible(el) &&
+            (el.getAttribute("aria-label") || el.textContent).trim() ===
+              "e-Transfers",
         );
-      nav[0].click();
-      await waitFor(
-        () => onContactList() || controls(root(), "Send money")[0],
-        "Vancity did not open e-Transfers. Check for a sign-in prompt or bank message.",
-      );
+        if (nav.length !== 1)
+          throw new Error(
+            "Sign in to Vancity first. The e-Transfers navigation is unavailable.",
+          );
+        nav[0].click();
+        await waitFor(
+          () => onContactList() || controls(root(), "Send money")[0],
+          "Vancity did not open e-Transfers. Check for a sign-in prompt or bank message.",
+        );
+      }
       if (!onContactList()) controls(root(), "Send money")[0].click();
       await waitFor(
         onContactList,
@@ -267,7 +269,23 @@ export async function executeBankAction(
       }
     }
     const selectSourceAccount = async () => {
-      if (!defaultSourceAccount) return null;
+      let previousAccountNumber;
+      let stableSince;
+      const current = await waitFor(() => {
+        let account;
+        try {
+          account = selectedSourceAccount();
+        } catch {
+          previousAccountNumber = undefined;
+          return false;
+        }
+        if (account.accountNumber !== previousAccountNumber) {
+          previousAccountNumber = account.accountNumber;
+          stableSince = Date.now();
+        }
+        return Date.now() - stableSince >= 350 && account;
+      }, "Vancity has not loaded a source account. Choose the account in the bank before preparing the payment.");
+      if (!defaultSourceAccount) return current;
       if (
         typeof defaultSourceAccount.accountNumber !== "string" ||
         !/^\d{8,20}$/.test(defaultSourceAccount.accountNumber)
@@ -275,7 +293,6 @@ export async function executeBankAction(
         throw new Error(
           "The saved source account is invalid. Read and save it again in the helper.",
         );
-      const current = selectedSourceAccount();
       if (current.accountNumber === defaultSourceAccount.accountNumber)
         return current;
       const dialog = await openAccountPicker();
@@ -322,65 +339,86 @@ export async function executeBankAction(
       }, "Vancity did not apply the saved source account. Check its selected account before preparing again.");
       return selectedSourceAccount();
     };
+    const visibleDialogs = () =>
+      [...document.querySelectorAll('[role="dialog"]')].filter(visible);
+    const sendSuccess = (dialog) => {
+      const success = dialog?.querySelector(".ETRANSFERSENDMONEY.success");
+      const description = success?.querySelector(
+        ".confirmation-description-text",
+      );
+      return visible(success) &&
+        (
+          description?.getAttribute("aria-label") || description?.textContent
+        )?.trim() === "Your transfer has been sent."
+        ? success
+        : null;
+    };
+    const leaveRecordedSend = async (dialogs, receipts) => {
+      const [dialog] = dialogs;
+      const success = dialogs.length === 1 && sendSuccess(dialog);
+      if (!success)
+        throw new Error(
+          "The visible bank dialog is not a Vancity send receipt. Review it before preparing another payment.",
+        );
+      const rows = new Map();
+      for (const row of success.querySelectorAll(
+        "app-display-label-value-control",
+      )) {
+        if (!visible(row)) continue;
+        const label = row.querySelector("mat-label");
+        const key = (
+          label?.getAttribute("aria-label") ||
+          label?.textContent ||
+          ""
+        ).trim();
+        if (rows.has(key))
+          throw new Error(
+            "The bank receipt has repeated fields. Check the confirmation in Vancity.",
+          );
+        rows.set(
+          key,
+          row
+            .querySelector("fpx-display-text")
+            ?.textContent?.replace(/\s+/g, " ")
+            .trim(),
+        );
+      }
+      const reference = rows.get("Reference #");
+      if (
+        !/^\d{20}$/.test(reference) ||
+        !receipts.some(
+          (receipt) =>
+            receipt?.reference === reference &&
+            rows.get("Email address")?.toLowerCase() ===
+              receipt.recipientEmail &&
+            rows.get("Message") ===
+              receipt.message?.replace(/\s+/g, " ").trim(),
+        )
+      )
+        throw new Error(
+          "The open Vancity receipt has not been recorded for this workflow. Check bank confirmation or retry OTEManager write-back before preparing another payment.",
+        );
+      const back = controls(dialog, "Back to e-Transfers");
+      if (back.length !== 1)
+        throw new Error(
+          "Cannot leave the recorded bank receipt. Use Back to e-Transfers yourself.",
+        );
+      back[0].click();
+      await waitFor(
+        () =>
+          !visible(dialog) &&
+          (onContactList() || controls(root(), "Send money").length === 1),
+        "Vancity did not finish returning from the recorded receipt to e-Transfers. Check the bank page before preparing again.",
+      );
+    };
     if (action === "leave-recorded-receipt") {
       if (!recordedReceipt || !/^\d{20}$/.test(recordedReceipt.reference))
         throw new Error(
           "A recorded bank receipt is required before preparing the next payment.",
         );
-      const dialogs = [...document.querySelectorAll('[role="dialog"]')].filter(
-        visible,
-      );
+      const dialogs = visibleDialogs();
       if (dialogs.length) {
-        const matches = dialogs.filter((dialog) => {
-          const success = dialog.querySelector(".ETRANSFERSENDMONEY.success");
-          if (
-            !visible(success) ||
-            (
-              success
-                .querySelector(".confirmation-description-text")
-                ?.getAttribute("aria-label") ||
-              success.querySelector(".confirmation-description-text")
-                ?.textContent
-            )?.trim() !== "Your transfer has been sent."
-          )
-            return false;
-          const rows = new Map(
-            [...success.querySelectorAll("app-display-label-value-control")]
-              .filter(visible)
-              .map((row) => [
-                (
-                  row.querySelector("mat-label")?.getAttribute("aria-label") ||
-                  row.querySelector("mat-label")?.textContent ||
-                  ""
-                ).trim(),
-                row
-                  .querySelector("fpx-display-text")
-                  ?.textContent?.replace(/\s+/g, " ")
-                  .trim(),
-              ]),
-          );
-          return (
-            rows.get("Reference #") === recordedReceipt.reference &&
-            rows.get("Email address")?.toLowerCase() ===
-              recordedReceipt.recipientEmail &&
-            rows.get("Message") ===
-              recordedReceipt.message.replace(/\s+/g, " ").trim()
-          );
-        });
-        if (matches.length !== 1 || dialogs.length !== 1)
-          throw new Error(
-            "The visible bank dialog is not the payment just recorded. Close it yourself before continuing.",
-          );
-        const back = controls(matches[0], "Back to e-Transfers");
-        if (back.length !== 1)
-          throw new Error(
-            "Cannot leave the recorded bank receipt. Use Back to e-Transfers yourself.",
-          );
-        back[0].click();
-        await waitFor(
-          () => !visible(matches[0]),
-          "Vancity did not close the recorded receipt.",
-        );
+        await leaveRecordedSend(dialogs, [recordedReceipt]);
       } else if (
         visible(byId("RetailEtransfer_paymentAmount_input")) ||
         visible(byId("RetailEtransfercontactlogForm_firstName_input")) ||
@@ -441,6 +479,16 @@ export async function executeBankAction(
       payment.amountCents <= 0
     )
       throw new Error("Invalid recipient email or payment amount.");
+    if (action === "prepare") {
+      const dialogs = visibleDialogs();
+      if (dialogs.some(sendSuccess)) {
+        await leaveRecordedSend(
+          dialogs,
+          Array.isArray(recordedReceipt) ? recordedReceipt : [],
+        );
+        await ensureContacts(true);
+      }
+    }
     const contactRows = () =>
       [
         ...(root()?.querySelectorAll('.contact-virtual-row[role="button"]') ||
@@ -732,8 +780,9 @@ export async function executeBankAction(
       paymentFields();
       const sourceAccount = await selectSourceAccount();
       const { amountField, messageField, amount } = paymentFields();
-      set(amountField, amount);
-      set(messageField, message);
+      if (Number(amountField.value.replace(/[$,\s]/g, "")) !== Number(amount))
+        set(amountField, amount);
+      if (messageField.value !== message) set(messageField, message);
       // Amount/account updates can rebuild the security widgets asynchronously.
       // Fill only the current widgets after that update has settled.
       await pause(1200);

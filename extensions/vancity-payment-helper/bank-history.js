@@ -2,10 +2,12 @@
 // view. No buttons, bank requests, security fields, or account balances.
 export function readSentTransfer() {
   try {
+    const sentPath = "/banking/etransfers-space/etransfers";
     if (
       location.origin !== "https://my.vancity.com" ||
-      location.pathname.replace(/\/$/, "") !==
-        "/banking/etransfers-space/etransfers"
+      ![sentPath, `${sentPath}/etransfers-home`].includes(
+        location.pathname.replace(/\/$/, ""),
+      )
     )
       throw new Error(
         "Open Vancity → e-Transfers → Sent, then open the transfer details.",
@@ -90,6 +92,65 @@ export function readSentTransfer() {
   } catch (error) {
     return { status: "error", message: error.message };
   }
+}
+
+export function recoverSentReceipt(detail, reference, fee) {
+  if (
+    !["Pending", "Completed", "Deposited", "Accepted"].includes(
+      detail.bankStatus,
+    )
+  )
+    throw new Error(
+      "Only an active or completed Sent transfer can be recorded as paid.",
+    );
+  const date = /^(\d{1,2}) ([A-Za-z]{3}) (\d{4}) (\d{2}):(\d{2})$/.exec(
+    detail.transactionDate,
+  );
+  const months = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+  ];
+  const month = date ? months.indexOf(date[2]) + 1 : 0;
+  if (
+    !month ||
+    !/^\d{20}$/.test(reference) ||
+    !reference.startsWith(
+      `${date[3]}${String(month).padStart(2, "0")}${date[1].padStart(2, "0")}${date[4]}${date[5]}`,
+    )
+  )
+    throw new Error(
+      "Enter the 20-digit reference from the original Vancity receipt for this transfer date and time.",
+    );
+  const amount = /^(\d{1,7})\.(\d{2})$/.exec(fee);
+  if (!amount)
+    throw new Error(
+      "Enter the service fee shown on the receipt, such as 0.00.",
+    );
+  const transferDate = `${date[1]} ${date[2]} ${date[3]}`;
+  return {
+    bank: "Vancity",
+    status: "sent",
+    currency: "CAD",
+    reference,
+    recipientEmail: detail.recipientEmail,
+    recipientName: detail.recipientName,
+    amountCents: detail.amountCents,
+    feeCents: Number(amount[1]) * 100 + Number(amount[2]),
+    message: detail.message,
+    transferDate,
+    receiptDate: `${transferDate} - ${date[4]}:${date[5]}`,
+    sourceAccountLastFour: detail.sourceAccountLastFour,
+  };
 }
 
 export function matchSentTransfer(detail, receipts) {

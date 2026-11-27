@@ -8,6 +8,7 @@ import {
 import {
   readSentTransfer,
   matchSentTransfer,
+  recoverSentReceipt,
 } from "../extensions/vancity-payment-helper/bank-history.js";
 
 let window: Window | undefined;
@@ -191,6 +192,30 @@ test.each([
     expect(readSentTransfer().status).toBe("error");
   },
 );
+
+test("recovers an uncaptured send from the current e-Transfers home route and original receipt fields", () => {
+  const page = transfer();
+  page.location.href += "/etransfers-home?refresh=Y";
+  const result = readSentTransfer();
+  expect(result.status).toBe("history-detail");
+  expect(recoverSentReceipt(result.detail, reference, "0.00")).toMatchObject({
+    reference,
+    feeCents: 0,
+    amountCents: 3500,
+    receiptDate: "2 Jan 2026 - 03:04",
+    sourceAccountLastFour: "1234",
+  });
+  expect(() =>
+    recoverSentReceipt(result.detail, "20260102030505000001", "0.00"),
+  ).toThrow("date and time");
+  expect(() =>
+    recoverSentReceipt(
+      { ...result.detail, bankStatus: "Cancelled" },
+      reference,
+      "0.00",
+    ),
+  ).toThrow("active or completed");
+});
 
 test("duplicate fields and history on the Accounts page are rejected", () => {
   const page = transfer();

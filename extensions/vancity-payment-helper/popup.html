@@ -8,7 +8,7 @@
   </head>
   <body>
     <header>
-      <span class="eyebrow">OVER THE EDGE · v0.12.2</span>
+      <span class="eyebrow">OVER THE EDGE · v0.12.4</span>
       <div class="heading-row">
         <h1>Payment helper</h1>
         <nav class="view-tabs" aria-label="Helper views" role="tablist">
@@ -149,6 +149,34 @@
         <button id="match-history" class="secondary">
           Match open Sent transfer
         </button>
+        <details>
+          <summary>Recover a missed receipt</summary>
+          <p class="note">
+            Open the transfer in Vancity’s Sent list. Select the matching
+            payment above if you have no prepared payment waiting. Enter the
+            reference and service fee from the original Vancity receipt.
+          </p>
+          <label for="recovery-reference">Original Vancity reference</label>
+          <input
+            id="recovery-reference"
+            type="text"
+            inputmode="numeric"
+            maxlength="20"
+            autocomplete="off"
+          />
+          <label for="recovery-fee">Service fee (CAD)</label>
+          <input
+            id="recovery-fee"
+            type="text"
+            inputmode="decimal"
+            placeholder="0.00"
+            maxlength="10"
+            autocomplete="off"
+          />
+          <button id="recover-receipt" class="secondary">
+            Record existing transfer in OTEManager
+          </button>
+        </details>
         <div id="receipt-status" role="status" aria-live="polite"></div>
         <button id="download-receipts" class="secondary">
           Download saved receipts

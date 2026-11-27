@@ -482,6 +482,51 @@ test("a Sent-detail check corroborates a saved receipt, clears only its stale pe
   expect(session.pendingPayment).toBeDefined();
 });
 
+test.each([true, false])(
+  "recovery writes the matching receipt once with a prepared payment present: %s",
+  async (prepared) => {
+    if (!prepared) delete session.pendingPayment;
+    const inject = scripting.getMockImplementation()!;
+    const detail = {
+      ...original.receipt,
+      transactionDate: "2 Jan 2026 03:04",
+      bankStatus: "Pending",
+    };
+    scripting.mockImplementation(async (request) =>
+      request.func.name === "readSentTransfer"
+        ? [{ result: { status: "history-detail", detail } }]
+        : inject(request),
+    );
+    const recovery = {
+      kind: "ote-recover-sent-receipt",
+      bankTabId: 7,
+      reference: original.receipt.reference,
+      fee: "0.00",
+      batch,
+      paymentId: batch.payments[0].id,
+      expectedMessage: original.expectedMessage,
+    };
+    detail.message = "Different transfer";
+    await expect(handle(recovery, popup)).rejects.toThrow("does not match");
+    expect(local.paymentReceipts).toBeUndefined();
+    detail.message = original.receipt.message;
+    expect(await handle(recovery, popup)).toMatchObject({ synced: true });
+    expect(local.paymentReceipts[recovery.reference]).toMatchObject({
+      synced: true,
+      historyCheck: { bankStatus: "Pending" },
+      autoNext: null,
+    });
+    expect(session.pendingPayment).toBeUndefined();
+    await expect(handle(recovery, popup)).rejects.toThrow("already saved");
+    expect(
+      scripting.mock.calls.filter(
+        ([r]) => r.func.name === "writePaymentConfirmation",
+      ),
+    ).toHaveLength(1);
+    expect(actions()).toEqual([]);
+  },
+);
+
 test("fresh queue excludes captured and manually recorded articles, and refuses wrong scope or warnings", () => {
   expect(
     nextUnpaidPayment(
