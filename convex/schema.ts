@@ -277,6 +277,12 @@ export default defineSchema({
     changedAt: v.number(),
     notes: v.union(v.string(), v.null()),
   }).index("by_legacy_id", ["id"]),
+  issueSectionTemplates: defineTable({
+    id: v.string(),
+    name: v.string(),
+    fields: v.array(v.object({ label: v.string(), multiline: v.boolean(), required: v.boolean() })),
+    revision: v.number(),
+  }).index("by_legacy_id", ["id"]),
   volumes: defineTable({
     id: v.string(),
     volumeNumber: v.number(),

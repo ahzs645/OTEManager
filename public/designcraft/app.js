@@ -66,7 +66,15 @@ function unresolved(template){
 }
 function resolved(template){
  let t=copy(template);assertUniqueSlots(t);
- const blockSlot=b=>({id:b.id,role:b.type==='ad'?'ad':'piece',blockType:b.type,rect:copy(b.rect),text:b.name,...(b.asset?{asset:b.asset,fit:b.fit||'contain',focus:b.focus||{x:.5,y:.5}}:{}),...(b.previewAsset?{previewAsset:b.previewAsset}:{}),...(b.contentLayout?{contentLayout:copy(b.contentLayout)}:{}),...(b.source?{source:copy(b.source)}:{}),fields:copy(sharedFields[b.fieldKey]||{})});
+ const blockSlots=b=>[
+  ...(b.background?[{id:b.id+'-background',role:'piece',rect:copy(b.rect),fit:'contain',...copy(b.background)}]:[]),
+  {id:b.id,role:b.type==='ad'?'ad':'piece',blockType:b.type,rect:copy(b.rect),text:b.name,
+   ...(b.asset?{asset:b.asset,fit:b.fit||'contain',focus:b.focus||{x:.5,y:.5}}:{}),
+   ...(b.previewAsset?{previewAsset:b.previewAsset}:{}),
+   ...(b.contentLayout?{contentLayout:copy(b.contentLayout)}:{}),
+   ...(b.sectionInputs?{sectionInputs:copy(b.sectionInputs)}:{}),
+   ...(b.source?{source:copy(b.source)}:{}),fields:copy(sharedFields[b.fieldKey]||{})}
+ ];
  const signature=JSON.stringify({blocks,sharedFields,contentBox:contentBox(t)});
  // Checked candidates are already resolved. Keep their exact checked geometry,
  // including headline fitting, through selection, save and reload.
@@ -88,7 +96,7 @@ function resolved(template){
    if(!body)continue;
    const id=body.id+'-region-'+(index+1);addedSlotIds.push(id);t.slots.push({...copy(body),id,rect:[...region],columns:1});bodyFlows[body.articleIndex??0].push(id);
   }
-  for(const b of blocks){addedSlotIds.push(b.id);t.slots.push(blockSlot(b));}
+  for(const b of blocks)for(const slot of blockSlots(b)){addedSlotIds.push(slot.id);t.slots.push(slot);}
   t.bodyFlows=bodyFlows;
   const eligibleArea=regions.reduce((n,a)=>n+regionArea(a),0),physicalFreeArea=freeRegions(blocks,c,0,0).reduce((n,a)=>n+regionArea(a),0);
   t.reservationLayout={signature,contentBox:[...c],primary:[...r],regions:copy(regions),addedSlotIds,originalBodyFlows,physicalFreeArea,eligibleArea,allocatedRegionArea:bodies.length?eligibleArea:regionArea(r),unallocatedArea:physicalFreeArea-(bodies.length?eligibleArea:regionArea(r))};
@@ -98,7 +106,7 @@ function resolved(template){
   const sourceSlots=copy(t.slots);
   const fullPageAd=blocks.some(b=>b.type==='ad'&&b.rect[0]===0&&b.rect[1]===0&&b.rect[2]===library.page.width&&b.rect[3]===library.page.height);
   t.slots=fullPageAd?[]:t.slots.filter(s=>!['ad','piece'].includes(s.role));
-  for(const b of blocks)t.slots.push(blockSlot(b));
+  for(const b of blocks)t.slots.push(...blockSlots(b));
   t.reservationLayout={signature,reservationOnly:true,sourceSlots,regions:freeRegions(blocks,contentBox(t))};assertUniqueSlots(t);
  }
  if(t.kind==='cover')return applyCover(t,coverFeatured.filter(Boolean));
@@ -163,14 +171,27 @@ function renderBlocks(){
  for(const b of blocks){
   const row=document.createElement('div');row.className='piece-item';const h=document.createElement('strong');h.textContent=b.name;row.append(h);
   const fields=sharedFields[b.fieldKey]||={};
-  if(typeof renderPieceFields==='function')renderPieceFields(row,fields,renderPage);
+  if(typeof renderPieceFields==='function')renderPieceFields(row,fields,renderPage,{sectionInputs:b.sectionInputs});
   const group=document.createElement('div');group.className='boundary-inputs';const values=[b.rect[0],b.rect[1],b.rect[2]-b.rect[0],b.rect[3]-b.rect[1]],inputs=[];
   for(const [i,labelText] of ['Left (pt)','Top (pt)','Width (pt)','Height (pt)'].entries()){
    const label=document.createElement('label');label.textContent=labelText;const input=document.createElement('input');input.type='number';input.step='.1';input.value=String(Math.round(values[i]*100)/100);inputs.push(input);label.append(input);group.append(label);
-   input.oninput=()=>{try{const [x,y,w,h]=inputs.map(n=>Number(n.value));if(inputs.some(n=>n.value===''))return;const next={...b,rect:[x,y,x+w,y+h]};validateBlock(next,blocks.filter(item=>item!==b));b.rect=next.rect;input.setCustomValidity('');renderPage();if(typeof renderEditor==='function')renderEditor();}catch(error){input.setCustomValidity(error.message);$('planner-status').textContent=error.message;}};
+   input.oninput=()=>{try{
+    let [x,y,w,h]=inputs.map(n=>Number(n.value));
+    if(inputs.some(n=>n.value===''))return;
+    if(b.background){
+     const ratio=(b.rect[2]-b.rect[0])/(b.rect[3]-b.rect[1]);
+     if(i===2)h=w/ratio;
+     if(i===3)w=h*ratio;
+    }
+    const next={...b,rect:[x,y,x+w,y+h]};
+    validateBlock(next,blocks.filter(item=>item!==b));b.rect=next.rect;
+    if(b.background&&i===2)inputs[3].value=String(Math.round(h*100)/100);
+    if(b.background&&i===3)inputs[2].value=String(Math.round(w*100)/100);
+    input.setCustomValidity('');renderPage();if(typeof renderEditor==='function')renderEditor();
+   }catch(error){input.setCustomValidity(error.message);$('planner-status').textContent=error.message;}};
   }
   row.append(group);
-  if(b.source){const source=document.createElement('p');source.className='muted';source.textContent=b.source.label||('Source PDF · page '+b.source.page);row.append(source);}
+  if(b.source&&typeof sourceReference==='function')sourceReference(row,b.source);
   const remove=document.createElement('button');remove.textContent='Remove piece';remove.onclick=()=>{blocks=blocks.filter(x=>x.id!==b.id);renderBlocks();renderPage();};row.append(remove);$('pieces-list').append(row);
  }
  if(typeof renderEditor==='function')renderEditor();

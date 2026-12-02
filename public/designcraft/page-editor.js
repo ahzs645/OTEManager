@@ -23,11 +23,15 @@ function editorLabel(parent,title,input){
 function editorStatus(message){$('planner-status').textContent=message;}
 // Keep structured source fields structured when a page is saved or exported.
 // In particular, board member lists must not turn into an opaque JSON string.
-function renderPieceFields(parent,fields,onUpdate,{sourceText=false}={}){
+function renderPieceFields(parent,fields,onUpdate,{sourceText=false,sectionInputs}={}){
  const labels={heading:'Heading',subtitle:'Subtitle',question:'Question of the month',answer:'President’s answer',president:'President / attribution',closing:'Closing line',questionLabel:'Question label',answerLabel:'Answer label',body:'Full text',members:'Board members (JSON)',questions:'Interview questions (JSON)',events:'Events (JSON)'};
  for(const [index,[key,value]] of Object.entries(fields).entries()){
-  const structured=value!==null&&typeof value==='object',input=editorNode('textarea',{rows:structured?5:key==='answer'||key==='body'?6:2,value:structured?JSON.stringify(value,null,2):String(value??'')});
-  editorLabel(parent,sourceText?(Object.keys(fields).length===1?'Source text':'Text fragment '+(index+1)):labels[key]||key.replaceAll('_',' '),input);
+  const sectionInput=sectionInputs?.find(field=>field.key===key);
+  const structured=value!==null&&typeof value==='object';
+  const input=sectionInput&&!sectionInput.multiline
+   ?editorNode('input',{type:'text',value:String(value??''),required:!!sectionInput.required})
+   :editorNode('textarea',{rows:structured?5:key==='answer'||key==='body'?6:2,value:structured?JSON.stringify(value,null,2):String(value??''),required:!!sectionInput?.required});
+  editorLabel(parent,sourceText?(Object.keys(fields).length===1?'Source text':'Text fragment '+(index+1)):sectionInput?.label||labels[key]||key.replaceAll('_',' '),input);
   input.oninput=()=>{
    try{
     const next=structured?JSON.parse(input.value):typeof value==='number'?Number(input.value):input.value;
@@ -111,8 +115,9 @@ function renderSlotEditor(){
  }
  parent.append(rectGroup);
  if(slot.fields&&!slot.asset){
-  renderPieceFields(parent,slot.fields,renderPage,{sourceText:slot.blockType==='source-text'});
+  renderPieceFields(parent,slot.fields,renderPage,{sourceText:slot.blockType==='source-text',sectionInputs:slot.sectionInputs});
   if(slot.contentLayout)renderPieceTypography(parent,slot);
+  if(slot.source?.idml&&typeof sourceReference==='function')sourceReference(parent,slot.source);
  }else if(['text','piece','ad'].includes(slot.role)&&!slot.asset&&!slot.field){
   const input=editorNode('textarea',{rows:4,value:slot.text||''});
   editorLabel(parent,'Text',input);input.oninput=()=>{slot.text=input.value;renderPage();};

@@ -49,6 +49,13 @@ export function normalizeRecord<T extends TableName>(
     } else if (spec.kind === "stringArray") {
       if (!Array.isArray(value) || value.some((item) => typeof item !== "string"))
         throw new Error(`Invalid ${table}.${key} list`);
+    } else if (spec.kind === "issueSectionFields") {
+      if (!Array.isArray(value) || value.length < 1 || value.length > 12 ||
+          value.some((item) => !item || typeof item.label !== "string" ||
+            !item.label.trim() || item.label.length > 80 ||
+            typeof item.multiline !== "boolean" || typeof item.required !== "boolean"))
+        throw new Error("Invalid reusable section inputs");
+      data[key] = value.map(({ label, multiline, required }) => ({ label, multiline, required }));
     } else if (
       typeof value !== (spec.kind === "boolean" ? "boolean" : "string")
     ) {

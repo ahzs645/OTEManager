@@ -71,6 +71,19 @@ test("structured regions refuse missing copy and layouts that omit supplied edit
   expect(content.pageBindings({ layoutPlan: { pages: [{ id: "page-1", pageNumber: 1, media: { ad: { path: "first.png" } } }, { id: "page-2", pageNumber: 2, media: { ad: { path: "second.png" } } }] } }, "page-1", 2).media.ad.path).toBe("second.png");
 });
 
+test("reusable sections require only declared inputs and preserve their order", () => {
+  const slot = { id: "campus-update", blockType: "section", sectionInputs: [
+    { key: "field_1", label: "Location", required: true },
+    { key: "field_2", label: "Details", multiline: true },
+  ] };
+  expect(() => content.structuredContent(slot, { heading: "Campus update", field_1: " " }, markdownit)).toThrow(/needs Location/);
+  const built = content.structuredContent(slot, {
+    heading: "Campus update", field_1: "Library", field_2: "First item\n\nSecond item",
+  }, markdownit);
+  expect(built.parts.map((part: { field: string }) => part.field)).toEqual(["heading", "field_1", "field_2"]);
+  expect(built.rich.text).toContain("Library\nFirst item\n\nSecond item");
+});
+
 test("captured source typography uses its scoped portable substitute and restores uploaded original faces", async () => {
   const template = { id: "source-font", name: "Captured source typography", kind: "custom", design: "ote-2024", storyCount: 0, slots: [
     { id: "source-text", role: "text", rect: [40, 100, 400, 200], text: "Source copy", style: { fontFamily: "Kefa", fontStyle: "Regular", size: 12, leading: 14, portable: { fontFamily: "Source Serif 4", fontStyle: "Regular" } } },

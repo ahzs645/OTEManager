@@ -92,6 +92,13 @@ export interface ArticleLabels {
   name: string;
 }
 
+export interface IssueSectionTemplates {
+  id: string;
+  name: string;
+  fields: { label: string; multiline: boolean; required: boolean }[];
+  revision: number;
+}
+
 export interface Attachments {
   id: string;
   articleId: string;
@@ -253,6 +260,7 @@ export interface RowMap {
   authors: Authors;
   articles: Articles;
   articleLabels: ArticleLabels;
+  issueSectionTemplates: IssueSectionTemplates;
   articleMultimediaTypes: ArticleMultimediaTypes;
   attachments: Attachments;
   articleNotes: ArticleNotes;
@@ -271,6 +279,7 @@ export const tableNames = [
   "authors",
   "articles",
   "articleLabels",
+  "issueSectionTemplates",
   "articleMultimediaTypes",
   "attachments",
   "articleNotes",
@@ -359,6 +368,7 @@ export const recordDefaults: Record<TableName, Record<string, unknown>> = {
   },
   articleMultimediaTypes: {},
   articleLabels: {},
+  issueSectionTemplates: {},
   attachments: {
     fileSize: null,
     mimeType: null,
@@ -443,6 +453,7 @@ export const dateFields: Record<TableName, readonly string[]> = {
   ],
   articleMultimediaTypes: [],
   articleLabels: [],
+  issueSectionTemplates: [],
   attachments: ["createdAt"],
   articleNotes: ["createdAt"],
   statusHistory: ["changedAt"],
@@ -453,6 +464,12 @@ export const dateFields: Record<TableName, readonly string[]> = {
   savedArticleViews: ["createdAt", "updatedAt"],
 };
 export const recordFields = {
+  issueSectionTemplates: {
+    id: { kind: "uuid", nullable: false, enum: null },
+    name: { kind: "text", nullable: false, enum: null },
+    fields: { kind: "issueSectionFields", nullable: false, enum: null },
+    revision: { kind: "integer", nullable: false, enum: null },
+  },
   articlePublications: {
     id: { kind: "uuid", nullable: false, enum: null },
     articleId: { kind: "uuid", nullable: false, enum: null },

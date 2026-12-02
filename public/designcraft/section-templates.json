@@ -1,0 +1,60 @@
+{
+  "president": {
+    "id": "president-answers-idml",
+    "name": "President Answers",
+    "type": "president-qa",
+    "rect": [364, 77, 706, 350],
+    "background": {
+      "asset": "source-art/president-answers-idml.pdf",
+      "previewAsset": "source-art/president-answers-idml.png"
+    },
+    "source": {
+      "label": "November InDesign · President Answers",
+      "idml": "source-idml/cover-page-issue-3-lina-66de36f6.idml",
+      "spread": "Spread_u609",
+      "group": "ueea",
+      "notes": "Speech bubbles taken from the InDesign group. Text frames are editable and sized for new copy."
+    },
+    "fields": {
+      "heading": "President Answers",
+      "subtitle": "Getting the Answers You Crave: We Ask, the President Delivers!",
+      "question": "",
+      "answer": "",
+      "president": "UNBC President"
+    },
+    "sectionInputs": [
+      { "key": "heading", "label": "Heading", "required": true },
+      { "key": "subtitle", "label": "Subtitle" },
+      { "key": "question", "label": "Question", "multiline": true, "required": true },
+      { "key": "answer", "label": "Answer", "multiline": true, "required": true },
+      { "key": "president", "label": "Attribution" }
+    ],
+    "contentLayout": [
+      {
+        "field": "heading",
+        "rect": [0.062, 0.044, 0.968, 0.149],
+        "style": { "fontFamily": "Helvetica Neue", "fontStyle": "Bold", "size": 20, "leading": 22, "para": { "align": "center", "hyphenate": false } }
+      },
+      {
+        "field": "subtitle",
+        "rect": [0.123, 0.150, 0.876, 0.278],
+        "style": { "fontFamily": "Helvetica Neue", "fontStyle": "Regular", "size": 12, "leading": 14, "para": { "align": "center", "hyphenate": false } }
+      },
+      {
+        "field": "question",
+        "rect": [0.09, 0.347, 0.580, 0.550],
+        "style": { "fontFamily": "Minion Pro", "fontStyle": "Regular", "size": 14, "leading": 16, "para": { "hyphenate": false } }
+      },
+      {
+        "field": "answer",
+        "rect": [0.350, 0.588, 0.913, 0.867],
+        "style": { "fontFamily": "Minion Pro", "fontStyle": "Regular", "size": 13, "leading": 14, "chars": { "fill": "[Paper]" }, "para": { "hyphenate": false } }
+      },
+      {
+        "field": "president",
+        "rect": [0.06, 0.92, 0.868, 0.99],
+        "style": { "fontFamily": "Helvetica Neue", "fontStyle": "Bold", "size": 9, "leading": 11, "para": { "hyphenate": false } }
+      }
+    ]
+  }
+}

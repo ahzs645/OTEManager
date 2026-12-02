@@ -12,6 +12,9 @@ function sourceReference(parent,source){
   const link=editorNode('a',{href:source.pdf+'#page='+source.page,target:'_blank',rel:'noopener',className:'text-link'},'View source page '+source.page+' ↗');
   note.append(document.createElement('br'),link);
  }catch{/* Imported recipes can retain a source label without a local PDF link. */}}
+ if(typeof source.idml==='string'&&/^source-idml\/[a-zA-Z0-9_-]+\.idml$/.test(source.idml)){
+  note.append(document.createElement('br'),editorNode('a',{href:source.idml,download:'',className:'text-link'},'Download source InDesign file'));
+ }
  parent.append(note);
  if(source.notes)parent.append(editorNode('p',{className:'muted'},Array.isArray(source.notes)?source.notes.join(' '):source.notes));
 }

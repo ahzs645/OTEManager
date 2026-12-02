@@ -18,6 +18,7 @@ export const importOrder: TableName[] = [
   "paymentRateHistory",
   "savedArticleViews",
   "issueDesignPlans",
+  "issueSectionTemplates",
   "issuePages",
   "issuePlacements",
   "issueReservations",

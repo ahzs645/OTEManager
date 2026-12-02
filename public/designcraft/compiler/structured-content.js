@@ -6,8 +6,13 @@ import { composeSource, utf8Length } from './markdown-story.js';
 const FIELD_STYLES = { heading: 'OTE Headline', subtitle: 'OTE Label', question: 'OTE Label', answer: 'OTE Body', president: 'OTE Byline', body: 'OTE Body', closing: 'OTE Caption' };
 
 export function structuredContent(slot, fields, markdownit) {
-  const structured = slot.blockType === 'president-qa' || 'question' in fields || 'answer' in fields || 'body' in fields || slot.contentLayout;
+  const structured = slot.blockType === 'president-qa' || 'question' in fields || 'answer' in fields || 'body' in fields || slot.contentLayout || slot.sectionInputs;
   if (!structured) return null;
+  for (const input of slot.sectionInputs ?? []) {
+    if (input.required && (typeof fields[input.key] !== 'string' || !fields[input.key].trim())) {
+      throw new Error(`Editorial block ${slot.text || slot.id} needs ${input.label}`);
+    }
+  }
   if (slot.blockType === 'president-qa' || 'question' in fields || 'answer' in fields) {
     for (const key of ['question', 'answer']) if (typeof fields[key] !== 'string' || !fields[key].trim()) throw new Error(`Editorial block ${slot.id} needs a nonempty ${key}`);
   }
