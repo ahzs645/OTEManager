@@ -15,11 +15,13 @@ for part in manifest['parts']:
 raw=b''.join(chunks)
 if len(raw)!=manifest['bytes'] or hashlib.sha256(raw).hexdigest()!=manifest['sha256']:raise ValueError('Complete engine module mismatch')
 output=ROOT/'public/designcraft/web-editor.zip'
+fonts=ROOT/'public/designcraft/assets/fonts'
+house=json.loads((fonts/'house-fonts.json').read_text())
 with zipfile.ZipFile(output,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as archive:
  for file in sorted(EDITOR.rglob('*')):
   if file.is_file():archive.write(file,'editor/'+str(file.relative_to(EDITOR)))
- for name in ('Salted-Regular.ttf', 'LICENSE-Salted.txt'):
-  archive.write(ROOT/'public/designcraft/assets/fonts'/name, 'assets/fonts/'+name)
- archive.writestr('README.txt','DesignCraft web '+manifest['release']+' — vendored browser editor (see editor/OTE-PROVENANCE.json)\n\nServe the extracted folder from HTTPS or localhost and open editor/index.html.\nFor example: python3 -m http.server 8000\nThen open http://localhost:8000/editor/index.html\nUse File → Open / Save / Export in the browser editor.\nNo desktop DesignCraft or local CLI is required.\nSalted Regular and its supplied personal-use-only notice are included in assets/fonts/. Other private OTE fonts are not included; fonts you choose stay on your device.\nThe wrapper checks every engine piece and the complete engine module against wasm-manifest.json.\nLicences and provenance are in editor/.\n')
+ for name in ['house-fonts.json', *house['files'], *house['notices']]:
+  archive.write(fonts/name, 'assets/fonts/'+name)
+ archive.writestr('README.txt','DesignCraft web '+manifest['release']+' — vendored browser editor (see editor/OTE-PROVENANCE.json)\n\nServe the extracted folder from HTTPS or localhost and open editor/index.html.\nFor example: python3 -m http.server 8000\nThen open http://localhost:8000/editor/index.html\nUse File → Open / Save / Export in the browser editor.\nSalted Regular and the supplied Helvetica Neue faces load from assets/fonts/.\nThe wrapper checks every engine piece and the complete engine module against wasm-manifest.json.\nLicences and provenance are in editor/.\n')
 digest=hashlib.sha256(output.read_bytes()).hexdigest();output.with_suffix('.zip.sha256').write_text(digest+'  web-editor.zip\n')
 print(json.dumps({'archive':str(output),'bytes':output.stat().st_size,'sha256':digest,'engineVersion':manifest['release'],'moduleVerified':True}))

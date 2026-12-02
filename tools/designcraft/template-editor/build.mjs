@@ -12,12 +12,13 @@ if (!workspace || !output) throw new Error('Specify the recipe workspace and out
 const load = (root, name) => readFile(join(root, name), 'utf8');
 const asBase64 = async (root, name) => (await readFile(join(root, name))).toString('base64');
 const json = async (root, name) => JSON.parse(await load(root, name));
+const houseFonts = await json(staticDir, 'assets/fonts/house-fonts.json');
 const fontNames = [
   'Barlow-Black.ttf', 'OFL-Barlow.txt',
   'texgyreheroscn-bold.otf', 'GUST-FONT-LICENSE-TeXGyreHeros.txt',
   'SourceSans3-Regular.ttf', 'SourceSans3-Semibold.ttf', 'SourceSans3-Bold.ttf', 'SourceSans3-It.ttf', 'OFL-SourceSans3.txt',
   'SourceSerif4-Regular.ttf', 'SourceSerif4-It.ttf', 'SourceSerif4-Bold.ttf', 'SourceSerif4-BoldIt.ttf', 'OFL-SourceSerif4.txt',
-  'JetBrainsMono-Regular.ttf', 'OFL-JetBrainsMono.txt', 'Salted-Regular.ttf', 'LICENSE-Salted.txt',
+  'JetBrainsMono-Regular.ttf', 'OFL-JetBrainsMono.txt', ...houseFonts.files, ...houseFonts.notices,
 ];
 const fonts = await Promise.all(fontNames.map(async (name) => ({ name, data: await asBase64(staticDir, 'assets/fonts/' + name) })));
 const projects = await Promise.all([
@@ -76,7 +77,7 @@ if (editorOption === '--with-editor') {
   const runtime = join(staticDir, 'editor');
   if (staticDir !== destination) {
     await cp(runtime, join(destination, 'editor'), { recursive: true });
-    for (const name of ['Salted-Regular.ttf', 'LICENSE-Salted.txt']) {
+    for (const name of ['house-fonts.json', ...houseFonts.files, ...houseFonts.notices]) {
       await cp(join(staticDir, 'assets/fonts', name), join(destination, 'assets/fonts', name));
     }
   }

@@ -41,15 +41,15 @@ Restore the classic-only `templates.json` first if you rebuild from scratch; the
 
 ## Fonts
 
-| Original | Used for | Open substitute (portable builds) |
+| Original | Used for | Bundled face |
 |---|---|---|
 | Decalotype Black / Bold / Medium | Masthead, headlines, cover numbers | Barlow Black / ExtraBold / SemiBold |
-| Helvetica Neue (and Condensed) | Body, bylines, datelines | TeX Gyre Heros (Cn Bold) |
+| Helvetica Neue (and Condensed) | Body, bylines, datelines and cover features | Supplied Helvetica Neue faces. Measured source templates retain their TeX Gyre Heros substitutions. |
 | Salted, Wordy Diva | 2025 handwriting (issue line, cover line, bylines) | Bundled Salted Regular, Caveat Brush |
 | Kefa | Odd labels | TeX Gyre Heros |
 | Minion Pro | Captions in some art | Source Serif 4 |
 
-The substitutes (OFL/GUST-licensed) are committed in `public/designcraft/assets/fonts/` and packaged only into design builds, so classic output is unchanged. The originals are licensed and stay private:
+Design builds package the supplied Helvetica Neue faces and the OFL/GUST-licensed substitutes from `public/designcraft/assets/fonts/`. Use the following settings for privately held original faces:
 
 - On the server, use `DESIGNCRAFT_ORIGINAL_FONT_DIR`.
 - In the browser composer and the web editor, choose the font files; they stay on the device.

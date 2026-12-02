@@ -61,11 +61,11 @@ export async function runWasmJob(job: WasmJob): Promise<{ exitCode: number; stdo
   const fonts = await readFonts(job.fontDir, () => true);
   const planned = new Set<string>(job.mode === "issue" ? (issue.layoutPlan?.pages ?? []).map((p: Json) => p.templateId) : [job.selected.templateId ?? ""]);
   const designs = compiler.pages.usesDesigns({ templates: library.templates.filter((t: Json) => planned.has(t.id)) });
-  // Captured source styles can use any portable family as a scoped substitute.
-  // Retain the complete bundled fallback scope; private filenames take priority.
-  if (job.fontProfile === "original2025") {
+  // Keep house fonts and measured source substitutes available with custom font directories.
+  const bundledFontDir = join(job.staticDir, "assets/fonts");
+  if (resolve(job.fontDir) !== resolve(bundledFontDir)) {
     const present = new Set(fonts.map((font) => font.name));
-    const bundled = compiler.pages.documentFonts(await readFonts(join(job.staticDir, "assets/fonts"), () => true), "portable", designs);
+    const bundled = compiler.pages.documentFonts(await readFonts(bundledFontDir, () => true), "portable", designs);
     fonts.push(...bundled.filter((font: { name: string }) => !present.has(font.name)));
   }
   // Recipe resources were validated and staged by prepareRecipe; nothing else is readable.

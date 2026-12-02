@@ -14,10 +14,11 @@ export const LIBRARY_SCHEMA = 'ote.designcraft.templates.v1';
 export const ISSUE_SCHEMA = 'ote.designcraft.issue.v1';
 const MEDIA_SUFFIXES = ['.png', '.jpg', '.jpeg', '.pdf', '.tif', '.tiff', '.webp'];
 const PORTABLE_FONT_PREFIXES = ['SourceSans3-', 'SourceSerif4-', 'JetBrainsMono-', 'Salted-'];
-// Open substitutes for the original designs' faces; packaged only for design builds.
-export const DESIGN_FONT_PREFIXES = ['texgyreheros', 'Barlow-', 'CaveatBrush-'];
+// Fonts for the house templates, including faces used by measured source pages.
+export const DESIGN_FONT_PREFIXES = ['HelveticaNeue', 'texgyreheros', 'Barlow-', 'CaveatBrush-'];
 const DESIGN_FONT_LICENSES = ['OFL-Barlow.txt', 'OFL-CaveatBrush.txt', 'GUST-FONT-LICENSE-TeXGyreHeros.txt'];
-/** True when an open font file (or its licence) belongs to the design substitutes. */
+const HELVETICA_NEUE_FACES = new Set(['Regular', 'Bold', 'Italic', 'Bold Italic', 'Medium', 'Condensed Bold', 'Condensed Black']);
+/** True when a font file or notice belongs to the house designs. */
 export const isDesignFont = (name) => DESIGN_FONT_PREFIXES.some((p) => name.startsWith(p)) || DESIGN_FONT_LICENSES.includes(name);
 
 /** A compilation that produced a draft but not final output; `artifacts` keeps what was made. */
@@ -47,7 +48,7 @@ const pyStr = (v) => (typeof v === 'string' ? v : v === true ? 'True' : v === fa
 
 /**
  * Fonts accepted for a profile, as compile-template.py copies them into Document Fonts.
- * Builds with original designs (designs = true) also package the open substitutes.
+ * Builds with original designs (designs = true) also package their font scope.
  */
 export function documentFonts(fonts, fontProfile, designs = false) {
   return fonts.filter(({ name }) => {
@@ -131,10 +132,16 @@ export function designFontGaps(library, fonts) {
   return [...wanted].filter((family) => !available.has(family)).sort();
 }
 
-/** [family, face] a design prints with: the original, or its open substitute for portable builds and substituted faces. */
-export function designFontMapper(design, fontProfile, substituteFonts = []) {
+/** Resolve house fonts and the substitutions used for source-page reproduction. */
+export function designFontMapper(design, fontProfile, substituteFonts = [], template) {
   const substitute = new Set(substituteFonts ?? []);
+  const workingHouseTemplate = ['ote-2024', 'ote-2025'].includes(template?.design) && !template.source && !template.sourceCover;
   return (fontFamily, face) => {
+    const bundledFace = face === 'Medium Italic' || face === 'Oblique' ? 'Italic' : face;
+    if (workingHouseTemplate && /^Helvetica(?: Neue(?: \((?:TT|OTF)\))?)?$/.test(fontFamily) &&
+        HELVETICA_NEUE_FACES.has(bundledFace) && !substitute.has('Helvetica Neue')) {
+      return ['Helvetica Neue', bundledFace];
+    }
     if (!design || (fontProfile === 'original2025' && !substitute.has(fontFamily))) return [fontFamily, face];
     return design.fonts?.portable?.[`${fontFamily}|${face}`] ?? design.fonts?.portable?.[`${fontFamily}|*`] ?? [fontFamily, face];
   };
@@ -200,7 +207,7 @@ export async function buildPage(options) {
   if (template.design && !family) throw new Error('Unknown template design: ' + template.design);
   // Original fonts by default; open substitutes for portable builds, or for faces a build lists
   // in substituteFonts because their licensed files are not available.
-  const mapDesignFont = designFontMapper(family, fontProfile, options.substituteFonts);
+  const mapDesignFont = designFontMapper(family, fontProfile, options.substituteFonts, template);
   const mapFont = (name, face) =>
     isCover && !template.sourceCover && name === 'Salted' && !options.substituteFonts?.includes(name)
       ? [name, face]
@@ -246,7 +253,12 @@ export async function buildPage(options) {
   };
   const styledText = (rect, text, style, columns = 1, slot = null, article = null, rich = null) => {
     const index = add('frame.create', { rect, content: 'text', text, caret: false });
-    add('object.textFrameOptions', { ids: [ref(index)], inset: 0, columns, gutter: page.gutter ?? 12, ...(slot?.ignoreWrap ? { ignoreWrap: true } : {}) });
+    add('object.textFrameOptions', {
+      ids: [ref(index)], inset: 0, columns, gutter: page.gutter ?? 12,
+      ...(slot?.ignoreWrap ? { ignoreWrap: true } : {}),
+      ...(slot?.verticalJustification ? { verticalJustification: slot.verticalJustification } : {}),
+      ...(slot?.firstBaseline ? { firstBaseline: slot.firstBaseline } : {}),
+    });
     add('text.select', { story: ref(index, 'story'), anchor: 0, focus: utf8Length(text) });
     add('style.paragraph.apply', { name: style, clearOverrides: true });
     if (rich) {

@@ -22,6 +22,7 @@ The standalone planner remains at `/designcraft/index.html`, with its archive an
 | Existing IDML/native opening and editing | Browser only; no CLI installation. |
 | Automatic selected-article recipe composition and server preflight | Configured `/api/designcraft/native` worker; see `designcraft-native-service.md`. This runs on the server, not staff machines. |
 | Salted Regular | The supplied TrueType file is in `public/designcraft/assets/fonts/Salted-Regular.ttf`. The editor loads it automatically, and DesignCraft output includes it in Document Fonts. The font keeps its embedded copyright, and `LICENSE-Salted.txt` retains the previous distribution notice. |
+| Helvetica Neue | The supplied faces in `public/designcraft/assets/fonts/house-fonts.json` load in the editor and are included in Document Fonts for OTE house designs. |
 | Other original private fonts | Loaded by the server’s original2025 profile, and now into the editor too: choose them under **Fonts for the editor**, or they come with an original-font build (server bundle or browser composer). They stay on the device. |
 | Standalone web editor | `public/designcraft/web-editor.zip`, also downloadable from the planner; serve it from HTTPS or localhost. |
 | Raw Drive archives | Needed for historical audits, not for opening the bundled web editor. |

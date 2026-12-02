@@ -61,8 +61,13 @@ function applyCover(template,ids){
   return t;
  }
  if(t.design){
-  const numbering=library.designs?.[t.design]?.numbering;
+  const design=library.designs?.[t.design],numbering=design?.numbering;
+  const rules=t.art==='cover'?design?.coverFeatureRules:null;
   for(const s of t.slots){const aid=ids[s.articleIndex],a=issue.articles.find(a=>a.id===aid),pages=coverReference(aid);
+   const i=s.articleIndex;
+   if(rules&&(s.cardPart==='number'||s.field==='featureTitle')&&Number.isInteger(i)&&i>=0&&i<rules.length-1){
+    s.rect=[s.rect[0],rules[i]+3,s.rect[2],rules[i+1]-3];s.verticalJustification='center';
+   }
    if(s.id==='cover-photo'){s.asset=c.photoPath;delete s.articleIndex;s.fit=c.fit;s.focus=c.focus;if(issue.layoutPlan?.cover?.zoom>1)s.zoom=issue.layoutPlan.cover.zoom;else delete s.zoom;}
    else if(s.cardPart==='number')s.text=a?(pages.length?(numbering==='arabic'?String(pages[0].pageNumber):String(pages[0].pageNumber).padStart(2,'0')):'—'):'';
    else if(s.field==='featureTitle')s.text=a?c.teasers?.[aid]||a.title:'';

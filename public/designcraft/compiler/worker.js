@@ -9,7 +9,7 @@ const BRAND = new Set(['assets/ote-horizontal-logo.png', 'assets/ote-stacked-log
 const FONT_FILES = ['Salted-Regular.ttf', 'LICENSE-Salted.txt', 'SourceSans3-Regular.ttf', 'SourceSans3-Semibold.ttf', 'SourceSans3-Bold.ttf', 'SourceSans3-It.ttf',
   'SourceSerif4-Regular.ttf', 'SourceSerif4-It.ttf', 'SourceSerif4-Bold.ttf', 'SourceSerif4-BoldIt.ttf', 'JetBrainsMono-Regular.ttf',
   'OFL-SourceSans3.txt', 'OFL-SourceSerif4.txt', 'OFL-JetBrainsMono.txt'];
-// Open substitutes for the original designs' faces, fetched the first time a design is used.
+// Additional design faces, fetched the first time a house template is used.
 const DESIGN_FONT_FILES = ['Barlow-Black.ttf', 'Barlow-ExtraBold.ttf', 'Barlow-SemiBold.ttf', 'CaveatBrush-Regular.ttf',
   'texgyreheros-regular.otf', 'texgyreheros-bold.otf', 'texgyreheros-italic.otf', 'texgyreheros-bolditalic.otf', 'texgyreheroscn-bold.otf',
   'OFL-Barlow.txt', 'OFL-CaveatBrush.txt', 'GUST-FONT-LICENSE-TeXGyreHeros.txt'];
@@ -22,6 +22,12 @@ async function fetchBytes(path) {
   const response = await fetch(new URL(path, self.location));
   if (!response.ok) throw new Error(`Unavailable: ${path} (${response.status})`);
   return new Uint8Array(await response.arrayBuffer());
+}
+
+async function loadDesignFonts() {
+  const manifest = JSON.parse(new TextDecoder().decode(await fetchBytes('../assets/fonts/house-fonts.json')));
+  const files = [...DESIGN_FONT_FILES, ...manifest.files.filter(name => !FONT_FILES.includes(name))];
+  return Promise.all(files.map(async name => ({ name, bytes: await fetchBytes('../assets/fonts/' + name) })));
 }
 
 async function init() {
@@ -77,7 +83,7 @@ async function fontsFor(message, library) {
     fonts.push(...portableFonts.filter((f) => !present.has(f.name)));
   }
   if (modules.pages.usesDesigns(library)) {
-    designFonts ??= await Promise.all(DESIGN_FONT_FILES.map(async (name) => ({ name, bytes: await fetchBytes('../assets/fonts/' + name) })));
+    designFonts ??= await loadDesignFonts();
     const present = new Set(fonts.map((f) => f.name));
     fonts.push(...designFonts.filter((f) => !present.has(f.name)));
   }

@@ -75,25 +75,35 @@ test("cover proofs use the template's text under the photo and show pending page
   };
   expect(() => fields.resolveCover(template, issue, ["news"])).toThrow(/interior page/);
   const proof = fields.resolveCover(template, issue, ["news"], null, { allowPendingReferences: true });
-  const printed = fields.resolveFields(proof, issue);
+  const printed = fields.resolveFields(proof, issue, library.designs["ote-2025"]);
   expect(printed.slots.find((s: any) => s.id === "cover-date").text).toBe("December 3rd");
   expect(printed.slots.find((s: any) => s.id === "cover-card-1").text).toBe("—");
   expect(printed.slots.some((s: any) => s.id === "cover-caption")).toBe(false);
   expect(printed.slots.find((s: any) => s.id === "cover-line").text).toBe("At the library");
   expect(printed.slots.find((s: any) => s.id === "cover-title-1").text).toBe("Campus news");
+  const rules = library.designs["ote-2025"].coverFeatureRules;
+  for (let row = 0; row < 3; row++) {
+    for (const id of [`cover-card-${row + 1}`, `cover-title-${row + 1}`]) {
+      const slot = printed.slots.find((s: any) => s.id === id);
+      expect(slot).toMatchObject({ verticalJustification: "center", firstBaseline: "capHeight" });
+      expect([slot.rect[1], slot.rect[3]]).toEqual([rules[row] + 3, rules[row + 1] - 3]);
+    }
+  }
   const story = { kind: "story", slots: [{ field: "issueDate", format: "{MONTH} {D}, {YYYY}" }] };
   expect(fields.resolveFields(story, issue).slots[0].text).toBe("DECEMBER 4, 2026");
   expect(fields.resolveCover(template, issue, []).slots.find((s: any) => s.id === "cover-card-1").text).toBe("");
   expect(() => fields.resolveCover(template, { ...issue, layoutPlan: { cover: { frontCover: true } } }, [])).toThrow(/cover photo/);
 });
 
-test("open font substitutes cover every licensed face the designs use", () => {
+test("the house font scope includes Helvetica Neue and retains measured source substitutes", () => {
   const families = (name: string) => [...pages.fontFamilies(fonts.find((f) => f.name === name)!.bytes)];
   expect(families("Barlow-Black.ttf")).toContain("Barlow");
   expect(families("CaveatBrush-Regular.ttf")).toContain("Caveat Brush");
   expect(families("texgyreheros-bold.otf")).toContain("TeX Gyre Heros");
+  expect(families("HelveticaNeueCondensedBold.ttf")).toContain("Helvetica Neue");
   const gaps = pages.designFontGaps(library, fonts);
-  expect(gaps).toEqual(expect.arrayContaining(["Decalotype", "Helvetica Neue"]));
+  expect(gaps).toContain("Decalotype");
+  expect(gaps).not.toContain("Helvetica Neue");
   expect(gaps).not.toContain("Salted");
   expect(families("Salted-Regular.ttf")).toContain("Salted");
   expect(pages.documentFonts(fonts, "portable").map((f: any) => f.name)).toEqual(expect.arrayContaining(["Salted-Regular.ttf", "LICENSE-Salted.txt"]));
@@ -101,7 +111,14 @@ test("open font substitutes cover every licensed face the designs use", () => {
     expect(design.fonts.portable[`${style.fontFamily}|${style.fontStyle}`], style.fontFamily + " " + style.fontStyle).toBeDefined();
   // Classic builds include bundled Salted; only design builds add the substitutes.
   expect(pages.documentFonts(fonts, "portable").some((f: any) => pages.isDesignFont(f.name))).toBe(false);
-  expect(pages.documentFonts(fonts, "portable", true).map((f: any) => f.name)).toEqual(expect.arrayContaining(["Barlow-Black.ttf", "GUST-FONT-LICENSE-TeXGyreHeros.txt"]));
+  expect(pages.documentFonts(fonts, "portable", true).map((f: any) => f.name)).toEqual(expect.arrayContaining([
+    "Barlow-Black.ttf", "GUST-FONT-LICENSE-TeXGyreHeros.txt", "HelveticaNeueBold.ttf", "HelveticaNeueCondensedBold.ttf",
+  ]));
+  const design = library.designs["ote-2025"];
+  expect(pages.designFontMapper(design, "portable", [], { design: "ote-2025" })("Helvetica Neue", "Medium"))
+    .toEqual(["Helvetica Neue", "Medium"]);
+  expect(pages.designFontMapper(design, "portable", [], { design: "ote-2025", source: {} })("Helvetica Neue", "Medium"))
+    .toEqual(["TeX Gyre Heros", "Regular"]);
 });
 
 test("bundled Salted renders and exports native, PDF and IDML without a font upload", async () => {
@@ -196,6 +213,13 @@ test("a whole real issue in the 2025–26 design: planned, numbered covers, live
   const feature = manifest.nativeCoverReferences.features[0];
   const headline = fixture.articles.find((article: any) => article.id === feature.articleId).title;
   expect(manifest.nativeCoverReferences.verification.features[0].title).toBe(headline);
+  const native = JSON.parse(await (await JSZip.loadAsync(artifacts.native)).file("document.json")!.async("string"));
+  const { walkItems } = await load("native-doc.js");
+  const coverFrames = [...walkItems(native.spreads[0].items)].filter((item: any) => /^cover-(card|title)-/.test(item.name));
+  expect(coverFrames).toHaveLength(plan.featured.length * 2);
+  for (const frame of coverFrames) expect(frame.content.options).toMatchObject({
+    verticalJustification: "center", firstBaseline: "capHeight",
+  });
   const changed = await executor.run([
     { command: "file.open", params: { path: "@doc" } },
     { command: "text.select", params: { story: feature.headlineStoryId, anchor: 3, focus: 3 + Buffer.byteLength(headline) } },

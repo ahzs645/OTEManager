@@ -39987,6 +39987,12 @@
       "description": "2025 – 2026 design, from Issue 2 (October 2025): dark green header bar, dashed frame, framed-photo cover with handwritten issue line and numbered feature list.",
       "source": "Indesign Template/2025-2026 Ahmad's Version/Issue 2/Issue 2 October 2025 Folder/Issue 2 October 2025.idml",
       "numbering": "arabicLeadingZero",
+      "coverFeatureRules": [
+        542.959,
+        612.125,
+        681.29,
+        750.455
+      ],
       "art": {
         "left": {
           "original": "original-art/ote-2025-left.designcraft",

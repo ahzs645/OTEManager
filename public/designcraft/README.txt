@@ -29,10 +29,9 @@ Successful PDFs request PDF/X-4. Browser previews do not verify native fitting.
 Stock IDML loses URL links and parent override lists. Keep the generated
 interchange-metadata.json and use reopen-idml.py for checked companion round
 trips. Adobe InDesign does not consume this sidecar and was not tested here.
-Salted Regular is bundled in assets/fonts/ with its supplied personal-use-only
-notice (LICENSE-Salted.txt), and loads automatically in the web editor. The optional
-original2025 profile loads the other selected private fonts through --font-dir. Other source fonts and some graphics
-remain missing. Older imported frames still need fitting and visual review.
+Salted Regular and the supplied Helvetica Neue faces load automatically from
+assets/fonts/. The original2025 profile can load additional private fonts through
+--font-dir. Older imported frames still need fitting and visual review.
 Configured OTEManager servers provide native export from this planner through
 /api/designcraft/native. Static hosting uses the included standalone CLI workflow;
 there is no browser/WASM renderer. Production deployment remains outstanding.

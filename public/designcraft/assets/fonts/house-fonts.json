@@ -1,0 +1,15 @@
+{
+  "files": [
+    "Salted-Regular.ttf",
+    "HelveticaNeue-Roman.otf",
+    "HelveticaNeueBold.ttf",
+    "HelveticaNeueItalic.ttf",
+    "HelveticaNeueBoldItalic.ttf",
+    "HelveticaNeueMedium.ttf",
+    "HelveticaNeueCondensedBold.ttf",
+    "HelveticaNeueCondensedBlack.ttf"
+  ],
+  "notices": [
+    "LICENSE-Salted.txt"
+  ]
+}

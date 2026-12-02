@@ -44,7 +44,17 @@ export function fieldText(format, values) {
 export function resolveFields(template, issue, family) {
   const result = clone(template);
   const values = template.kind === 'cover' ? coverFields(issue) : issue?.issue ?? {};
+  const rules = template.kind === 'cover' && template.art === 'cover' && !template.sourceCover
+    ? family?.coverFeatureRules : null;
   for (const slot of result.slots) {
+    if (rules && (slot.cardPart === 'number' || slot.field === 'featureTitle')) {
+      const index = slot.articleIndex;
+      if (Number.isInteger(index) && index >= 0 && index < rules.length - 1) {
+        slot.rect = [slot.rect[0], rules[index] + 3, slot.rect[2], rules[index + 1] - 3];
+        slot.verticalJustification = 'center';
+        slot.firstBaseline = 'capHeight';
+      }
+    }
     if (!slot.field || slot.field === 'featureTitle') continue;
     const text = slot.field === 'coverLine' ? (values.line ?? slot.text) : fieldText(slot.format ?? '', values);
     if (text !== null && text !== undefined) slot.text = text;

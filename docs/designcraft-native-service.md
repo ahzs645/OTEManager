@@ -9,11 +9,11 @@ Configure the normal application runtime:
 | `DESIGNCRAFT_CLI` | Executable path; defaults to `designcraft-cli` on PATH |
 | `DESIGNCRAFT_PYTHON` | Python interpreter with `markdown-it-py`; default `python3` |
 | `DESIGNCRAFT_TOOLS_DIR` | Trusted companion compiler directory; default `tools/designcraft` below the application working directory |
-| `DESIGNCRAFT_FONT_DIR` | Portable open-font directory; default `public/designcraft/assets/fonts` |
-| `DESIGNCRAFT_ORIGINAL_FONT_DIR` | Optional private, controlled original-font directory; enables `original2025`. For the original designs: Decalotype, Helvetica Neue, Salted (any face missing falls back to its open substitute and is recorded as `substitutedFonts`) |
+| `DESIGNCRAFT_FONT_DIR` | Portable font directory. Defaults to `public/designcraft/assets/fonts`. |
+| `DESIGNCRAFT_ORIGINAL_FONT_DIR` | Optional private directory for original faces such as Decalotype. It enables `original2025` and records missing faces under `substitutedFonts`. |
 | `DESIGNCRAFT_PERSIST_ARTIFACTS` | `true` saves completed artifacts/source through the existing storage provider; default disabled |
 
-Private Helvetica/Salted/Decalotype files are mounted or configured on the server and must be readable by the runtime user (UID 1000 in the container); they are not added to public assets or the Docker image. Native output bundles include their document-font scope for the requested private proof. Use the controlled selection of Helvetica faces rather than every uploaded font.
+The supplied Helvetica Neue faces and Salted Regular ship with the app. Mount any additional private font files so the runtime user (UID 1000 in the container) can read them. Native output bundles include the font files used for composition.
 
 For a Linux container with Python and the native CLI, build `Dockerfile.native`. Its Rust build stage compiles DesignCraft commit `31e2697` for the target architecture and copies the executable and licence notices into the runtime image. The regular Dockerfile continues to run the app without installing a native worker. Run the native image with bounded CPU/memory and writable temporary storage, for example `--cpus=4 --memory=3g --tmpfs /tmp:size=2g`. Provide the app's normal Convex/storage configuration separately. Building the Docker image is separate from deploying it.
 

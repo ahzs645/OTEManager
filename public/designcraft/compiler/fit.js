@@ -17,15 +17,16 @@ const moveDown = (slot, delta) => {
 const overlap = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0]));
 
 /** Typography the compiler will use for a headline slot (see buildPage styles), including a design's house headline. */
-export function headlineType(slot, { fontProfile, design, substituteFonts }) {
+export function headlineType(slot, { fontProfile, design, substituteFonts, template }) {
+  const mapFont = designFontMapper(design, fontProfile, substituteFonts, template);
   const house = design?.styles?.['OTE Headline'];
   let base = fontProfile === 'original2025' ? { ...DEFAULT_HEADLINE, family: 'Helvetica Neue' } : DEFAULT_HEADLINE;
   if (house) {
-    const [family, face] = designFontMapper(design, fontProfile, substituteFonts)(house.fontFamily, house.fontStyle);
+    const [family, face] = mapFont(house.fontFamily, house.fontStyle);
     base = { family, face, size: house.size, leading: house.leading, chars: house.chars };
   }
   if (slot.style?.fontFamily) {
-    const [family, face] = designFontMapper(design, fontProfile, substituteFonts)(slot.style.fontFamily, slot.style.fontStyle ?? base.face);
+    const [family, face] = mapFont(slot.style.fontFamily, slot.style.fontStyle ?? base.face);
     return { family, face, size: slot.style.size ?? base.size, leading: slot.style.leading ?? (slot.style.size ?? base.size) * 1.125, chars: slot.style.chars };
   }
   if (!slot.fontSize && !slot.leading) return base;
@@ -47,7 +48,7 @@ export async function measureHeadlines(template, articles, { executor, library, 
     { command: 'file.saveAs', params: { path: '@doc' } }, { command: 'file.open', params: { path: '@doc' } }];
   const probes = [];
   for (const slot of slots) {
-    const type = headlineType(slot, { fontProfile, design, substituteFonts }), name = 'Fit ' + slot.id, title = articles[slot.articleIndex ?? 0].title;
+    const type = headlineType(slot, { fontProfile, design, substituteFonts, template }), name = 'Fit ' + slot.id, title = articles[slot.articleIndex ?? 0].title;
     steps.push({ command: 'style.paragraph.create', params: { name, para: { hyphenate: false }, chars: { fontFamily: type.family, fontStyle: type.face, size: type.size, leading: { kind: 'points', value: type.leading }, ...(type.chars ?? {}) } } });
     const [x, y, r, b] = slot.rect;
     const heights = [];

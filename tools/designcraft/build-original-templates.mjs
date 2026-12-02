@@ -75,6 +75,8 @@ const FAMILIES = {
     name: 'OTE 2025–26', description: '2025 – 2026 design, from Issue 2 (October 2025): dark green header bar, dashed frame, framed-photo cover with handwritten issue line and numbered feature list.',
     idml: "Indesign Template/2025-2026 Ahmad's Version/Issue 2/Issue 2 October 2025 Folder/Issue 2 October 2025.idml",
     pages: { left: 1, right: 2, cover: 0 }, numbering: 'arabicLeadingZero', dateline: '{MONTH} {D}, {YYYY}',
+    // Y positions of the four dashed rules in the exported cover artwork.
+    coverFeatureRules: [542.959, 612.125, 681.290, 750.455],
     swatches: [{ name: 'OTE 2025 Green', color: { model: 'rgb', r: 21 / 255, g: 83 / 255, b: 41 / 255 } },
       { name: 'OTE 2025 Ink Green', color: { model: 'cmyk', c: 0.87, m: 0.40, y: 0.99, k: 0.41 } }],
     styles: {
@@ -266,7 +268,9 @@ async function buildFamily(id, config, work) {
   const doc = await nativeDoc(flat);
   const located = doc.spreads.flatMap((spread, si) => spread.pages.map((page) => ({ si, page })));
   const swatchNames = new Set();
-  const family = { name: config.name, description: config.description, source: config.idml, numbering: config.numbering, art: {}, styles: config.styles, fonts: { portable: PORTABLE } };
+  const family = { name: config.name, description: config.description, source: config.idml, numbering: config.numbering,
+    ...(config.coverFeatureRules ? { coverFeatureRules: config.coverFeatureRules } : {}),
+    art: {}, styles: config.styles, fonts: { portable: PORTABLE } };
   const slots = { left: [], right: [], cover: [] };
   let contentBox = null;
   for (const side of ['left', 'right']) {
