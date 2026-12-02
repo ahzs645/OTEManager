@@ -2,6 +2,12 @@ import { Store } from "../lib/store";
 import { DEFAULT_RATES } from "./queries";
 import { calculatePayment } from "../../app/lib/payment-calculator";
 import type { Articles, RowMap, TableName } from "../../shared/model";
+import {
+  ARTICLE_LABEL_MAX_LENGTH,
+  STARTER_ARTICLE_LABELS,
+  articleLabelKey,
+  cleanArticleLabel,
+} from "../../shared/article-labels";
 import { recordBankPayment } from "./paymentReceipts";
 import { isIssueStudioFileReferenced } from "../lib/issueStudioFiles";
 import {
@@ -232,6 +238,41 @@ export const mutations = {
   },
   async updateArticleContent(s: Store, data: any) {
     return updateArticle(s, data.articleId, { content: data.content });
+  },
+  async setArticleLabel(
+    s: Store,
+    data: { articleId: string; name: string; assigned: boolean },
+  ) {
+    if (
+      typeof data?.articleId !== "string" ||
+      typeof data.name !== "string" ||
+      typeof data.assigned !== "boolean"
+    ) {
+      throw new Error("An article, label name, and assignment are required");
+    }
+    const name = cleanArticleLabel(data.name);
+    if (!name || name.length > ARTICLE_LABEL_MAX_LENGTH) {
+      throw new Error(`Enter a label name up to ${ARTICLE_LABEL_MAX_LENGTH} characters`);
+    }
+    const article = await s.require("articles", data.articleId);
+    const key = articleLabelKey(name);
+    const labels = (article.labels ?? []).filter((label) => articleLabelKey(label) !== key);
+    let label = name;
+    if (data.assigned) {
+      const starter = STARTER_ARTICLE_LABELS.find((label) => articleLabelKey(label) === key);
+      const saved = starter ? null : await s.get("articleLabels", key);
+      if (!starter && !saved) await s.insert("articleLabels", { id: key, name });
+      label = starter ?? saved?.name ?? name;
+      labels.push(label);
+      labels.sort((a, b) => a.localeCompare(b));
+    }
+    if (
+      labels.length !== (article.labels?.length ?? 0) ||
+      labels.some((label, index) => label !== article.labels?.[index])
+    ) {
+      await s.patch("articles", article.id, { labels, updatedAt: now() });
+    }
+    return { ...success, labels, label };
   },
   async importArticleDocumentContent(s: Store, data: {
     articleId: string; attachmentId: string; filePath: string; content: string;
@@ -534,6 +575,7 @@ export const mutations = {
         ...fields(data.config, [
           "status",
           "tier",
+          "label",
           "search",
           "sortBy",
           "sortOrder",
@@ -550,6 +592,7 @@ export const mutations = {
         ...fields(data.config || {}, [
           "status",
           "tier",
+          "label",
           "search",
           "sortBy",
           "sortOrder",

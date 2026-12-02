@@ -7,6 +7,7 @@ export const importOrder: TableName[] = [
   "authors",
   "volumes",
   "issues",
+  "articleLabels",
   "articles",
   "sourceArchiveLinks",
   "attachments",

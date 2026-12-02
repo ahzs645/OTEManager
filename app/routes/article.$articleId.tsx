@@ -46,6 +46,7 @@ import { stripLeadingTitle } from "../../shared/docx-markdown";
 import type { ContentEditorHandle } from "~/components/article/ContentEditor";
 import { articleDisplayAuthor, articleDisplaySubmitted, readSourceProvenance } from "~/lib/source-archive-display";
 import { SourceProvenancePanel } from "~/components/article/SourceProvenancePanel";
+import { ArticleLabelsEditor } from "~/components/article/ArticleLabelsEditor";
 
 // Server function to fetch article data
 const fetchArticleData = createServerFn({ method: "GET" })
@@ -56,20 +57,22 @@ const fetchArticleData = createServerFn({ method: "GET" })
     return articleId;
   })
   .handler(async ({ data }) => {
-    const [{ query }, { resolveArticleDocumentContent }, { captionSetup }] = await Promise.all([
+    const [{ query }, { resolveArticleDocumentContent }, { captionSetup }, { articleLabelOptions }] = await Promise.all([
       import("../../server/convex"),
       import("../../server/document-content"),
       import("../../server/article-caption"),
+      import("../../server/article-labels"),
     ]);
-    const [articleData, volumes] = await Promise.all([
+    const [articleData, volumes, labelOptions] = await Promise.all([
       query("getArticleById", { id: data }),
       query("getVolumes"),
+      articleLabelOptions(),
     ]);
     const resolved = articleData.article && await resolveArticleDocumentContent(articleData.article);
     const documentDraft = resolved?.document
       ? { name: resolved.document.originalFileName, content: resolved.content, error: resolved.documentError }
       : null;
-    return { ...articleData, ...volumes, documentDraft, captionSetup: captionSetup() };
+    return { ...articleData, ...volumes, documentDraft, labelOptions, captionSetup: captionSetup() };
   });
 
 export const Route = createFileRoute("/article/$articleId")({
@@ -91,7 +94,7 @@ const STATUS_OPTIONS = [
 ];
 
 function ArticleDetailPage() {
-  const { article: initialArticle, volumes, documentDraft, captionSetup } = Route.useLoaderData();
+  const { article: initialArticle, volumes, documentDraft, captionSetup, labelOptions } = Route.useLoaderData();
   const navigate = useNavigate();
   const router = useRouter();
 
@@ -287,6 +290,7 @@ function ArticleDetailPage() {
     <UnsavedChangesProvider>
       <ArticlePageContent
         article={article}
+        labelOptions={labelOptions}
         volumes={volumes}
         articleTitle={articleTitle}
         articleStatus={articleStatus}
@@ -325,6 +329,7 @@ function ArticleDetailPage() {
 // Separate component to use the unsaved changes hook inside the provider
 function ArticlePageContent({
   article,
+  labelOptions,
   volumes,
   articleTitle,
   articleStatus,
@@ -683,6 +688,7 @@ function ArticlePageContent({
                     }
                   />
                 )}
+                <ArticleLabelsEditor articleId={article.id} initialLabels={article.labels} labelOptions={labelOptions} />
               </div>
             </Section>
 

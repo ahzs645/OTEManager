@@ -17,11 +17,12 @@ export function FilterSelect({
   const displayLabel = selectedOption?.value ? selectedOption.label : placeholder
 
   return (
-    <div className="relative">
+    <div className="relative max-w-full">
       <select
+        aria-label={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="select-trigger pr-7"
+        className="select-trigger max-w-full !pr-7 truncate"
         style={{
           appearance: 'none',
           minWidth: '100px',

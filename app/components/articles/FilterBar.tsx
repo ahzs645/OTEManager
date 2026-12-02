@@ -2,6 +2,7 @@ import { Search } from 'lucide-react'
 import { Input, Button } from '~/components/Layout'
 import { FilterSelect } from './FilterSelect'
 import { STATUS_OPTIONS, TIER_OPTIONS } from './types'
+import { articleLabelKey } from '../../../shared/article-labels'
 
 interface FilterBarProps {
   searchInput: string
@@ -9,6 +10,8 @@ interface FilterBarProps {
   onSearchSubmit: (e: React.FormEvent) => void
   statusFilter: string
   tierFilter: string
+  labelFilter: string
+  labelOptions: string[]
   onFilterChange: (key: string, value: string) => void
   hasFilters: boolean
   onClearFilters: () => void
@@ -20,10 +23,16 @@ export function FilterBar({
   onSearchSubmit,
   statusFilter,
   tierFilter,
+  labelFilter,
+  labelOptions,
   onFilterChange,
   hasFilters,
   onClearFilters,
 }: FilterBarProps) {
+  const labelKey = articleLabelKey(labelFilter)
+  const activeLabel = labelOptions.find((label) => articleLabelKey(label) === labelKey)
+  const labels = labelFilter && !activeLabel ? [...labelOptions, labelFilter] : labelOptions
+
   return (
     <div
       className="flex flex-wrap items-center gap-2 p-3 rounded-lg"
@@ -56,6 +65,13 @@ export function FilterBar({
         onChange={(v) => onFilterChange('tier', v)}
         options={TIER_OPTIONS}
         placeholder="Tier"
+      />
+
+      <FilterSelect
+        value={activeLabel ?? labelFilter}
+        onChange={(value) => onFilterChange('label', value)}
+        options={[{ value: '', label: 'All Labels' }, ...labels.map((label) => ({ value: label, label }))]}
+        placeholder="Label"
       />
 
       {/* Clear Filters */}

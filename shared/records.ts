@@ -46,6 +46,9 @@ export function normalizeRecord<T extends TableName>(
     } else if (spec.kind === "integer") {
       if (!Number.isSafeInteger(value))
         throw new Error(`Invalid ${table}.${key} integer`);
+    } else if (spec.kind === "stringArray") {
+      if (!Array.isArray(value) || value.some((item) => typeof item !== "string"))
+        throw new Error(`Invalid ${table}.${key} list`);
     } else if (
       typeof value !== (spec.kind === "boolean" ? "boolean" : "string")
     ) {

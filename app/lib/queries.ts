@@ -39,6 +39,7 @@ export const getArticles = createServerFn({ method: "POST" })
     (data: {
       status?: string;
       tier?: string;
+      label?: string;
       search?: string;
       authorId?: string;
       issueId?: string;
@@ -50,8 +51,15 @@ export const getArticles = createServerFn({ method: "POST" })
     }) => data,
   )
   .handler(async ({ data }) => {
-    const { query } = await import("../../server/convex");
-    return query("getArticles", data);
+    const [{ query }, { articleLabelOptions }] = await Promise.all([
+      import("../../server/convex"),
+      import("../../server/article-labels"),
+    ]);
+    const [result, labelOptions] = await Promise.all([
+      query("getArticles", data),
+      articleLabelOptions(),
+    ]);
+    return { ...result, labelOptions };
   });
 
 // Get single article by ID

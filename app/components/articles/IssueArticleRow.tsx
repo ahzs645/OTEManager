@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { DollarSign } from 'lucide-react'
 import { StatusBadge, TierBadge, formatDate } from '~/components/Layout'
 import type { Article } from './types'
+import { ArticleLabelBadges } from './ArticleLabelBadges'
 import { articleDisplayAuthor, articleDisplaySubmitted, readSourceProvenance, sourceRecoveryLabel } from '~/lib/source-archive-display'
 
 interface IssueArticleRowProps {
@@ -42,6 +43,7 @@ export function IssueArticleRow({ article, isLast }: IssueArticleRowProps) {
         >
           {article.title}
         </p>
+        <ArticleLabelBadges labels={article.labels} />
         {source && <p className="text-xs mt-1" style={{ color: 'var(--fg-muted)' }}>{sourceRecoveryLabel(source.recoveryStatus)}</p>}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.25rem' }}>
           <span style={{ fontSize: '0.75rem', color: 'var(--fg-muted)' }}>

@@ -63,6 +63,13 @@ export const updateArticleContent = createServerFn({ method: "POST" })
     return mutationResult("updateArticleContent", data);
   });
 
+export const setArticleLabel = createServerFn({ method: "POST" })
+  .inputValidator((data: { articleId: string; name: string; assigned: boolean }) => data)
+  .handler(async ({ data }) => {
+    const { mutationResult } = await import("../../../server/convex");
+    return mutationResult("setArticleLabel", data);
+  });
+
 // Update article feedback letter (markdown)
 export const updateArticleFeedbackLetter = createServerFn({ method: "POST" })
   .inputValidator((data: { articleId: string; feedbackLetter: string }) => data)

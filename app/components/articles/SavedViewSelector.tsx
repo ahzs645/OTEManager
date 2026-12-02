@@ -62,6 +62,7 @@ export function SavedViewSelector({
     onSelectView({
       status: view.status || undefined,
       tier: view.tier || undefined,
+      label: view.label || undefined,
       search: view.search || undefined,
       sortBy: view.sortBy || undefined,
       sortOrder: view.sortOrder || undefined,

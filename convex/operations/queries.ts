@@ -1,5 +1,6 @@
 import { Store, newest, sumPayments } from "../lib/store";
 import { parseSourceProvenance } from "../../shared/source-archive";
+import { articleLabelKey } from "../../shared/article-labels";
 import {
   IN_PROGRESS_FILTER,
   IN_PROGRESS_STATUSES,
@@ -57,6 +58,16 @@ const isInProgress = (status: string | null) =>
 const submittedOrCreated = (a: Articles) =>
   (a.submittedAt ?? a.createdAt).getTime();
 export const queries = {
+  async getArticleLabelPage(s: Store, data: { cursor: string | null }) {
+    const page = await s.ctx.db.query("articleLabels").withIndex("by_legacy_id").paginate({
+      cursor: data.cursor,
+      numItems: 100,
+    });
+    return {
+      names: page.page.map((row) => row.name as string),
+      nextCursor: page.isDone ? null : page.continueCursor,
+    };
+  },
   async getArticleDocumentImportPage(s: Store, data: { cursor: string | null }) {
     const page = await s.ctx.db.query("articles").order("asc").paginate({
       cursor: data.cursor, numItems: 16,
@@ -126,6 +137,7 @@ export const queries = {
     data: {
       status?: string;
       tier?: string;
+      label?: string;
       search?: string;
       authorId?: string;
       issueId?: string;
@@ -144,6 +156,7 @@ export const queries = {
         )
       : null;
     const authors = new Map((await s.all("authors")).map((a) => [a.id, a]));
+    const labelKey = data.label ? articleLabelKey(data.label) : null;
     const rows = (await s.all("articles")).filter(
       (a) =>
         (!data.status ||
@@ -151,6 +164,7 @@ export const queries = {
           (data.status === IN_PROGRESS_FILTER &&
             isInProgress(a.internalStatus))) &&
         (!data.tier || a.articleTier === data.tier) &&
+        (!labelKey || a.labels?.some((label) => articleLabelKey(label) === labelKey)) &&
         (!data.authorId || a.authorId === data.authorId) &&
         (!data.issueId || a.issueId === data.issueId) &&
         (!issueIds || issueIds.has(a.issueId!)) &&

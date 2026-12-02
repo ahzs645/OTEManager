@@ -4,6 +4,7 @@ import { createServerFn } from "@tanstack/react-start";
 export type SavedViewConfig = {
   status?: string;
   tier?: string;
+  label?: string | null;
   search?: string;
   sortBy?: string;
   sortOrder?: string;

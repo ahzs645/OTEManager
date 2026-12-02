@@ -103,6 +103,7 @@ export default defineSchema({
     id: v.string(),
     title: v.string(),
     authorId: v.string(),
+    labels: v.optional(v.array(v.string())),
     articleTier: v.union(
       v.union(
         v.literal("Tier 1 (Basic)"),
@@ -172,6 +173,10 @@ export default defineSchema({
     .index("by_formResponseId", ["formResponseId"])
     .index("by_sourceImportKey", ["sourceImportKey"])
     .index("by_sourceFingerprint", ["sourceFingerprint"]),
+  articleLabels: defineTable({
+    id: v.string(),
+    name: v.string(),
+  }).index("by_legacy_id", ["id"]),
   articleMultimediaTypes: defineTable({
     id: v.string(),
     articleId: v.string(),
@@ -321,6 +326,7 @@ export default defineSchema({
     isDefault: v.union(v.boolean(), v.null()),
     status: v.union(v.string(), v.null()),
     tier: v.union(v.string(), v.null()),
+    label: v.optional(v.union(v.string(), v.null())),
     search: v.union(v.string(), v.null()),
     sortBy: v.union(v.string(), v.null()),
     sortOrder: v.union(v.string(), v.null()),

@@ -190,6 +190,41 @@ test("sorts before pagination and includes the final day of analytics filters", 
   ).toBe(1);
 });
 
+test("article labels are reusable, deduplicated, filterable, and retained in backups", async () => {
+  const { t, write, read } = setup();
+  const { articleId: first } = await write("createArticle", input("Poem"));
+  const { articleId: second } = await write("createArticle", input("Calendar"));
+  const assign = (articleId: string, name: string, assigned = true) =>
+    write("setArticleLabel", { articleId, name, assigned });
+
+  expect(await assign(first, " poems ")).toMatchObject({ labels: ["Poems"] });
+  await assign(first, "Campus   Life");
+  await assign(first, "campus life");
+  await assign(second, "CAMPUS LIFE");
+  expect(await read("getArticleLabelPage", { cursor: null }))
+    .toEqual({ names: ["Campus Life"], nextCursor: null });
+
+  const filtered = await read("getArticles", {
+    label: "campus life", limit: 1, sortBy: "title", sortOrder: "asc",
+  });
+  expect(filtered.total).toBe(2);
+  expect(filtered.articles).toMatchObject([{ id: second, labels: ["Campus Life"] }]);
+
+  await assign(first, "Campus Life", false);
+  const result = await read("getArticles", { label: "Campus Life" });
+  expect(result.articles).toMatchObject([{ id: second, labels: ["Campus Life"] }]);
+  const { view } = await write("createSavedView", {
+    name: "Campus Life stories", config: { label: "Campus Life" },
+  });
+  expect(view.label).toBe("Campus Life");
+  const backup = await t.query(api.backup.exportData, { secret });
+  expect(backup.data.articleLabels).toEqual([{ id: "campus life", name: "Campus Life" }]);
+  expect(backup.data.articles.find((article: any) => article.id === first).labels).toEqual(["Poems"]);
+
+  await assign(second, "Campus Life", false);
+  expect((await read("getArticleLabelPage", { cursor: null })).names).toEqual(["Campus Life"]);
+});
+
 test("keeps a shared file until its last attachment is deleted", async () => {
   const { t, write, read } = setup();
   const { articleId } = await write("createArticle", input());

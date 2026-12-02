@@ -18,6 +18,7 @@ export {
   updateArticleStatus,
   updateArticle,
   updateArticleContent,
+  setArticleLabel,
   updateArticleFeedbackLetter,
   updateArticleTier,
   toggleArticleFeatured,

@@ -10,6 +10,7 @@ import {
   Banknote,
 } from "lucide-react";
 import { EmptyState, Button, LoadingSpinner } from "~/components/Layout";
+import { STARTER_ARTICLE_LABELS } from "../../shared/article-labels";
 import {
   getArticles,
   getIssueById,
@@ -37,6 +38,7 @@ import {
 type ArticlesSearch = {
   status?: string;
   tier?: string;
+  label?: string;
   search?: string;
   authorId?: string;
   issueId?: string;
@@ -58,6 +60,7 @@ export const Route = createFileRoute("/articles")({
     return {
       status: search.status as string | undefined,
       tier: search.tier as string | undefined,
+      label: typeof search.label === "string" ? search.label : undefined,
       search: search.search as string | undefined,
       authorId: search.authorId as string | undefined,
       issueId: search.issueId as string | undefined,
@@ -82,7 +85,8 @@ function ArticlesPage() {
     total: number;
     page: number;
     totalPages: number;
-  }>({ articles: [], total: 0, page: 1, totalPages: 0 });
+    labelOptions: string[];
+  }>({ articles: [], total: 0, page: 1, totalPages: 0, labelOptions: [...STARTER_ARTICLE_LABELS] });
   const [isLoading, setIsLoading] = useState(true);
   const [filterInfo, setFilterInfo] = useState<{
     volumeNumber?: number;
@@ -125,6 +129,7 @@ function ArticlesPage() {
     const hasSearchParams =
       search.status ||
       search.tier ||
+      search.label ||
       search.search ||
       search.sortBy ||
       search.sortOrder ||
@@ -145,6 +150,7 @@ function ArticlesPage() {
                 page: 1,
                 status: result.view.status || undefined,
                 tier: result.view.tier || undefined,
+                label: result.view.label || undefined,
                 search: result.view.search || undefined,
                 sortBy: result.view.sortBy as SortField | undefined,
                 sortOrder: result.view.sortOrder as SortOrder | undefined,
@@ -167,6 +173,7 @@ function ArticlesPage() {
     search.savedViewId,
     search.status,
     search.tier,
+    search.label,
     search.search,
     search.sortBy,
     search.sortOrder,
@@ -220,6 +227,7 @@ function ArticlesPage() {
       : { page: search.page || 1 };
     if (search.status) params.status = search.status;
     if (search.tier) params.tier = search.tier;
+    if (search.label) params.label = search.label;
     if (search.search) params.search = search.search;
     if (search.authorId) params.authorId = search.authorId;
     if (search.issueId) params.issueId = search.issueId;
@@ -245,6 +253,7 @@ function ArticlesPage() {
   }, [
     search.status,
     search.tier,
+    search.label,
     search.search,
     search.authorId,
     search.issueId,
@@ -255,8 +264,8 @@ function ArticlesPage() {
     search.view,
   ]);
 
-  const { articles, total, page, totalPages } = data;
-  const hasFilters = search.status || search.tier || search.search;
+  const { articles, total, page, totalPages, labelOptions } = data;
+  const hasFilters = search.status || search.tier || search.label || search.search;
   const viewMode = search.view || "list";
   const sortBy = search.sortBy;
   const sortOrder = search.sortOrder || "desc";
@@ -315,6 +324,7 @@ function ArticlesPage() {
         page: 1,
         status: config.status || undefined,
         tier: config.tier || undefined,
+        label: config.label || undefined,
         search: config.search || undefined,
         sortBy: config.sortBy as SortField | undefined,
         sortOrder: config.sortOrder as SortOrder | undefined,
@@ -339,6 +349,7 @@ function ArticlesPage() {
   const currentConfig: SavedViewConfig = {
     status: search.status,
     tier: search.tier,
+    label: search.label,
     search: search.search,
     sortBy: search.sortBy,
     sortOrder: search.sortOrder,
@@ -610,6 +621,8 @@ function ArticlesPage() {
         onSearchSubmit={handleSearch}
         statusFilter={search.status || ""}
         tierFilter={search.tier || ""}
+        labelFilter={search.label || ""}
+        labelOptions={labelOptions}
         onFilterChange={handleFilterChange}
         hasFilters={!!hasFilters}
         onClearFilters={handleClearFilters}

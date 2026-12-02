@@ -5,6 +5,7 @@ export type SortOrder = 'asc' | 'desc'
 export type Article = {
   id: string
   title: string
+  labels?: string[]
   internalStatus: string | null
   articleTier: string | null
   volume: number | null

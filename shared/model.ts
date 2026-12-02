@@ -38,6 +38,7 @@ export interface Articles {
   id: string;
   title: string;
   authorId: string;
+  labels?: string[];
   articleTier:
     "Tier 1 (Basic)" | "Tier 2 (Standard)" | "Tier 3 (Advanced)" | null;
   internalStatus:
@@ -84,6 +85,11 @@ export interface ArticleMultimediaTypes {
   id: string;
   articleId: string;
   multimediaType: "Photo" | "Graphic" | "Video" | "Audio" | "Other";
+}
+
+export interface ArticleLabels {
+  id: string;
+  name: string;
 }
 
 export interface Attachments {
@@ -192,6 +198,7 @@ export interface SavedArticleViews {
   isDefault: boolean | null;
   status: string | null;
   tier: string | null;
+  label?: string | null;
   search: string | null;
   sortBy: string | null;
   sortOrder: string | null;
@@ -245,6 +252,7 @@ export interface RowMap {
   compositionJobs: CompositionJobs;
   authors: Authors;
   articles: Articles;
+  articleLabels: ArticleLabels;
   articleMultimediaTypes: ArticleMultimediaTypes;
   attachments: Attachments;
   articleNotes: ArticleNotes;
@@ -262,6 +270,7 @@ export const tableNames = [
   ...studioTableNames,
   "authors",
   "articles",
+  "articleLabels",
   "articleMultimediaTypes",
   "attachments",
   "articleNotes",
@@ -315,6 +324,7 @@ export const recordDefaults: Record<TableName, Record<string, unknown>> = {
     updatedAt: "$now",
   },
   articles: {
+    labels: [],
     sourceImportKey: null,
     sourceFingerprint: null,
     sourceProvenance: null,
@@ -348,6 +358,7 @@ export const recordDefaults: Record<TableName, Record<string, unknown>> = {
     updatedAt: "$now",
   },
   articleMultimediaTypes: {},
+  articleLabels: {},
   attachments: {
     fileSize: null,
     mimeType: null,
@@ -404,6 +415,7 @@ export const recordDefaults: Record<TableName, Record<string, unknown>> = {
     isDefault: false,
     status: null,
     tier: null,
+    label: null,
     search: null,
     sortBy: null,
     sortOrder: null,
@@ -430,6 +442,7 @@ export const dateFields: Record<TableName, readonly string[]> = {
     "updatedAt",
   ],
   articleMultimediaTypes: [],
+  articleLabels: [],
   attachments: ["createdAt"],
   articleNotes: ["createdAt"],
   statusHistory: ["changedAt"],
@@ -554,6 +567,7 @@ export const recordFields = {
       nullable: false,
       enum: null,
     },
+    labels: { kind: "stringArray", nullable: false, enum: null },
     articleTier: {
       kind: "articleTierEnum",
       nullable: true,
@@ -696,6 +710,10 @@ export const recordFields = {
       nullable: false,
       enum: null,
     },
+  },
+  articleLabels: {
+    id: { kind: "text", nullable: false, enum: null },
+    name: { kind: "text", nullable: false, enum: null },
   },
   articleMultimediaTypes: {
     id: {
@@ -1060,6 +1078,7 @@ export const recordFields = {
       nullable: true,
       enum: null,
     },
+    label: { kind: "text", nullable: true, enum: null },
     search: {
       kind: "text",
       nullable: true,

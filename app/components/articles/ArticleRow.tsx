@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { Paperclip, Image, EyeOff, DollarSign } from 'lucide-react'
 import { StatusBadge, TierBadge, formatDate, Avatar } from '~/components/Layout'
 import type { Article } from './types'
+import { ArticleLabelBadges } from './ArticleLabelBadges'
 import { articleDisplayAuthor, articleDisplaySubmitted, readSourceProvenance, sourceRecoveryLabel } from '~/lib/source-archive-display'
 
 interface ArticleRowProps {
@@ -34,6 +35,7 @@ export function ArticleRow({ article }: ArticleRowProps) {
         >
           {article.title}
         </span>
+        <ArticleLabelBadges labels={article.labels} />
         {source && <span className="block text-xs mt-1" style={{ color: 'var(--fg-muted)' }}>{sourceRecoveryLabel(source.recoveryStatus)}</span>}
         {/* Phones hide the author and date columns, so show them here */}
         <span className="text-xs truncate block md:hidden" style={{ color: 'var(--fg-muted)' }}>

@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { TierBadge, formatDate, Avatar } from '~/components/Layout'
 import type { Article } from './types'
+import { ArticleLabelBadges } from './ArticleLabelBadges'
 import { articleDisplayAuthor, articleDisplaySubmitted, readSourceProvenance, sourceRecoveryLabel } from '~/lib/source-archive-display'
 
 interface BoardCardProps {
@@ -27,6 +28,7 @@ export function BoardCard({ article }: BoardCardProps) {
       >
         {article.title}
       </p>
+      <ArticleLabelBadges labels={article.labels} />
       {source && <p className="text-xs mb-2" style={{ color: 'var(--fg-muted)' }}>{sourceRecoveryLabel(source.recoveryStatus)}</p>}
       <div className="flex items-center gap-2 mb-2">
         <Avatar name={authorName} size="sm" />
