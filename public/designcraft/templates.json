@@ -23904,9 +23904,9 @@
           "text": "October 16th",
           "rect": [
             42.47,
-            78.73,
-            457.1,
-            158.09
+            71.21,
+            394.187,
+            126
           ],
           "style": {
             "fontFamily": "Decalotype",
@@ -23929,9 +23929,9 @@
           "text": "2025",
           "rect": [
             606.96,
-            78.73,
+            71.21,
             731.88,
-            158.09
+            126
           ],
           "style": {
             "fontFamily": "Decalotype",
@@ -23951,10 +23951,10 @@
           "role": "text",
           "text": "issue 2",
           "rect": [
-            438.82,
-            57.82,
-            572.23,
-            134.37
+            404.187,
+            61.184,
+            564.187,
+            94.35
           ],
           "style": {
             "fontFamily": "Salted",
@@ -23965,6 +23965,7 @@
               "fill": "C=81 M=42 Y=91 K=41"
             },
             "para": {
+              "align": "center",
               "hyphenate": false
             }
           }
@@ -23976,10 +23977,10 @@
           "role": "text",
           "text": "volume (32)",
           "rect": [
-            437.31,
-            98.15,
-            560.08,
-            154.42
+            404.187,
+            101.184,
+            564.187,
+            126
           ],
           "style": {
             "fontFamily": "Salted",
@@ -23990,6 +23991,7 @@
               "fill": "C=81 M=42 Y=91 K=41"
             },
             "para": {
+              "align": "center",
               "hyphenate": false
             }
           }
@@ -39992,6 +39994,13 @@
         "fontStyle": "Condensed Black",
         "size": 40,
         "leading": 48
+      },
+      "coverIssueRule": {
+        "x1": 436.628,
+        "x2": 531.746,
+        "y": 95.094,
+        "weight": 1.37,
+        "dash": 8.217
       },
       "coverFeatureRules": [
         542.959,

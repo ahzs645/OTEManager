@@ -76,6 +76,15 @@ const FAMILIES = {
     idml: "Indesign Template/2025-2026 Ahmad's Version/Issue 2/Issue 2 October 2025 Folder/Issue 2 October 2025.idml",
     pages: { left: 1, right: 2, cover: 0 }, numbering: 'arabicLeadingZero', dateline: '{MONTH} {D}, {YYYY}',
     coverDateStyle: { fontFamily: 'Helvetica Neue', fontStyle: 'Condensed Black', size: 40, leading: 48 },
+    coverIssueRule: { x1: 436.628, x2: 531.746, y: 95.094, weight: 1.37, dash: 8.217 },
+    // The November and December proofs share a 110.09pt date baseline. The
+    // Salted labels sit 5.6pt from each edge of the issue rule.
+    coverHeaderRects: {
+      'cover-date': [42.47, 71.21, 394.187, 126],
+      'cover-year': [606.96, 71.21, 731.88, 126],
+      'cover-issue': [404.187, 61.184, 564.187, 94.35],
+      'cover-volume': [404.187, 101.184, 564.187, 126],
+    },
     // Y positions of the four dashed rules in the exported cover artwork.
     coverFeatureRules: [542.959, 612.125, 681.290, 750.455],
     swatches: [{ name: 'OTE 2025 Green', color: { model: 'rgb', r: 21 / 255, g: 83 / 255, b: 41 / 255 } },
@@ -271,6 +280,7 @@ async function buildFamily(id, config, work) {
   const swatchNames = new Set();
   const family = { name: config.name, description: config.description, source: config.idml, numbering: config.numbering,
     ...(config.coverDateStyle ? { coverDateStyle: config.coverDateStyle } : {}),
+    ...(config.coverIssueRule ? { coverIssueRule: config.coverIssueRule } : {}),
     ...(config.coverFeatureRules ? { coverFeatureRules: config.coverFeatureRules } : {}),
     art: {}, styles: config.styles, fonts: { portable: PORTABLE } };
   const slots = { left: [], right: [], cover: [] };
@@ -323,7 +333,10 @@ async function buildFamily(id, config, work) {
     remove.push(t.r.item.id);
     const style = captureStyle(cdoc, t.r.item, swatchNames, rule.card === 'title' ? 'first' : 'longest');
     if (rule.card) { cards[rule.card].push({ t, style, order: rule.order }); continue; }
-    slots.cover.push({ ...rule.slot, role: 'text', text: t.text, rect: clampText(t.box, style.para.align, page.width, page.height, style, true, rule.slot.field === 'coverLine' ? 0.5 : 1), style });
+    const headerRect = config.coverHeaderRects?.[rule.slot.id];
+    if (headerRect && (rule.slot.id === 'cover-issue' || rule.slot.id === 'cover-volume')) style.para.align = 'center';
+    const rect = headerRect ?? clampText(t.box, style.para.align, page.width, page.height, style, true, rule.slot.field === 'coverLine' ? 0.5 : 1);
+    slots.cover.push({ ...rule.slot, role: 'text', text: t.text, rect, style });
   }
   for (const kind of ['number', 'title']) {
     cards[kind].sort((a, b) => (a.order === 'x' ? a.t.box[0] - b.t.box[0] : a.t.box[1] - b.t.box[1])).forEach(({ t, style }, i) => {

@@ -105,6 +105,11 @@ function resolved(template){
 }
 function draw(t,mini=false){
  const svg=el('svg',{viewBox:'0 0 756 792',role:'img','aria-label':t.name});svg.append(el('rect',{x:0,y:0,width:756,height:792,fill:'#fffefa'}));if(t.border)svg.append(el('rect',{x:30,y:30,width:696,height:732,fill:'none',stroke:'#28624f','stroke-width':3}));
+ const issueRule=t.kind==='cover'&&t.art==='cover'&&!t.sourceCover?library.designs?.[t.design]?.coverIssueRule:null;
+ if(issueRule&&!mini){
+  const {x1,x2,y,weight,dash}=issueRule;
+  svg.append(el('line',{x1,x2,y1:y,y2:y,stroke:'#292929','stroke-width':weight,'stroke-dasharray':dash}));
+ }
  for(const s of t.slots){const [x,y,r,b]=s.rect;if(s.role==='wrap'||![x,y,r,b].every(Number.isFinite)||r<=x||b<=y)continue;const a=articles()[s.articleIndex],p=a?.photos?.[slotPhotoIndex(t,s)],logo=s.asset?.includes('logo');const url=logo?(s.asset.endsWith('.pdf')?'assets/ote-stacked-logo.png':mediaPreviewUrl(s.asset)):s.id==='cover-photo'?(heroMime==='application/pdf'?mediaPreviewUrl(s.previewAsset||issue.layoutPlan?.cover?.photoPreviewPath):heroUrl||s.previewAsset||(heroPath?mediaPreviewUrl(heroPath):null)):s.previewAsset?mediaPreviewUrl(s.previewAsset):s.asset&&!s.asset.endsWith('.pdf')?mediaPreviewUrl(s.asset):p?urls.get(p.path):null;
   if(s.side&&s.side!==(Number($('page-number').value)%2===0?'left':'right'))continue;
   // Headlines measured by Pretext (pretext-fit.js) are drawn with their real line breaks and face.
@@ -112,14 +117,20 @@ function draw(t,mini=false){
   if(exact){svg.append(el('rect',{x,y,width:r-x,height:b-y,fill:colors.headline,stroke:'#b6c9ba','stroke-width':.5}));exact.lines.forEach((line,i)=>svg.append(el('text',{x,y:y+exact.size*.82+i*exact.leading,'font-size':exact.size,'font-family':exact.family,'letter-spacing':exact.spacing||0,fill:'#183f30'},line)));continue;}
   if(['photo','piece','ad'].includes(s.role)&&url&&!mini&&(!s.asset?.endsWith('.pdf')||s.previewAsset)){const cid='clip-'+s.id.replace(/[^a-zA-Z0-9-]/g,'');const clip=el('clipPath',{id:cid});clip.append(el('rect',{x,y,width:r-x,height:b-y}));svg.append(clip);const f=s.focus||(!s.asset&&p?.focus)||{x:.5,y:.5},zoom=s.zoom||(!s.asset&&p?.zoom)||1,size=logo?null:imageSize(url);let transform={x,y,width:r-x,height:b-y,preserveAspectRatio:logo?'xMidYMid meet':s.fit==='contain'?'xMidYMid meet':'xMidYMid slice'};if(size&&s.fit!=='contain'){const scale=Math.max((r-x)/size[0],(b-y)/size[1])*zoom,tx=Math.max(r-x-size[0]*scale,Math.min(0,(r-x)/2-f.x*size[0]*scale)),ty=Math.max(b-y-size[1]*scale,Math.min(0,(b-y)/2-f.y*size[1]*scale));transform={x:x+tx,y:y+ty,width:size[0]*scale,height:size[1]*scale,preserveAspectRatio:'none'};}svg.append(el('image',{href:url,...transform,'clip-path':'url(#'+cid+')'}));continue;}
   if(!mini&&s.role==='piece'&&s.fields&&s.contentLayout){for(const part of s.contentLayout){const q=part.rect,rect=[x+q[0]*(r-x),y+q[1]*(b-y),x+q[2]*(r-x),y+q[3]*(b-y)],style=typeof part.style==='object'?part.style:{},fill=style.chars?.fill,sourceColor=/^Source ([0-9a-f]{6})$/i.exec(fill||'');const appearance={exact:true,singleLine:s.blockType==='source-text',align:style.para?.align,bold:/bold|black/i.test(style.fontStyle||''),fill:fill==='[Paper]'?'#fff':fill==='[Black]'?'#111':sourceColor?'#'+sourceColor[1]:undefined};text(svg,piecePreviewText(s.fields[part.field]),rect,part.fontSize||style.size||11,/Minion|Serif/.test(style.fontFamily||'')?'Source Serif':'Source Sans',999,part.leading||style.leading,appearance);}continue;}
+  const issueLabel=issueRule&&(s.id==='cover-issue'||s.id==='cover-volume')&&s.style?.fontFamily==='Salted';
+  const dateLabel=(s.id==='cover-date'||s.id==='cover-year')&&s.style?.fontFamily==='Helvetica Neue'&&s.style.fontStyle==='Condensed Black';
+  if(!mini&&(issueLabel||dateLabel)){
+   const value=s.style.chars?.capitalization==='allCaps'?s.text?.toUpperCase():s.text;
+   const size=s.fontSize??s.style.size,center=s.style.para?.align==='center';
+   // Match the font ascents that DesignCraft uses for these cover frames.
+   if(value)svg.append(el('text',{x:center?(x+r)/2:x,y:y+size*(issueLabel ? .8 : .972),
+    'font-size':size,'font-family':issueLabel?'OTE Salted':'OTE Helvetica Display',
+    'font-weight':issueLabel?400:700,'text-anchor':center?'middle':'start',fill:issueLabel?'#29532d':'#111'},value));
+   continue;
+  }
   svg.append(el('rect',{x,y,width:r-x,height:b-y,fill:colors[s.role]||'#eceee9',stroke:'#b6c9ba','stroke-width':mini?2:.5}));if(mini)continue;
   if(s.verticalJustification==='center'&&s.style&&(s.cardPart==='number'||s.field==='featureTitle')){
    if(s.text)text(svg,s.text,s.rect,s.style.size,s.cardPart==='number'?'OTE Helvetica Condensed':'OTE Helvetica',4,s.style.leading,{exact:true,bold:true,verticalJustification:'center',fill:'#111'});
-   continue;
-  }
-  if((s.id==='cover-date'||s.id==='cover-year')&&s.style?.fontFamily==='Helvetica Neue'&&s.style.fontStyle==='Condensed Black'){
-   const value=s.style.chars?.capitalization==='allCaps'?s.text?.toUpperCase():s.text;
-   if(value)text(svg,value,s.rect,s.style.size,'OTE Helvetica Display',1,s.style.leading,{exact:true,bold:true,singleLine:true,fill:'#111'});
    continue;
   }
   if(s.id.startsWith('cover-card-')&&!s.text||s.id==='cover-line'&&!s.text)continue;

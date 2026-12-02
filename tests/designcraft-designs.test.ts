@@ -59,6 +59,21 @@ test("cover and dateline fields format like the originals", () => {
   expect([fields.pageLabel(3, "arabic"), fields.pageLabel(3, "arabicLeadingZero"), fields.pageLabel(12)]).toEqual(["3", "03", "12"]);
 });
 
+test("the editable cover header keeps distinct frames centered around the issue rule", () => {
+  const cover = library.templates.find((t: any) => t.id === "ote-2025-cover");
+  const { x1, x2, y, weight } = library.designs["ote-2025"].coverIssueRule;
+  const [date, issueLabel, volumeLabel, year] = ["date", "issue", "volume", "year"]
+    .map((name) => cover.slots.find((slot: any) => slot.id === "cover-" + name));
+  for (const label of [issueLabel, volumeLabel]) {
+    expect(label.style).toMatchObject({ fontFamily: "Salted", para: { align: "center" } });
+    expect((label.rect[0] + label.rect[2]) / 2).toBeCloseTo((x1 + x2) / 2, 3);
+    expect(date.rect[2]).toBeLessThan(label.rect[0]);
+    expect(label.rect[2]).toBeLessThan(year.rect[0]);
+  }
+  expect(issueLabel.rect[3]).toBeLessThan(y - weight / 2);
+  expect(volumeLabel.rect[1]).toBeGreaterThan(y + weight / 2);
+});
+
 test("cover proofs use the template's text under the photo and show pending page numbers", () => {
   const template = library.templates.find((t: any) => t.id === "ote-2025-cover");
   const issue = {
