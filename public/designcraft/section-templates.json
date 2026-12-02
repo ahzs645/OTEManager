@@ -5,8 +5,8 @@
     "type": "president-qa",
     "rect": [364, 77, 706, 350],
     "background": {
-      "asset": "source-art/president-answers-idml.pdf",
-      "previewAsset": "source-art/president-answers-idml.png"
+      "asset": "assets/president-answers-idml.pdf",
+      "previewAsset": "assets/president-answers-idml.png"
     },
     "source": {
       "label": "November InDesign · President Answers",
