@@ -57,10 +57,9 @@ const fetchArticleData = createServerFn({ method: "GET" })
     return articleId;
   })
   .handler(async ({ data }) => {
-    const [{ query }, { resolveArticleDocumentContent }, { captionSetup }, { articleLabelOptions }] = await Promise.all([
+    const [{ query }, { resolveArticleDocumentContent }, { articleLabelOptions }] = await Promise.all([
       import("../../server/convex"),
       import("../../server/document-content"),
-      import("../../server/article-caption"),
       import("../../server/article-labels"),
     ]);
     const [articleData, volumes, labelOptions] = await Promise.all([
@@ -72,7 +71,7 @@ const fetchArticleData = createServerFn({ method: "GET" })
     const documentDraft = resolved?.document
       ? { name: resolved.document.originalFileName, content: resolved.content, error: resolved.documentError }
       : null;
-    return { ...articleData, ...volumes, documentDraft, labelOptions, captionSetup: captionSetup() };
+    return { ...articleData, ...volumes, documentDraft, labelOptions };
   });
 
 export const Route = createFileRoute("/article/$articleId")({
@@ -94,7 +93,7 @@ const STATUS_OPTIONS = [
 ];
 
 function ArticleDetailPage() {
-  const { article: initialArticle, volumes, documentDraft, captionSetup, labelOptions } = Route.useLoaderData();
+  const { article: initialArticle, volumes, documentDraft, labelOptions } = Route.useLoaderData();
   const navigate = useNavigate();
   const router = useRouter();
 
@@ -314,7 +313,6 @@ function ArticleDetailPage() {
         content={content}
         contentEditor={contentEditor}
         documentDraft={documentDraft}
-        captionSetup={captionSetup}
         feedbackContent={feedbackContent}
         handleConvertToMarkdown={handleConvertToMarkdown}
         handleConvertToFeedback={handleConvertToFeedback}
@@ -353,7 +351,6 @@ function ArticlePageContent({
   content,
   contentEditor,
   documentDraft,
-  captionSetup,
   feedbackContent,
   handleConvertToMarkdown,
   handleConvertToFeedback,
@@ -565,7 +562,7 @@ function ArticlePageContent({
             />
 
             {/* Photos */}
-            <PhotoGallery photos={photos} articleId={article.id} captionSetup={captionSetup}
+            <PhotoGallery photos={photos} articleId={article.id}
               getArticleText={() => contentEditor.current?.getDraft() ?? content} />
 
             {/* Article Content */}

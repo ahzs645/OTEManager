@@ -95,7 +95,9 @@ function resolved(template){
   assertUniqueSlots(t);
  }
  if(['ad','custom'].includes(t.kind)&&blocks.length){
-  const sourceSlots=copy(t.slots);t.slots=t.slots.filter(s=>!['ad','piece'].includes(s.role));
+  const sourceSlots=copy(t.slots);
+  const fullPageAd=blocks.some(b=>b.type==='ad'&&b.rect[0]===0&&b.rect[1]===0&&b.rect[2]===library.page.width&&b.rect[3]===library.page.height);
+  t.slots=fullPageAd?[]:t.slots.filter(s=>!['ad','piece'].includes(s.role));
   for(const b of blocks)t.slots.push(blockSlot(b));
   t.reservationLayout={signature,reservationOnly:true,sourceSlots,regions:freeRegions(blocks,contentBox(t))};assertUniqueSlots(t);
  }

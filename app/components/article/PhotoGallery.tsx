@@ -9,7 +9,7 @@ import {
   setAttachmentByAnotherCreator,
   setAttachmentsIncludeInExport,
 } from '~/lib/mutations'
-import { CaptionModal, type CaptionSetup } from './CaptionModal'
+import { CaptionModal } from './CaptionModal'
 
 interface Photo {
   id: string
@@ -27,7 +27,6 @@ const isSelectedForExport = (photo: Photo) => photo.includeInExport !== false
 interface PhotoGalleryProps {
   photos: Photo[]
   articleId: string
-  captionSetup: CaptionSetup
   getArticleText?: () => string
 }
 
@@ -36,7 +35,7 @@ interface CreatorUpdate {
   status: 'saving' | 'saved' | 'error'
 }
 
-export function PhotoGallery({ photos, articleId, captionSetup, getArticleText }: PhotoGalleryProps) {
+export function PhotoGallery({ photos, articleId, getArticleText }: PhotoGalleryProps) {
   const [editingCaption, setEditingCaption] = useState<{
     id: string
     name: string
@@ -468,7 +467,6 @@ export function PhotoGallery({ photos, articleId, captionSetup, getArticleText }
           onClose={closeCaptionModal}
           isSaving={isSavingCaption}
           articleId={articleId}
-          setup={captionSetup}
           getArticleText={getArticleText}
           saveError={captionSaveError}
         />

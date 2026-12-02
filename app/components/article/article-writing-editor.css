@@ -4,21 +4,9 @@
   background: var(--bg-surface);
 }
 
-.article-writing-mode {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.375rem;
-  padding: 0.4rem 0.6rem;
-  border-bottom: 1px solid var(--border-default);
-  background: var(--bg-subtle);
-  color: var(--fg-muted);
-}
-
-.article-writing-mode button[aria-pressed="true"] {
-  background: var(--bg-surface);
-  color: var(--fg-default);
-  box-shadow: 0 0 0 1px var(--border-default);
+.article-writing-fallback {
+  min-height: 400px;
+  padding: 1rem 1.25rem 2rem;
 }
 
 .article-writing .milkdown {
@@ -42,12 +30,6 @@
   row-gap: 0.25rem;
 }
 
-.article-writing textarea {
-  display: block;
-  border: 0;
-  border-bottom-left-radius: inherit;
-  border-bottom-right-radius: inherit;
-  color: var(--fg-default);
-  background: var(--bg-surface);
-  line-height: 1.6;
+.article-writing[data-preview="true"] .milkdown-top-bar {
+  display: none;
 }

@@ -70,6 +70,14 @@ type ImageChoice = {
   credit?: string;
   crop?: { x: number; y: number };
 };
+const reservationFootprints = {
+  quarter: [384, 420, 336, 324],
+  bottom: [36, 600, 684, 144],
+  side: [552, 100, 168, 644],
+  "vertical-half": [378, 100, 342, 644],
+  full: [36, 100, 684, 644],
+  "back-page": [0, 0, 756, 792],
+} as const;
 const copyState = (state: IssueStudioState): IssueStudioState =>
   JSON.parse(JSON.stringify(state));
 
@@ -543,24 +551,18 @@ export function IssueStudioEditor({
   }
   function addReservation(
     kind: IssueStudioReservation["kind"],
-    footprint: string,
+    footprint: keyof typeof reservationFootprints,
+    pageNumber = selectedPage,
   ) {
-    const rect: [number, number, number, number] =
-      footprint === "full"
-        ? [36, 100, 684, 644]
-        : footprint === "side"
-          ? [552, 100, 168, 644]
-          : footprint === "bottom"
-            ? [36, 600, 684, 144]
-            : [384, 420, 336, 324];
+    const rect = reservationFootprints[footprint];
     change((value) => ({
       ...value,
       reservations: [
         ...value.reservations,
         {
           id: `reservation-${crypto.randomUUID()}`,
-          pageNumber: selectedPage,
-          rect,
+          pageNumber,
+          rect: [...rect],
           kind,
           artworkStatus: "pending",
           locked: kind === "booked-ad",
@@ -603,6 +605,14 @@ export function IssueStudioEditor({
     (r) =>
       r.kind === "booked-ad" && (r.artworkStatus !== "ready" || !r.artworkPath),
   ).length;
+  const backPageReserved = state.reservations.some(
+    (reservation) =>
+      reservation.pageNumber === state.pageBudget &&
+      reservation.kind === "booked-ad" &&
+      reservation.rect.every(
+        (coordinate, index) => coordinate === reservationFootprints["back-page"][index],
+      ),
+  );
   const page = state.pages.find((p) => p.pageNumber === selectedPage);
   const reserved = state.reservations.filter(
     (r) => r.pageNumber === selectedPage,
@@ -957,9 +967,25 @@ export function IssueStudioEditor({
               </button>
               <button
                 className="btn btn-secondary"
+                onClick={() => addReservation("booked-ad", "vertical-half")}
+              >
+                Vertical half-page ad
+              </button>
+              <button
+                className="btn btn-secondary"
                 onClick={() => addReservation("booked-ad", "full")}
               >
                 Full-page ad
+              </button>
+              <button
+                className="btn btn-secondary"
+                disabled={backPageReserved}
+                onClick={() => {
+                  setSelectedPage(state.pageBudget);
+                  addReservation("booked-ad", "back-page", state.pageBudget);
+                }}
+              >
+                Reserve back page for an ad
               </button>
               <button
                 className="btn btn-secondary"
@@ -994,6 +1020,17 @@ export function IssueStudioEditor({
                     <X size={14} />
                   </button>
                 </div>
+                <label className="studio-field">
+                  Placeholder label
+                  <input
+                    type="text"
+                    maxLength={120}
+                    value={reservation.name ?? ""}
+                    onChange={(e) =>
+                      updateReservation(reservation.id, { name: e.target.value })
+                    }
+                  />
+                </label>
                 <div className="studio-rect">
                   {["X", "Y", "Width", "Height"].map((label, index) => (
                     <label key={label}>

@@ -27,6 +27,7 @@ import {
 import { getPaymentRateConfig, getPaymentRateHistory } from "~/lib/queries";
 import { updatePaymentRateConfig, getConnectionConfig, getWordPressConnection } from "~/lib/mutations";
 import { formatCents } from "~/lib/payment-calculator";
+import { OpenRouterCaptionSettings } from "~/components/settings/OpenRouterCaptionSettings";
 
 export const Route = createFileRoute("/settings")({
   component: SettingsPage,
@@ -193,6 +194,7 @@ function SettingsPage() {
       {/* Connection Configuration */}
       <ConnectionConfigSection />
       <WordPressConnectionSection />
+      <div id="openrouter-captions"><OpenRouterCaptionSettings /></div>
 
       {/* Payment Settings Header */}
       <div className="flex items-center gap-2 pt-2">

@@ -21,6 +21,7 @@ export interface IssueStudioPlacement {
 export interface IssueStudioReservation {
   id: string;
   pageNumber: number;
+  name?: string;
   /** Points: x, y, width, height, within the 756 × 792 point page. */
   rect: [number, number, number, number];
   kind: "booked-ad" | "house-ad" | "editorial";

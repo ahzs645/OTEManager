@@ -1,40 +1,31 @@
 import sharp from "sharp";
 import { z } from "zod";
-import { CAPTION_CONTEXT_LIMIT, CAPTION_PROMPT_LIMIT, DEFAULT_CAPTION_PROMPT } from "../shared/article-caption";
+import { CAPTION_CONTEXT_LIMIT, CAPTION_MODEL_ID, CAPTION_PROMPT_LIMIT, DEFAULT_CAPTION_PROMPT } from "../shared/article-caption";
 import { getStorage } from "../storage";
 import { get } from "./records";
+import { captionCredentials, isCaptionRequestSameOrigin } from "./openrouter-caption-settings";
 
 const OpenRouterUrl = "https://openrouter.ai/api/v1/chat/completions";
-const defaultModel = "google/gemini-2.5-flash";
 
 const captionInput = z.object({
   articleId: z.string().min(1).max(128),
   photoId: z.string().min(1).max(128),
+  model: z.string().max(192).regex(CAPTION_MODEL_ID).optional(),
   prompt: z.string().max(CAPTION_PROMPT_LIMIT).optional(),
   draftContent: z.string().max(CAPTION_CONTEXT_LIMIT).optional(),
 });
 
-export function captionSetup() {
-  return {
-    available: Boolean(process.env.OPENROUTER_API_KEY?.trim()),
-    model: process.env.OPENROUTER_CAPTION_MODEL?.trim() || defaultModel,
-  };
-}
-
 export async function handleArticleCaption(request: Request): Promise<Response> {
-  const origin = request.headers.get("origin");
-  if ((request.headers.get("sec-fetch-site") === "cross-site") ||
-      (origin && new URL(request.url).origin !== origin && request.headers.get("sec-fetch-site") !== "same-origin")) {
+  if (!isCaptionRequestSameOrigin(request)) {
     return Response.json({ error: "Open the caption editor in OTEManager to generate a draft." }, { status: 403 });
   }
-  const apiKey = process.env.OPENROUTER_API_KEY?.trim();
-  const { model } = captionSetup();
+  const { apiKey, model: defaultModel } = captionCredentials(request);
   if (!apiKey) {
-    return Response.json({ error: "Set OPENROUTER_API_KEY on the OTEManager server to generate captions." }, { status: 503 });
+    return Response.json({ error: "Add an OpenRouter API key in Settings to generate captions." }, { status: 503 });
   }
   const parsed = captionInput.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Invalid caption request." }, { status: 400 });
-  const { articleId, photoId, prompt, draftContent } = parsed.data;
+  const { articleId, photoId, prompt, draftContent, model = defaultModel } = parsed.data;
 
   try {
     const [article, photo] = await Promise.all([get("articles", articleId), get("attachments", photoId)]);
@@ -71,7 +62,7 @@ export async function handleArticleCaption(request: Request): Promise<Response> 
               { type: "text", text: prompt?.trim() || DEFAULT_CAPTION_PROMPT },
               { type: "text", text: JSON.stringify({
                 title: article.title,
-                articleText: (draftContent?.trim() || article.content || "").slice(0, CAPTION_CONTEXT_LIMIT),
+                articleText: (draftContent ?? article.content ?? "").slice(0, CAPTION_CONTEXT_LIMIT),
               }) },
               { type: "image_url", image_url: { url: "data:image/jpeg;base64," + image.toString("base64") } },
             ],
@@ -81,7 +72,7 @@ export async function handleArticleCaption(request: Request): Promise<Response> 
     });
     if (!response.ok) {
       const error = response.status === 401 || response.status === 403
-        ? "OpenRouter rejected the server API key."
+        ? "OpenRouter rejected the API key. Update it in Settings."
         : response.status === 429
           ? "OpenRouter is rate limited. Try generating the caption again shortly."
           : "OpenRouter could not generate a caption. Check the model and account settings.";

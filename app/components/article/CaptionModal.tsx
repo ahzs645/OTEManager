@@ -1,11 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Sparkles, X } from 'lucide-react'
 import { LoadingSpinner } from '~/components/Layout'
-import { CAPTION_CONTEXT_LIMIT, CAPTION_PROMPT_LIMIT, DEFAULT_CAPTION_PROMPT } from '../../../shared/article-caption'
-
-const promptKey = 'ote-caption-prompt-v1'
-
-export type CaptionSetup = { available: boolean; model: string }
+import { CAPTION_CONTEXT_LIMIT, type CaptionSetup } from '../../../shared/article-caption'
+import { captionEndpoint, readCaptionPreferences, standardCaptionPrompts } from '~/lib/caption-preferences'
 
 interface CaptionModalProps {
   photo: {
@@ -20,7 +17,6 @@ interface CaptionModalProps {
   onClose: () => void
   isSaving: boolean
   articleId: string
-  setup: CaptionSetup
   getArticleText?: () => string
   saveError?: string
 }
@@ -33,30 +29,30 @@ export function CaptionModal({
   onClose,
   isSaving,
   articleId,
-  setup,
   getArticleText,
   saveError,
 }: CaptionModalProps) {
   const headingId = useId()
   const captionId = useId()
-  const [prompt, setPrompt] = useState(() => {
-    try { return localStorage.getItem(promptKey) ?? '' } catch { return '' }
-  })
-  const [promptStatus, setPromptStatus] = useState('')
+  const [preferences] = useState(readCaptionPreferences)
+  const [setup, setSetup] = useState<CaptionSetup>()
+  const [promptName, setPromptName] = useState(preferences.promptName)
+  const prompts = [...standardCaptionPrompts, ...preferences.prompts]
+  const selectedPrompt = prompts.find((prompt) => prompt.name === promptName) ?? prompts[0]
   const [suggestion, setSuggestion] = useState('')
   const [error, setError] = useState('')
   const [generating, setGenerating] = useState(false)
   const requestRef = useRef<AbortController | null>(null)
-  useEffect(() => () => requestRef.current?.abort(), [])
-
-  const savePrompt = () => {
-    try {
-      localStorage.setItem(promptKey, prompt)
-      setPromptStatus('Prompt saved in this browser.')
-    } catch {
-      setPromptStatus('This browser could not save the prompt.')
-    }
-  }
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch(captionEndpoint, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Could not load OpenRouter settings.')
+        setSetup(await response.json())
+      })
+      .catch(() => { if (!controller.signal.aborted) setError('Could not load OpenRouter settings.') })
+    return () => { controller.abort(); requestRef.current?.abort() }
+  }, [])
 
   const generate = async () => {
     if (requestRef.current) return
@@ -66,13 +62,14 @@ export function CaptionModal({
     setError('')
     setSuggestion('')
     try {
-      const response = await fetch('/api/article-caption', {
+      const response = await fetch(captionEndpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           articleId,
           photoId: photo.id,
-          prompt,
+          prompt: selectedPrompt.text,
+          model: preferences.model || undefined,
           draftContent: getArticleText?.().slice(0, CAPTION_CONTEXT_LIMIT),
         }),
         signal: controller.signal,
@@ -167,17 +164,19 @@ export function CaptionModal({
           <div
             style={{
               marginBottom: '1rem',
-              borderRadius: '8px',
-              overflow: 'hidden',
-              background: 'var(--bg-subtle)',
+              display: 'flex',
+              justifyContent: 'center',
             }}
           >
             <img
               src={photo.photoUrl}
               alt={photo.name}
               style={{
-                width: '100%',
-                height: 'clamp(180px, 28vh, 300px)',
+                maxWidth: '100%',
+                maxHeight: 'min(28vh, 300px)',
+                width: 'auto',
+                height: 'auto',
+                borderRadius: '8px',
                 objectFit: 'contain',
               }}
             />
@@ -230,29 +229,22 @@ export function CaptionModal({
           <details className="mt-4 rounded-lg p-3" style={{ background: 'var(--bg-subtle)' }}>
             <summary className="cursor-pointer text-sm font-semibold">Draft with OpenRouter</summary>
             <p className="mt-2 text-xs" style={{ color: 'var(--fg-muted)' }}>
-              {setup.available
-                ? `Generate sends this photo and article text to ${setup.model}.`
-                : 'Set OPENROUTER_API_KEY on the server to enable generation.'}
+              {setup?.available
+                ? `Generate sends this photo and article text to OpenRouter using ${preferences.model || setup.model}.`
+                : 'Add an API key in Settings to enable generation.'}{' '}
+              <a href="/settings#openrouter-captions" className="underline">OpenRouter settings</a>
             </p>
             <label className="mt-3 block text-xs font-medium">
               Caption prompt
-              <textarea
-                className="mt-1 w-full rounded border p-2 text-sm"
-                style={{ background: 'var(--bg-surface)', borderColor: 'var(--border-default)' }}
-                rows={2}
-                maxLength={CAPTION_PROMPT_LIMIT}
-                value={prompt}
-                onChange={(e) => { setPrompt(e.target.value); setPromptStatus('') }}
-                placeholder={DEFAULT_CAPTION_PROMPT}
-              />
+              <select className="input mt-1 w-full" value={selectedPrompt.name} onChange={(event) => setPromptName(event.target.value)}>
+                {prompts.map((prompt) => <option key={prompt.name}>{prompt.name}</option>)}
+              </select>
             </label>
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <button type="button" className="btn btn-secondary btn-sm" onClick={savePrompt}>Save prompt</button>
-              <button type="button" className="btn btn-primary btn-sm" disabled={!setup.available || generating || isSaving} onClick={generate}>
+              <button type="button" className="btn btn-primary btn-sm" disabled={!setup?.available || generating || isSaving} onClick={generate}>
                 {generating ? <LoadingSpinner size="sm" /> : <Sparkles className="w-4 h-4" />}
                 {generating ? 'Generating…' : 'Generate draft'}
               </button>
-              {promptStatus && <span className="text-xs" role="status">{promptStatus}</span>}
             </div>
             {error && <p className="mt-2 text-sm" role="alert">{error}</p>}
             {suggestion && (

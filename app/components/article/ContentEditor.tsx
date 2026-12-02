@@ -3,7 +3,7 @@ import { Check, Save, Download } from 'lucide-react'
 import { Button, LoadingSpinner, Section } from '~/components/Layout'
 import { updateArticleContent } from '~/lib/mutations'
 import { useTrackUnsaved } from './UnsavedChangesContext'
-import { EditPreviewToggle, MarkdownPreview } from './MarkdownPreview'
+import { EditPreviewToggle } from './MarkdownPreview'
 import { ArticleWritingEditor } from './ArticleWritingEditor'
 
 export interface ContentEditorHandle {
@@ -136,16 +136,7 @@ export function ContentEditor({
         </p>
       )}
       {error && <p className="mb-3 text-sm" role="alert">{error}</p>}
-      {showPreview ? (
-        <div
-          className="min-h-[400px] p-4"
-          style={{ border: '1px solid var(--border-default)', borderRadius: '6px' }}
-        >
-          <MarkdownPreview content={content} />
-        </div>
-      ) : (
-        <ArticleWritingEditor value={content} onChange={handleContentChange} />
-      )}
+      <ArticleWritingEditor value={content} onChange={handleContentChange} readOnly={showPreview} />
     </Section>
   )
 }

@@ -38,6 +38,14 @@ export async function createWritingEditor(root: HTMLElement, initial: string, on
   }
   return {
     destroy: instance.destroy,
+    setReadOnly(readOnly: boolean) {
+      instance.editor.action((ctx) => {
+        const view = ctx.get(editorViewCtx)
+        if (view.editable === !readOnly) return
+        view.setProps({ editable: () => !readOnly })
+        view.dom.setAttribute('aria-readonly', String(readOnly))
+      })
+    },
     replace(markdown: string) {
       replacing = true
       try {
