@@ -77,6 +77,14 @@ test("cover proofs use the template's text under the photo and show pending page
   const proof = fields.resolveCover(template, issue, ["news"], null, { allowPendingReferences: true });
   const printed = fields.resolveFields(proof, issue, library.designs["ote-2025"]);
   expect(printed.slots.find((s: any) => s.id === "cover-date").text).toBe("December 3rd");
+  const date = printed.slots.find((s: any) => s.id === "cover-date");
+  const year = printed.slots.find((s: any) => s.id === "cover-year");
+  for (const slot of [date, year]) expect(slot.style).toMatchObject({
+    fontFamily: "Helvetica Neue", fontStyle: "Condensed Black", size: 40, leading: 48,
+  });
+  expect(date.rect[1]).toBe(year.rect[1]);
+  expect(fields.resolveFields({ ...proof, sourceCover: true }, issue, library.designs["ote-2025"])
+    .slots.find((s: any) => s.id === "cover-date").style.fontFamily).toBe("Decalotype");
   expect(printed.slots.find((s: any) => s.id === "cover-card-1").text).toBe("—");
   expect(printed.slots.some((s: any) => s.id === "cover-caption")).toBe(false);
   expect(printed.slots.find((s: any) => s.id === "cover-line").text).toBe("At the library");

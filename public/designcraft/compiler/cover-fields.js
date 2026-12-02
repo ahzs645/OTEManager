@@ -44,9 +44,14 @@ export function fieldText(format, values) {
 export function resolveFields(template, issue, family) {
   const result = clone(template);
   const values = template.kind === 'cover' ? coverFields(issue) : issue?.issue ?? {};
-  const rules = template.kind === 'cover' && template.art === 'cover' && !template.sourceCover
-    ? family?.coverFeatureRules : null;
+  const coverDesign = template.kind === 'cover' && template.art === 'cover' && !template.sourceCover
+    ? family : null;
+  const rules = coverDesign?.coverFeatureRules;
   for (const slot of result.slots) {
+    if (coverDesign?.coverDateStyle && (slot.id === 'cover-date' || slot.id === 'cover-year')) {
+      slot.style = { ...slot.style, ...coverDesign.coverDateStyle };
+      delete slot.style.portable;
+    }
     if (rules && (slot.cardPart === 'number' || slot.field === 'featureTitle')) {
       const index = slot.articleIndex;
       if (Number.isInteger(index) && index >= 0 && index < rules.length - 1) {

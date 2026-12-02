@@ -62,8 +62,12 @@ function applyCover(template,ids){
  }
  if(t.design){
   const design=library.designs?.[t.design],numbering=design?.numbering;
-  const rules=t.art==='cover'?design?.coverFeatureRules:null;
+  const coverDesign=t.art==='cover'?design:null,rules=coverDesign?.coverFeatureRules;
   for(const s of t.slots){const aid=ids[s.articleIndex],a=issue.articles.find(a=>a.id===aid),pages=coverReference(aid);
+   if(coverDesign?.coverDateStyle&&(s.id==='cover-date'||s.id==='cover-year')){
+    s.style={...s.style,...coverDesign.coverDateStyle};
+    delete s.style.portable;
+   }
    const i=s.articleIndex;
    if(rules&&(s.cardPart==='number'||s.field==='featureTitle')&&Number.isInteger(i)&&i>=0&&i<rules.length-1){
     s.rect=[s.rect[0],rules[i]+3,s.rect[2],rules[i+1]-3];s.verticalJustification='center';
