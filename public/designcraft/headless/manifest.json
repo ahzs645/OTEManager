@@ -2,8 +2,8 @@
   "engine": "DesignCraft (headless, no UI)",
   "upstream": {
     "repository": "https://github.com/storytold/designcraft",
-    "tag": "v0.17.2",
-    "rev": "16322ad54b3a20b4cd70666be7431086514d0a36"
+    "version": "0.22.0+31e2697",
+    "rev": "31e26977dfc5d2bc3e35380386a37ff9727662bf"
   },
   "crate": "packages/designcraft-headless",
   "toolchain": {
@@ -15,10 +15,10 @@
   "wasm": {
     "file": "designcraft_headless_bg.wasm.gz",
     "compression": "gzip",
-    "bytes": 38810081,
-    "sha256": "ce5229640d68db877d73f47d82d866fe683a2dd8f7c09b73b8097485cb6f98bc",
-    "compressedBytes": 14379293,
-    "compressedSha256": "f254ac7ad1df8dcb4057e6f9279ee24b74b47298de646c88013aacf65566277b"
+    "bytes": 51578307,
+    "sha256": "44543f07d36504ef7a3f49f51c71b14359acdd574260ddfb34d942c3be943dcd",
+    "compressedBytes": 18657278,
+    "compressedSha256": "2110b92757b9e6c8915830389f034b3978133b2e77210917eb9aa2ea1a352ad7"
   },
   "glue": {
     "file": "designcraft_headless.js",

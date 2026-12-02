@@ -36,8 +36,8 @@ afterAll(async () => { for (const directory of temporary) await rm(directory, { 
 
 test("committed headless engine passes its integrity manifest and runs a command script", async () => {
   const manifest = JSON.parse(await readFile(join(root, "public/designcraft/headless/manifest.json"), "utf8"));
-  expect(manifest.upstream).toMatchObject({ tag: "v0.17.2", rev: "16322ad54b3a20b4cd70666be7431086514d0a36" });
-  expect(executor.version).toBe("designcraft-headless 0.17.2 (WebAssembly)");
+  expect(manifest.upstream).toMatchObject({ version: "0.22.0+31e2697", rev: "31e26977dfc5d2bc3e35380386a37ff9727662bf" });
+  expect(executor.version).toBe("designcraft-headless 0.22.0+31e2697 (WebAssembly)");
   const run = await executor.run([
     { command: "file.new", params: { width: 300, height: 300, pages: 1 } },
     { command: "frame.create", params: { rect: [20, 20, 280, 80], content: "text", text: "Headless", caret: false } },
@@ -52,14 +52,26 @@ test("committed headless engine passes its integrity manifest and runs a command
   expect([...png.subarray(1, 4)]).toEqual([0x50, 0x4e, 0x47]);
 });
 
+test("downloadable editor and compiler kit contain the bundled engine revisions", async () => {
+  const directory = join(root, "public/designcraft");
+  const headless = await readFile(join(directory, "headless/manifest.json"), "utf8");
+  const editor = await readFile(join(directory, "editor/OTE-PROVENANCE.json"), "utf8");
+  expect(JSON.parse(editor).revision).toBe(JSON.parse(headless).upstream.rev);
+
+  const editorZip = await JSZip.loadAsync(await readFile(join(directory, "web-editor.zip")));
+  expect(await editorZip.file("editor/OTE-PROVENANCE.json")?.async("string")).toBe(editor);
+  const kit = await JSZip.loadAsync(await readFile(join(directory, "template-kit.zip")));
+  expect(await kit.file("public/designcraft/headless/manifest.json")?.async("string")).toBe(headless);
+});
+
 test("headless loader accepts a module decoded by HTTP Content-Encoding gzip", async () => {
   const base = pathToFileURL(join(root, "public/designcraft/headless") + "/").href;
   const { Engine, manifest } = await executors.loadHeadlessEngine(base, async (name: string) => {
     const bytes = await readFile(new URL(name, base));
     return new Uint8Array(name.endsWith(".wasm.gz") ? gunzipSync(bytes) : bytes);
   });
-  expect(Engine.version()).toBe("0.17.2");
-  expect(manifest.wasm.bytes).toBe(38810081);
+  expect(Engine.version()).toBe("0.22.0+31e2697");
+  expect(manifest.wasm.bytes).toBe(gunzipSync(await readFile(new URL(manifest.wasm.file, base))).length);
 });
 
 test.each([false, true])("headless loader rejects modified engine bytes (HTTP decoded: %s)", async (decoded) => {
@@ -152,7 +164,7 @@ test("server WASM engine produces the same job artifacts without a CLI or Python
   const service = createNativeService({ engine: "wasm", repository: root, root: directory, python: "/nonexistent", cli: "/nonexistent" });
   try {
     const capabilities = await service.capabilities();
-    expect(capabilities).toMatchObject({ available: true, engine: "wasm", version: "designcraft-headless 0.17.2 (WebAssembly)" });
+    expect(capabilities).toMatchObject({ available: true, engine: "wasm", version: "designcraft-headless 0.22.0+31e2697 (WebAssembly)" });
     const zip = new JSZip();
     zip.file("issue.json", JSON.stringify(fixture)); zip.file("templates.json", JSON.stringify(library));
     for (const article of fixture.articles) for (const photo of article.photos) zip.file(photo.path, await readFile(join(fixtureDir, photo.path)));

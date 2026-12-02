@@ -1,19 +1,18 @@
 {
-  "engine": "DesignCraft web (OTE build: official source + add_font export)",
-  "version": "0.17.2",
-  "release": "https://github.com/storytold/designcraft/releases/tag/v0.17.2",
-  "archive": "designcraft-web-0.17.2.zip",
-  "archiveSha256": "23f15c8e67fb692b772cf8ede9c192e7d62a594ce1cf20345957dac4db17ff64",
-  "officialModuleSha256": "a1c03155657d6e9edb3e4c88e6771613be7895c82454093ee0f018c05deca90e",
-  "moduleSha256": "849e64fec9a68163257a72c6c477037657ca0db0eb59dab352671aadeb6b5c11",
-  "moduleUnchanged": false,
-  "upstreamGlueUnchanged": false,
+  "engine": "DesignCraft web (OTE build with add_font)",
+  "version": "0.22.0+31e2697",
+  "archive": "designcraft-web-0.22.0.zip",
+  "archiveSha256": "afb8b32980c3211b343e629e934a47e07ba7a07ba6856b96305c95f64220fead",
+  "moduleSha256": "35512ec0fad56b02cb8fea8a1d6de906b409706bc70e45913a8e3d1fbb585998",
+  "wrapper": "Same-origin document and font handoff, chunked module integrity checks and load-state messages.",
+  "source": "https://github.com/storytold/designcraft/commit/31e26977dfc5d2bc3e35380386a37ff9727662bf",
+  "revision": "31e26977dfc5d2bc3e35380386a37ff9727662bf",
+  "fontsRevision": "b076417b5880bd4154bd22f00695b1d28c6bea83",
   "patch": {
     "file": "packages/designcraft-web/add-font.patch",
-    "sha256": "65fc05d7985fc44d12019ef9dd3b55f121ffea5d317d0dcf2c8ba087c7f7b4e8",
-    "summary": "apps/designcraft-web exports add_font(bytes) \u2192 FontDb::global().add_font; no engine changes",
-    "build": "cargo build --release -p designcraft-web --target wasm32-unknown-unknown; wasm-bindgen --target web --weak-refs",
-    "optimisation": "none: wasm-opt from binaryen 108 produced a module whose externref table could not grow at start-up; gzipped, the unoptimised module is within about 5% of the official optimised one"
-  },
-  "wrapper": "Same-origin document and font handoff, chunked module integrity checks and load-state messages."
+    "sha256": "e569d6f3de28b10d323395926c8100011b11630a27162a2123278c627f431707",
+    "summary": "apps/designcraft-web exports add_font(bytes) \u2192 FontDb::global().add_font",
+    "build": "packages/designcraft-web/build.sh",
+    "optimisation": "Cargo release profile, without wasm-opt"
+  }
 }

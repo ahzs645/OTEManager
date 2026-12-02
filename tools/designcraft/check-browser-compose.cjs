@@ -37,13 +37,15 @@ const waitStatus=(page,id,test,timeout=240000)=>page.waitForFunction(([id,source
   await waitStatus(page,'browser-compose-status',/Composed in your browser|failed|errors/);report.timingsMs.page=Date.now()-t;
   report.pageStatus=await page.locator('#browser-compose-status').textContent();assert.match(report.pageStatus,/Composed in your browser/);
   const pdfHead=await page.evaluate(async()=>{const a=[...document.querySelectorAll('#browser-compose-downloads a')].find(x=>x.download==='page.pdf');return new TextDecoder().decode((await (await fetch(a.href)).arrayBuffer()).slice(0,5));});assert.equal(pdfHead,'%PDF-');
-  report.engine=report.pageStatus.match(/designcraft-headless [^.]+\.[^.]+\.\d+ \(WebAssembly\)/)?.[0];
+  report.engine=report.pageStatus.match(/designcraft-headless [\w.+-]+ \(WebAssembly\)/)?.[0];
   // 3. Suggest a whole issue, load it, generate it
+  await page.locator('details').filter({has:page.locator('#page-count')}).locator('summary').click();
+  await page.locator('#page-count').fill('8');
   t=Date.now();await page.locator('#browser-suggest-issue').click();
-  await waitStatus(page,'browser-compose-status',/Plan for \d+ pages/);report.timingsMs.issueSuggestion=Date.now()-t;
+  await waitStatus(page,'browser-compose-status',/Proposal uses the fixed 8 pages/);report.timingsMs.issueSuggestion=Date.now()-t;
   report.suggestedPlan=await page.locator('#browser-compose-results ol').textContent();
   await page.locator('#browser-compose-results button',{hasText:'Load this plan'}).click();
-  report.plannedPages=await page.evaluate(()=>plannedPages.length);assert(report.plannedPages>=2);
+  report.plannedPages=await page.evaluate(()=>plannedPages.length);assert.equal(report.plannedPages,8);
   t=Date.now();await page.locator('#browser-generate-issue').click();
   await waitStatus(page,'browser-compose-status',/Composed in your browser|failed|errors|needs/);report.timingsMs.issue=Date.now()-t;
   report.issueStatus=await page.locator('#browser-compose-status').textContent();assert.match(report.issueStatus,/Composed in your browser/);

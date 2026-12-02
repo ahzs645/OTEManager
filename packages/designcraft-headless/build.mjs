@@ -18,10 +18,13 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 const here = dirname(fileURLToPath(import.meta.url));
 const out = resolve(here, '../../public/designcraft/headless');
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
-const UPSTREAM = { repository: 'https://github.com/storytold/designcraft', tag: 'v0.17.2', rev: '16322ad54b3a20b4cd70666be7431086514d0a36' };
+const UPSTREAM = { repository: 'https://github.com/storytold/designcraft', version: '0.22.0+31e2697', rev: '31e26977dfc5d2bc3e35380386a37ff9727662bf' };
 
 function verify() {
   const manifest = JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8'));
+  if (manifest.upstream.rev !== UPSTREAM.rev || manifest.upstream.version !== UPSTREAM.version) {
+    throw new Error('Committed engine does not match the pinned DesignCraft revision');
+  }
   const gz = readFileSync(join(out, manifest.wasm.file));
   if (sha256(gz) !== manifest.wasm.compressedSha256) throw new Error('Compressed module checksum mismatch');
   const wasm = gunzipSync(gz);
@@ -36,7 +39,7 @@ if (process.argv.includes('--verify')) {
 }
 
 const target = process.env.CARGO_TARGET_DIR ?? join(tmpdir(), 'ote-designcraft-headless-target');
-execFileSync('cargo', ['build', '--release', '--locked', '--target', 'wasm32-unknown-unknown'], { cwd: here, stdio: 'inherit', env: { ...process.env, CARGO_TARGET_DIR: target } });
+execFileSync('cargo', ['build', '--release', '--locked', '--target', 'wasm32-unknown-unknown'], { cwd: here, stdio: 'inherit', env: { ...process.env, CARGO_TARGET_DIR: target, DESIGNCRAFT_BUILD_SHA: UPSTREAM.rev } });
 const staging = join(target, 'bindgen');
 mkdirSync(staging, { recursive: true });
 execFileSync('wasm-bindgen', ['--target', 'web', '--out-dir', staging, '--out-name', 'designcraft_headless', join(target, 'wasm32-unknown-unknown/release/ote_designcraft_headless.wasm')], { stdio: 'inherit' });

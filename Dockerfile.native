@@ -16,9 +16,16 @@ RUN npm run build \
     && cp -a public/designcraft/assets/fonts public/designcraft/assets/ote-horizontal-logo.png public/designcraft/assets/ote-stacked-logo.pdf public/designcraft/assets/source-cover-photo.jpeg /ote-native-runtime/public/designcraft/assets/ \
     && chmod -R a+rX /ote-native-runtime /app/tools/designcraft
 
+FROM rust:1.98.0-bookworm AS designcraft-cli
+COPY tools/designcraft/download-cli.py /build/download-cli.py
+RUN --mount=type=secret,id=build_ca,required=false \
+    if [ -f /run/secrets/build_ca ]; then \
+      cat /etc/ssl/certs/ca-certificates.crt /run/secrets/build_ca > /tmp/ote-build-ca.pem; \
+      export CARGO_HTTP_CAINFO=/tmp/ote-build-ca.pem GIT_SSL_CAINFO=/tmp/ote-build-ca.pem; \
+    fi \
+    && python3 /build/download-cli.py --output /opt/designcraft
+
 FROM node:24-bookworm-slim AS runner
-ARG TARGETARCH
-ARG DESIGNCRAFT_VERSION=0.17.2
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv ca-certificates libgcc-s1 \
     && rm -rf /var/lib/apt/lists/*
@@ -31,17 +38,8 @@ RUN --mount=type=secret,id=build_ca,required=false \
       && cat /etc/ssl/certs/ca-certificates.crt /run/secrets/build_ca > "$ote_build_cert" \
       && SSL_CERT_FILE="$ote_build_cert" PIP_CERT="$ote_build_cert" /opt/ote-python/bin/pip install --no-cache-dir -r tools/designcraft/requirements.txt; \
     else /opt/ote-python/bin/pip install --no-cache-dir -r tools/designcraft/requirements.txt; fi
-# The downloader verifies upstream checksums and detects the target container architecture.
-RUN --mount=type=secret,id=build_ca,required=false \
-    test "$DESIGNCRAFT_VERSION" = "0.17.2" \
-    && case "$TARGETARCH" in amd64) native_arch=x86_64 ;; arm64) native_arch=aarch64 ;; *) exit 1 ;; esac \
-    && if [ -f /run/secrets/build_ca ]; then \
-      ote_build_cert="$(mktemp)" \
-      && trap 'rm -f "$ote_build_cert"' EXIT \
-      && cat /etc/ssl/certs/ca-certificates.crt /run/secrets/build_ca > "$ote_build_cert" \
-      && SSL_CERT_FILE="$ote_build_cert" python3 tools/designcraft/download-cli.py --output /opt/designcraft; \
-    else python3 tools/designcraft/download-cli.py --output /opt/designcraft; fi \
-    && ln -s /opt/designcraft/designcraft-"$DESIGNCRAFT_VERSION"-linux-"$native_arch"/bin/designcraft-cli /usr/local/bin/designcraft-cli
+COPY --from=designcraft-cli /opt/designcraft/bin/designcraft-cli /usr/local/bin/designcraft-cli
+COPY --from=designcraft-cli /opt/designcraft/share/licenses/ /usr/local/share/licenses/
 COPY --from=builder /ote-native-runtime/ ./
 ENV NODE_ENV=production PORT=3000 TMPDIR=/tmp \
     DESIGNCRAFT_CLI=/usr/local/bin/designcraft-cli \

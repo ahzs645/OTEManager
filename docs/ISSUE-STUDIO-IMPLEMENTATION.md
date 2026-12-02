@@ -15,7 +15,7 @@ Implemented in OTEManager on 21 October 2026, building on the existing DesignCra
 
 ## Planning with real articles
 
-Issue Studio runs on DesignCraft 0.17.2 and uses [photo-fitted layouts](DESIGNCRAFT-PHOTO-FIT.md) when **Fit layouts to the photos** is on.
+Issue Studio runs on DesignCraft 0.22.0 (`31e2697`) and uses [photo-fitted layouts](DESIGNCRAFT-PHOTO-FIT.md) when **Fit layouts to the photos** is on.
 
 - **Long stories:** when a story overset one page, the engine reports how much copy did not fit. The planner uses that to choose the page count and opens the story on its kindest photo layout. Later pages use a plain layout with the headline band fitted to that title. The page estimate remains the fallback.
 - **Sharing pages:** the longest pending story is tried with the shortest, and stories are composed for real up to an estimate of 1.35, because the estimate runs high.

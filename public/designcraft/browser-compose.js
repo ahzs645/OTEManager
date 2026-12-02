@@ -14,7 +14,7 @@ async function setupBrowserCompose(){
  const percent=v=>Math.round(v*100)+'%';
  const panel=element('section',{className:'panel browser-compose',id:'browser-compose'});
  panel.append(element('h3',{textContent:'Compose in this browser'}));
- const status=element('p',{id:'browser-compose-status',textContent:'Runs the DesignCraft engine on this device: no server, no upload. The engine (about 9 MB) downloads the first time you use it.'});status.setAttribute('role','status');panel.append(status);
+ const status=element('p',{id:'browser-compose-status',textContent:'Runs the DesignCraft engine on this device: no server, no upload. The engine (about 19 MB) downloads the first time you use it.'});status.setAttribute('role','status');panel.append(status);
  const fontLabel=element('label',{textContent:'Original fonts (optional, stay on this device) '});const fontInput=element('input',{type:'file',multiple:true,accept:'.ttf,.otf,.ttc,.otc',id:'browser-compose-fonts'});fontLabel.append(fontInput);panel.append(fontLabel);
  const photoLabel=element('label'),photoFit=element('input',{type:'checkbox',id:'browser-compose-photo-fit',checked:true});photoLabel.append(photoFit,' Fit layouts to the photos: match each photo’s shape, reshape frames and wrap text around tall photos');panel.append(photoLabel);
  const designLabel=element('label',{textContent:'House design for suggested plans '}),designSelect=element('select',{id:'browser-compose-design'});designSelect.append(element('option',{value:'',textContent:'Reconstructed recipes'}),...Object.entries(library.designs||{}).map(([id,d])=>element('option',{value:id,textContent:d.name+' (original design)'})));designLabel.append(designSelect);panel.append(designLabel);

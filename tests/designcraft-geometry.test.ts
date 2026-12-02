@@ -97,8 +97,9 @@ test('server routes a classic multi-region recipe through JavaScript instead of 
   const service=createNativeService({repository:root,cli:process.execPath,runner:async()=>{legacyCalled=true;return {exitCode:1,stdout:'',stderr:'Legacy compiler must not handle explicit regions'};}});
   try{
     const job=await service.submit({recipe:await zip.generateAsync({type:'nodebuffer'}),mode:'issue'});
-    let result=await service.get(job.id), attempts=0;
-    while(!['failed','completed'].includes(result.status)&&attempts++<200){await new Promise(done=>setTimeout(done,10));result=await service.get(job.id);}
+    await expect.poll(async () => (await service.get(job.id)).status, { timeout: 45000 })
+      .toMatch(/^(completed|failed)$/);
+    const result = await service.get(job.id);
     expect(result.status,result.message).toBe('completed');expect(legacyCalled).toBe(false);expect(result.artifacts.idml).toBeDefined();
   }finally{await service.dispose();}
 },60000);

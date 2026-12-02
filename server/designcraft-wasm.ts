@@ -30,8 +30,8 @@ async function load(staticDir: string): Promise<Compiler> {
   const module = (name: string) => import(/* @vite-ignore */ pathToFileURL(join(staticDir, "compiler", name)).href);
   const [pages, issues, executors] = await Promise.all([module("page-compiler.js"), module("issue-compiler.js"), module("executors.js")]);
   const base = pathToFileURL(join(staticDir, "headless") + "/").href;
-  const { Engine, manifest } = await executors.loadHeadlessEngine(base, async (name: string) => new Uint8Array(await readFile(new URL(name, base))));
-  return { pages, issues, executors, Engine, version: `designcraft-headless ${manifest.upstream.tag.replace(/^v/, "")} (WebAssembly)` };
+  const { Engine } = await executors.loadHeadlessEngine(base, async (name: string) => new Uint8Array(await readFile(new URL(name, base))));
+  return { pages, issues, executors, Engine, version: `designcraft-headless ${Engine.version()} (WebAssembly)` };
 }
 
 export async function wasmCompiler(staticDir: string) {

@@ -12,6 +12,10 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..'), zip=new JSZ
 async function add(file,name=file){zip.file(name,await readFile(join(root,file)));}
 async function tree(directory){for(const entry of await readdir(join(root,directory),{withFileTypes:true})){const file=directory+'/'+entry.name;if(entry.isDirectory())await tree(file);else if(entry.isFile())await add(file);}}
 for(const directory of ['public/designcraft/compiler','public/designcraft/headless','public/designcraft/original-art','public/designcraft/assets'])await tree(directory);
+// The headless module embeds the upstream text faces. Ship their notices with the offline kit.
+for (const name of ['NOTICE', 'OFL-Inter.txt', 'OFL-JetBrainsMono.txt', 'OFL-SourceSans3.txt', 'OFL-SourceSerif4.txt']) {
+  await add('public/designcraft/editor/' + name, 'licenses/designcraft/' + name);
+}
 for(const name of ['templates.json','source-presets.json','documents.json']){await add('public/designcraft/'+name);await add('public/designcraft/'+name,name);}
 for(const entry of await readdir(join(root,'tools/designcraft'),{withFileTypes:true}))if(entry.isFile()&&/\.(mjs|py|md|txt)$/.test(entry.name)){
  await add('tools/designcraft/'+entry.name);

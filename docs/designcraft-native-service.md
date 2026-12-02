@@ -15,7 +15,7 @@ Configure the normal application runtime:
 
 Private Helvetica/Salted/Decalotype files are mounted or configured on the server and must be readable by the runtime user (UID 1000 in the container); they are not added to public assets or the Docker image. Native output bundles include their document-font scope for the requested private proof. Use the controlled selection of Helvetica faces rather than every uploaded font.
 
-For a Linux container with Python and the checksum-verified stock CLI installed, build `Dockerfile.native`. It supports BuildKit `amd64`/`arm64`; the default engine version remains the tested `0.4.0`. The regular Dockerfile continues to run the app without installing a native worker. Run the native image with bounded CPU/memory and writable temporary storage, for example `--cpus=4 --memory=3g --tmpfs /tmp:size=2g`. Provide the app's normal Convex/storage configuration separately. Building the Docker image is separate from deploying it.
+For a Linux container with Python and the native CLI, build `Dockerfile.native`. Its Rust build stage compiles DesignCraft commit `31e2697` for the target architecture and copies the executable and licence notices into the runtime image. The regular Dockerfile continues to run the app without installing a native worker. Run the native image with bounded CPU/memory and writable temporary storage, for example `--cpus=4 --memory=3g --tmpfs /tmp:size=2g`. Provide the app's normal Convex/storage configuration separately. Building the Docker image is separate from deploying it.
 
 If a corporate or execution-environment proxy requires an additional trusted CA, pass it as an optional BuildKit secret:
 

@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Vendor a DesignCraft web build into public/designcraft/editor/.
 
-  python3 tools/designcraft/vendor-web-editor.py --official designcraft-web-0.17.2.zip \
+For a pinned build from main, run packages/designcraft-web/build.sh.
+
+  python3 tools/designcraft/vendor-web-editor.py --official designcraft-web-<version>.zip \
       [--wasm designcraft-web_bg.wasm --glue designcraft-web.js --patch packages/designcraft-web/add-font.patch]
 
 Without --wasm/--glue the official module is vendored unchanged. With them, the
@@ -72,15 +74,27 @@ dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--official', type=Path, required=True, help='Official designcraft-web-<version>.zip')
+    archives = parser.add_mutually_exclusive_group(required=True)
+    archives.add_argument('--official', type=Path, help='Official designcraft-web-<version>.zip')
+    archives.add_argument('--source-archive', type=Path, help='Web ZIP built by the pinned source checkout')
+    parser.add_argument('--revision', help='Full DesignCraft commit used for --source-archive')
+    parser.add_argument('--fonts-revision', help='Full craft-fonts commit embedded in the editor')
     parser.add_argument('--wasm', type=Path, help='Patched build of the same release (optimised _bg.wasm)')
     parser.add_argument('--glue', type=Path, help='wasm-bindgen glue for --wasm')
     parser.add_argument('--patch', type=Path, help='Source patch applied for --wasm')
     args = parser.parse_args()
     if bool(args.wasm) != bool(args.glue):
         parser.error('--wasm and --glue go together')
-    archive = zipfile.ZipFile(args.official)
-    version = re.search(r'designcraft-web-(\d+\.\d+\.\d+)', args.official.name).group(1)
+    if args.source_archive:
+        if args.wasm or not args.patch or not all(re.fullmatch(r'[0-9a-f]{40}', sha or '')
+                                                  for sha in (args.revision, args.fonts_revision)):
+            parser.error('--source-archive requires --revision, --fonts-revision and --patch and contains its own WASM/glue')
+    archive_path = args.source_archive or args.official
+    archive = zipfile.ZipFile(archive_path)
+    match = re.fullmatch(r'designcraft-web-(\d+\.\d+\.\d+)\.zip', archive_path.name)
+    if not match:
+        parser.error('Expected a designcraft-web-<version>.zip archive')
+    version = match.group(1)
     prefix = f'designcraft-web-{version}/'
     names = archive.namelist()
     official_wasm = next(n for n in names if n.endswith('_bg.wasm'))
@@ -95,7 +109,7 @@ def main():
             (EDITOR / name).write_bytes(archive.read(prefix + name))
     # The module embeds these fonts, so their licences ship with it.
     for name in names:
-        if re.fullmatch(re.escape(prefix) + r'OFL-[a-z0-9-]+\.txt', name):
+        if re.fullmatch(re.escape(prefix) + r'OFL-[A-Za-z0-9-]+\.txt', name):
             (EDITOR / name[len(prefix):]).write_bytes(archive.read(name))
     (EDITOR / glue_name).write_bytes(glue)
     # JavaScript snippets the glue imports; without them the module cannot start.
@@ -111,25 +125,34 @@ def main():
         file = f'engine-part-{index}.{sha(compressed)[:16]}.bin.gz'
         (EDITOR / file).write_bytes(compressed)
         parts.append(dict(file=file, bytes=len(raw), sha256=sha(raw), compressedBytes=len(compressed), compressedSha256=sha(compressed), compression='gzip'))
+    if args.source_archive:
+        version += '+' + args.revision[:7]
     manifest = dict(release=version, originalFile=Path(args.wasm).name if args.wasm else Path(official_wasm).name,
                     bytes=len(wasm), sha256=sha(wasm), parts=parts)
     (EDITOR / 'wasm-manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
     (EDITOR / 'index.html').write_text(WRAPPER.replace('__GLUE__', glue_name))
-    patched = bool(args.wasm)
+    patched = bool(args.wasm or args.source_archive)
     provenance = dict(
-        engine='DesignCraft web' + (' (OTE build: official source + add_font export)' if patched else ' (official)'),
-        version=version, release=f'https://github.com/storytold/designcraft/releases/tag/v{version}',
-        archive=args.official.name, archiveSha256=sha(args.official.read_bytes()),
-        officialModuleSha256=sha(archive.read(official_wasm)), moduleSha256=sha(wasm),
-        moduleUnchanged=not patched, upstreamGlueUnchanged=not patched,
-        patch=(dict(file=str(args.patch.resolve().relative_to(ROOT)) if args.patch else None,
-                    sha256=sha(args.patch.read_bytes()) if args.patch else None,
-                    summary='apps/designcraft-web exports add_font(bytes) → FontDb::global().add_font; no engine changes',
-                    build='cargo build --release -p designcraft-web --target wasm32-unknown-unknown; wasm-bindgen --target web --weak-refs',
-                    optimisation='none: wasm-opt from binaryen 108 produced a module whose externref table could not grow at start-up; '
-                                 'gzipped, the unoptimised module is within about 5% of the official optimised one') if patched else None),
+        engine='DesignCraft web' + (' (OTE build with add_font)' if patched else ' (official)'),
+        version=version, archive=archive_path.name, archiveSha256=sha(archive_path.read_bytes()),
+        moduleSha256=sha(wasm),
         wrapper='Same-origin document and font handoff, chunked module integrity checks and load-state messages.',
     )
+    if args.source_archive:
+        provenance.update(source=f'https://github.com/storytold/designcraft/commit/{args.revision}',
+                          revision=args.revision, fontsRevision=args.fonts_revision)
+    else:
+        provenance.update(release=f'https://github.com/storytold/designcraft/releases/tag/v{version}',
+                          officialModuleSha256=sha(archive.read(official_wasm)),
+                          moduleUnchanged=not patched, upstreamGlueUnchanged=not patched)
+    provenance['patch'] = dict(
+        file=str(args.patch.resolve().relative_to(ROOT)) if args.patch else None,
+        sha256=sha(args.patch.read_bytes()) if args.patch else None,
+        summary='apps/designcraft-web exports add_font(bytes) → FontDb::global().add_font',
+        build=('packages/designcraft-web/build.sh' if args.source_archive else
+               'cargo build --release -p designcraft-web --target wasm32-unknown-unknown; wasm-bindgen --target web --weak-refs'),
+        optimisation='Cargo release profile, without wasm-opt',
+    ) if patched else None
     (EDITOR / 'OTE-PROVENANCE.json').write_text(json.dumps(provenance, indent=2) + '\n')
     print(json.dumps(dict(version=version, patched=patched, bytes=len(wasm), parts=len(parts),
                           compressed=sum(p['compressedBytes'] for p in parts))))

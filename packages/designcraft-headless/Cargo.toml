@@ -1,7 +1,7 @@
 [package]
 name = "ote-designcraft-headless"
 description = "Headless DesignCraft engine for OTEManager: command scripts, PDF/IDML/native export and page previews in WebAssembly"
-version = "0.17.2"
+version = "0.22.0+31e2697"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT OR Apache-2.0"
@@ -10,12 +10,11 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-# Pinned to the same upstream release as the server CLI (v0.17.2), so
-# browser and server builds compose identical command scripts identically.
+# Match the exact source revision used by the native CLI and the web editor.
 [dependencies]
-designcraft-engine = { git = "https://github.com/storytold/designcraft", rev = "16322ad54b3a20b4cd70666be7431086514d0a36" }
-designcraft-render = { git = "https://github.com/storytold/designcraft", rev = "16322ad54b3a20b4cd70666be7431086514d0a36" }
-designcraft-fonts = { git = "https://github.com/storytold/designcraft", rev = "16322ad54b3a20b4cd70666be7431086514d0a36" }
+designcraft-engine = { git = "https://github.com/storytold/designcraft", rev = "31e26977dfc5d2bc3e35380386a37ff9727662bf" }
+designcraft-render = { git = "https://github.com/storytold/designcraft", rev = "31e26977dfc5d2bc3e35380386a37ff9727662bf" }
+designcraft-fonts = { git = "https://github.com/storytold/designcraft", rev = "31e26977dfc5d2bc3e35380386a37ff9727662bf" }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 wasm-bindgen = "=0.2.129"
 
@@ -23,13 +22,16 @@ wasm-bindgen = "=0.2.129"
 # requires the vendored, unwind-safe krilla, and craft-pdf/craft-prepress the
 # hayro crates vendored in craft-libs (plate mode and decode limits).
 [patch.crates-io]
-krilla = { git = "https://github.com/storytold/craft-libs", rev = "92d392cff132eaf53e13afff77f38b5c11b73aa0", version = "=0.8.2" }
-hayro = { git = "https://github.com/storytold/craft-libs", rev = "92d392cff132eaf53e13afff77f38b5c11b73aa0", version = "=0.7.1" }
-hayro-interpret = { git = "https://github.com/storytold/craft-libs", rev = "92d392cff132eaf53e13afff77f38b5c11b73aa0", version = "=0.7.0" }
-hayro-syntax = { git = "https://github.com/storytold/craft-libs", rev = "92d392cff132eaf53e13afff77f38b5c11b73aa0", version = "=0.7.2" }
-hayro-jbig2 = { git = "https://github.com/storytold/craft-libs", rev = "92d392cff132eaf53e13afff77f38b5c11b73aa0", version = "=0.3.0" }
-hayro-cmap = { git = "https://github.com/storytold/craft-libs", rev = "92d392cff132eaf53e13afff77f38b5c11b73aa0", version = "=0.1.0" }
-hayro-postscript = { git = "https://github.com/storytold/craft-libs", rev = "92d392cff132eaf53e13afff77f38b5c11b73aa0", version = "=0.1.0" }
+krilla = { git = "https://github.com/storytold/craft-libs", rev = "0be123b5f29cd203a2beba10277c8c539ce528b4", version = "=0.8.2" }
+hayro = { git = "https://github.com/storytold/craft-libs", rev = "0be123b5f29cd203a2beba10277c8c539ce528b4", version = "=0.7.1" }
+hayro-interpret = { git = "https://github.com/storytold/craft-libs", rev = "0be123b5f29cd203a2beba10277c8c539ce528b4", version = "=0.7.0" }
+hayro-syntax = { git = "https://github.com/storytold/craft-libs", rev = "0be123b5f29cd203a2beba10277c8c539ce528b4", version = "=0.7.2" }
+hayro-jbig2 = { git = "https://github.com/storytold/craft-libs", rev = "0be123b5f29cd203a2beba10277c8c539ce528b4", version = "=0.3.0" }
+hayro-cmap = { git = "https://github.com/storytold/craft-libs", rev = "0be123b5f29cd203a2beba10277c8c539ce528b4", version = "=0.1.0" }
+hayro-postscript = { git = "https://github.com/storytold/craft-libs", rev = "0be123b5f29cd203a2beba10277c8c539ce528b4", version = "=0.1.0" }
+linesweeper = { git = "https://github.com/storytold/craft-libs", rev = "0be123b5f29cd203a2beba10277c8c539ce528b4" }
+vello_common = { git = "https://github.com/storytold/craft-libs", rev = "0be123b5f29cd203a2beba10277c8c539ce528b4" }
+vello_cpu = { git = "https://github.com/storytold/craft-libs", rev = "0be123b5f29cd203a2beba10277c8c539ce528b4" }
 
 [profile.release]
 opt-level = 3

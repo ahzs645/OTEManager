@@ -2,34 +2,14 @@
 
 For browser editing, use the bundled editor at `/designcraft/editor/index.html` in OTEManager or the standalone `web-editor.zip`. Staff do not need this CLI workflow to open/edit existing documents. The instructions below are for automatic server/local recipe composition. See `docs/DESIGNCRAFT-WEB.md`.
 
-This companion uses the official DesignCraft v0.4.0 CLI and Python 3.11 or newer. Native composition runs through the configured OTEManager worker or locally; the browser planner creates portable recipes. It is not an installed DesignCraft plugin.
-
-Install the compiler dependency and download the checksum-verified CLI:
+The native compiler uses DesignCraft source revision `31e2697`. Install Git, Python 3.11 or newer, Rust 1.95 or newer, Cargo and a native linker, then run:
 
 ```sh
 python3 -m pip install -r tools/designcraft/requirements.txt
 python3 tools/designcraft/download-cli.py --output /tmp/ote-designcraft
 ```
 
-The downloader detects your operating system and CPU, checks the archive against the official release's `SHA256SUMS.txt`, extracts it, and prints the absolute CLI path. Use that printed path for `--cli`; do not substitute the Linux path on another system.
-
-| System | Official archive selected |
-|---|---|
-| Linux Intel/AMD 64-bit | `designcraft-0.4.0-linux-x86_64.tar.gz` |
-| Linux ARM 64-bit | `designcraft-0.4.0-linux-aarch64.tar.gz` |
-| macOS Intel or Apple silicon | `designcraft-cli-0.4.0-macos-universal.zip` |
-| Windows Intel/AMD 64-bit | `designcraft-0.4.0-windows-x64-portable.zip` |
-| Windows ARM 64-bit | `designcraft-0.4.0-windows-arm64-portable.zip` |
-| Windows 32-bit | `designcraft-0.4.0-windows-x86-portable.zip` |
-
-On Windows, run these commands in PowerShell from the project directory:
-
-```powershell
-py -3.11 -m pip install -r tools/designcraft/requirements.txt
-py -3.11 tools/designcraft/download-cli.py --output "$env:TEMP/ote-designcraft"
-```
-
-Then call the compiler with `py -3.11` (or your installed newer Python version), using the printed `designcraft-cli.exe` path and quoting paths containing spaces. The command examples below use POSIX line continuations (`\`); in PowerShell put the command on one line, or use PowerShell's backtick continuation. For an extracted template kit, the Python scripts and `requirements.txt` are at the kit's root. The downloader also resolves the official FreeBSD x86_64 archive. Platform selection and extraction logic are tested on Linux; macOS and Windows CLI execution still need verification on those systems.
+The installer downloads the pinned source and fonts, builds with the upstream Cargo lockfile and prints the executable path. On Windows, use `py -3.11` and select an output directory such as `"$env:TEMP/ote-designcraft"`. Pass the printed path to `--cli`. In the extracted template kit the Python scripts and requirements are also at the kit root.
 
 ## Build a page
 
@@ -38,7 +18,7 @@ python3 tools/designcraft/compile-template.py \
   --library public/designcraft/templates.json \
   --template story-1-top-balanced \
   --output /tmp/ote-page \
-  --cli /tmp/ote-designcraft/designcraft-0.4.0-linux-x86_64/bin/designcraft-cli
+  --cli /tmp/ote-designcraft/bin/designcraft-cli
 ```
 
 Without `--issue`, this produces explicitly illustrative copy and photo boundaries. For real content, add `--issue /path/to/issue.json`; local photo paths resolve relative to that JSON. `--articles id1,id2` selects distinct articles in slot order. For an extracted browser recipe, pass its `templates.json` and `issue.json`, plus `--font-dir /path/to/template-kit/assets/fonts`. `--page-id` and `--page-number` set stable labels and the folio.

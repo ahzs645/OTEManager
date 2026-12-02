@@ -1,71 +1,127 @@
 {
-  "release": "0.17.2",
+  "release": "0.22.0+31e2697",
   "originalFile": "designcraft-web_bg.wasm",
-  "bytes": 80556413,
-  "sha256": "849e64fec9a68163257a72c6c477037657ca0db0eb59dab352671aadeb6b5c11",
+  "bytes": 155614954,
+  "sha256": "35512ec0fad56b02cb8fea8a1d6de906b409706bc70e45913a8e3d1fbb585998",
   "parts": [
     {
-      "file": "engine-part-0.f6a0304e9457a666.bin.gz",
+      "file": "engine-part-0.3eabad18a5dee278.bin.gz",
       "bytes": 10485760,
-      "sha256": "89a586c4ff4ac24971444c74feefcb99fae741edc02120cb7dc5c4f3c268fa5d",
-      "compressedBytes": 2503651,
-      "compressedSha256": "f6a0304e9457a666baa28e1e535f86e69014306063859c29a0b27042185b3570",
+      "sha256": "47f9aa514e22f0c58b0d8cb41c7295d09b97c476ed987f664a27515a691aa22b",
+      "compressedBytes": 2964147,
+      "compressedSha256": "3eabad18a5dee278b89ad617763b9676600be5335dcc30d3bb7f2a5ae30df18e",
       "compression": "gzip"
     },
     {
-      "file": "engine-part-1.3d01df4027046dc1.bin.gz",
+      "file": "engine-part-1.b933d60796df6ba4.bin.gz",
       "bytes": 10485760,
-      "sha256": "3298ddf39c801ec25a78d04e9eaa1c52451a2101bf392b4819f677e7d17d8931",
-      "compressedBytes": 2673374,
-      "compressedSha256": "3d01df4027046dc1b9cb9c0fc079d8dfa0fc52b56f26cfccaab76b76f2e6edb9",
+      "sha256": "b536e862cf19818f7dbca483031d7e4e282426238766125ed51bec0915b5bda4",
+      "compressedBytes": 2177411,
+      "compressedSha256": "b933d60796df6ba4704231b55d5b128c0995332e94cf8747d2f3418536293e54",
       "compression": "gzip"
     },
     {
-      "file": "engine-part-2.f726fe604b13be13.bin.gz",
+      "file": "engine-part-2.27ac3befed98d7dd.bin.gz",
       "bytes": 10485760,
-      "sha256": "2aaac86c690f97eaeaf1306a357014679e7f9be6d8011dfded14274acb95d96a",
-      "compressedBytes": 3010350,
-      "compressedSha256": "f726fe604b13be130b5ad83953e55a54ffc5140ff560bfc8fd0ff4eb46d22530",
+      "sha256": "418c44f49c7d295fac08953ccaac3085a3ae9890398a83435af47b99ca782793",
+      "compressedBytes": 2738910,
+      "compressedSha256": "27ac3befed98d7dd1b7cc2bd858fbe5153ae4e0b7dfe9f47b7c131b6481c7270",
       "compression": "gzip"
     },
     {
-      "file": "engine-part-3.700e81ee96f5bb68.bin.gz",
+      "file": "engine-part-3.4fac68a110eaea72.bin.gz",
       "bytes": 10485760,
-      "sha256": "f5f21ea3212c406d077c9095491b5bada472329d4678261fdb743992f9bbe5f3",
-      "compressedBytes": 2963721,
-      "compressedSha256": "700e81ee96f5bb68ed8027deddc6dde94c86fd2dced878d8581bf6e05efd1548",
+      "sha256": "7af6560d31725a47988279213f42a3b9b79d0c358ece7ddabf91c280f3e90903",
+      "compressedBytes": 2945683,
+      "compressedSha256": "4fac68a110eaea72d42f67009e3b5864833a080633ae115bb7b65d51bd4a9f56",
       "compression": "gzip"
     },
     {
-      "file": "engine-part-4.3e8b60d5f57d95e7.bin.gz",
+      "file": "engine-part-4.e3d9a73ff4726f0c.bin.gz",
       "bytes": 10485760,
-      "sha256": "f16a42219d56a03ceba4f8a9adbe377e9352e1f8f06bc6893663256c33e51f3a",
-      "compressedBytes": 2567086,
-      "compressedSha256": "3e8b60d5f57d95e7e35731396b7e76f8f841a203f2db4287f2fcba745784a203",
+      "sha256": "e2e816d7236dae6a0d8d468ef86c9840b11bb41b4deeb00d68fba88d51e18d70",
+      "compressedBytes": 2307789,
+      "compressedSha256": "e3d9a73ff4726f0c30cd63069ce455e4f8c0d85f9e459cad9fc9ee26c0ca7cf3",
       "compression": "gzip"
     },
     {
-      "file": "engine-part-5.c4c3d0dde95707ad.bin.gz",
+      "file": "engine-part-5.15cb4f1aa36f7024.bin.gz",
       "bytes": 10485760,
-      "sha256": "1ecad75ce8b3e1f346fdfcba0d075af292bd9da967056d6261b7256c15a7753b",
-      "compressedBytes": 5573325,
-      "compressedSha256": "c4c3d0dde95707ad21a3b92427921cfddfd151e01f1f7e26db3dfdeb678f4ba8",
+      "sha256": "b8486a2c4a93ae52694d2357dd7c873eb792147b20387b7c049c96b0b0c8cd3e",
+      "compressedBytes": 2386617,
+      "compressedSha256": "15cb4f1aa36f70248aeafc5c476614e37cb71128508f962d134c4c77c1943af6",
       "compression": "gzip"
     },
     {
-      "file": "engine-part-6.e0682c1761154a23.bin.gz",
+      "file": "engine-part-6.6167681b324be0f8.bin.gz",
       "bytes": 10485760,
-      "sha256": "58157eba7eb50d8673dd591d48f6918afd15c689abe4de1dd70b8d7d981fa5ad",
-      "compressedBytes": 3858153,
-      "compressedSha256": "e0682c1761154a23db69c90fc7a44c26887f2685ca9cd0012581ced4cb0a1080",
+      "sha256": "5fec71fe0a01fe182f35de28f8b6bb47811e759c768ba2a528af537ff4ce0c15",
+      "compressedBytes": 2538055,
+      "compressedSha256": "6167681b324be0f85681dcf95d0da6b7465a12c9ecda18a51f0faf920928e9ec",
       "compression": "gzip"
     },
     {
-      "file": "engine-part-7.268e0371c2760090.bin.gz",
-      "bytes": 7156093,
-      "sha256": "225fdcf2a466f34be18118568e84c3c5500a388801ad44a7fb816e07c998c5ef",
-      "compressedBytes": 943332,
-      "compressedSha256": "268e0371c2760090410ee3a3e07c624a5fd6cc439d64fab6cb373a62cd6d4131",
+      "file": "engine-part-7.e9072e1ffd1d198e.bin.gz",
+      "bytes": 10485760,
+      "sha256": "9349ddc642c5913ff765392ac46c94b22eeedfe75fe61825422fda71184e9772",
+      "compressedBytes": 2394192,
+      "compressedSha256": "e9072e1ffd1d198ebaf5548e2b6ef5917da033cb7c99d99f68205a34ddf9a878",
+      "compression": "gzip"
+    },
+    {
+      "file": "engine-part-8.4f77fd6877900603.bin.gz",
+      "bytes": 10485760,
+      "sha256": "8fb79c2c702aa341acc3d1f7ab5ff7a5d7d62cc6c57c21fe27dc70a7b3e89ee5",
+      "compressedBytes": 2045272,
+      "compressedSha256": "4f77fd6877900603869b9c707f6a3cfcde16960ce4d2acf485805adabba1a414",
+      "compression": "gzip"
+    },
+    {
+      "file": "engine-part-9.2f80fd77ce1aa58a.bin.gz",
+      "bytes": 10485760,
+      "sha256": "44983d945d1583d72ccc0cb74649bdd90b4eb6f7729fd030682f52dbbb5b0930",
+      "compressedBytes": 4463384,
+      "compressedSha256": "2f80fd77ce1aa58a1a516a7f68855b7328c0c25072cf75fbc4726e7d08f90fec",
+      "compression": "gzip"
+    },
+    {
+      "file": "engine-part-10.367e0d93cb5f7409.bin.gz",
+      "bytes": 10485760,
+      "sha256": "a86a08869c8b316f7b633bd641b94b04cdfc8b3ddaf8d294c4a65ec51cca4b4c",
+      "compressedBytes": 6112856,
+      "compressedSha256": "367e0d93cb5f740903c31d85a72b7dbf0cfba2353e76fe579f0b1fef9638fcc9",
+      "compression": "gzip"
+    },
+    {
+      "file": "engine-part-11.f7388d253dc2df79.bin.gz",
+      "bytes": 10485760,
+      "sha256": "d76177f5b798621499ccb9baa4df82f9e275479974df0f2a268f59f5d8c9340d",
+      "compressedBytes": 4911593,
+      "compressedSha256": "f7388d253dc2df796952be0aeb60812e01b6d645e45ea7f2081a3b795f6cde66",
+      "compression": "gzip"
+    },
+    {
+      "file": "engine-part-12.236e4f87c55c53e9.bin.gz",
+      "bytes": 10485760,
+      "sha256": "c509ca9b3a82cf5d756274f28e1393177d6feece7c9c7a3541d02e7f98b72e96",
+      "compressedBytes": 1178271,
+      "compressedSha256": "236e4f87c55c53e93344c442eea3ef93c5a64843587e6fad73ecacb0b50e2d57",
+      "compression": "gzip"
+    },
+    {
+      "file": "engine-part-13.7b593173483c38a7.bin.gz",
+      "bytes": 10485760,
+      "sha256": "455e4d161d90c5989db37f089b256b0573f13efe7b1c789838417af6c8609a6b",
+      "compressedBytes": 1019044,
+      "compressedSha256": "7b593173483c38a7c5ab561958b6d5159a084b51a9fabcaabe1aad85876d7a37",
+      "compression": "gzip"
+    },
+    {
+      "file": "engine-part-14.27fba3138d231cb1.bin.gz",
+      "bytes": 8814314,
+      "sha256": "e735716cba236e64a9fb8b75a67b1b192dce1b937ec6dc2a343d885af8d41ce0",
+      "compressedBytes": 845413,
+      "compressedSha256": "27fba3138d231cb1c8b33ef38fdb4b9c1b64eb5a080a9a1c7f3f8dd1e40cea94",
       "compression": "gzip"
     }
   ]
