@@ -115,6 +115,53 @@ const getUnpaidArticlesPage = createServerFn({ method: "GET" })
     return query("getUnpaidArticlesPage", data);
   });
 
+const getPayablesExport = createServerFn({ method: "POST" })
+  .inputValidator(paymentSearchSchema.extend({ key: z.string().min(1).max(512) }))
+  .handler(async ({ data }) => {
+    const { setResponseHeader } = await import("@tanstack/react-start/server");
+    setResponseHeader("Cache-Control", "no-store");
+    return (await import("../../server/payables-export")).exportPayables(data);
+  });
+
+function PayablesHistoryExport({ scope }: { scope: PaymentSearch }) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+
+  return <details className="rounded-lg border p-4 mb-4">
+    <summary className="cursor-pointer font-medium">Export paid and unpaid articles</summary>
+    <p className="text-sm my-2">Download a Societyer file for the selected volume and issue. It includes bank references saved for paid articles.</p>
+    <form className="flex flex-wrap items-end gap-3" onSubmit={async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const key = String(new FormData(form).get("key") ?? "");
+      form.reset();
+      setBusy(true);
+      setMessage("");
+      try {
+        const result = await getPayablesExport({ data: { ...scope, key } });
+        if (!result.articles.length) { setMessage("No payable articles in this selection."); return; }
+        const url = URL.createObjectURL(new Blob([JSON.stringify(result)], { type: "application/json" }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `ote-payables-${new Date().toISOString().slice(0, 10)}.json`;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setMessage(`Exported ${result.articles.length} articles.`);
+      } catch (err) {
+        setMessage(err instanceof Error ? err.message : "Could not export articles.");
+      } finally {
+        setBusy(false);
+      }
+    }}>
+      <label className="text-sm">Export access key
+        <input className="input mt-1 block" name="key" type="password" autoComplete="off" maxLength={512} required />
+      </label>
+      <button className="btn btn-secondary" type="submit" disabled={busy}>{busy ? "Exporting…" : "Download for Societyer"}</button>
+    </form>
+    {message && <p className="text-sm mt-2" role="status">{message}</p>}
+  </details>;
+}
+
 async function fetchUnpaidArticles(
   scope: PaymentSearch,
 ): Promise<UnpaidArticle[]> {
@@ -521,6 +568,7 @@ function PaymentManagerPage() {
         </div>
       )}
 
+      {!reviewMode && <PayablesHistoryExport scope={search} key={`${search.volumeId ?? ""}:${search.issueId ?? ""}`} />}
       {!isLoading && !reviewMode && !error && (
         <PaymentExportPanel
           key={`${search.volumeId || ""}:${search.issueId || ""}:${filter}`}

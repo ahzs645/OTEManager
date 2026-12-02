@@ -13,6 +13,7 @@ import {
   updateStudentTypes,
 } from "../server/sharepoint-json";
 import { query, mutate } from "../server/convex";
+import { exportPayables } from "../server/payables-export";
 import * as records from "../server/records";
 import { Route as SharePointRoute } from "../app/routes/api/sharepoint/import";
 import { Route as WPRoute } from "../app/routes/api/exportBundle";
@@ -267,6 +268,38 @@ test("payment queue keeps unpaid articles through publication and excludes pre-a
     paymentAmount: 3500,
   });
   expect(new Set((await paymentQueue()).map((a) => a.id))).toEqual(expected);
+});
+
+test("payables history requires its export key and includes paid and unpaid work without contact or receipt data", async () => {
+  const key = "test-only-ote-payables-export-key-12345";
+  vi.stubEnv("OTE_PAYABLE_EXPORT_TOKEN", "");
+  try {
+    await expect(exportPayables({ key })).rejects.toThrow("not been configured");
+    vi.stubEnv("OTE_PAYABLE_EXPORT_TOKEN", key);
+    await expect(exportPayables({ key: "incorrect" })).rejects.toThrow("incorrect");
+
+    const volume = (await mutate("createVolume", { volumeNumber: 33 })).volume;
+    const issue = (await mutate("createIssue", { volumeId: volume.id, issueNumber: 2 })).issue;
+    const paid = await article("Archived paid work");
+    const unpaid = await article("Unpaid work");
+    const unrelated = await article("Work from another issue");
+    await records.patch("articles", paid, {
+      internalStatus: "Archived", volume: 33, issue: 2, paymentStatus: true, paymentAmount: 6000,
+      paidAt: new Date("2026-12-02T08:00:00Z"), paymentBankReference: "FIXTURE12345",
+      paymentReceipt: JSON.stringify({ receipt: { reference: "FIXTURE12345", transferDate: "1 Dec 2026", recipientEmail: "private@example.test" } }),
+    });
+    await records.patch("articles", unpaid, { internalStatus: "Approved", issueId: issue.id, paymentStatus: null, paymentAmount: 10000 });
+    await records.patch("articles", unrelated, { internalStatus: "Approved", volume: 33, issue: 1, paymentAmount: 5000 });
+
+    const result = await exportPayables({ key, issueId: issue.id });
+    expect(result).toMatchObject({ kind: "ote-payables", version: 1, currency: "CAD" });
+    expect(result.articles).toHaveLength(2);
+    expect(result.articles.find((row) => row.id === paid)).toMatchObject({ paymentStatus: true, paymentAmount: 6000, paidOn: "2026-12-01", paymentBankReference: "FIXTURE12345" });
+    expect(result.articles.find((row) => row.id === unpaid)).toMatchObject({ paymentStatus: false, paymentAmount: 10000 });
+    expect(JSON.stringify(result)).not.toMatch(/@example\.test|paymentReceipt/);
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
 
 test("payment queue scopes linked and legacy articles to a volume or an issue without including other publications", async () => {

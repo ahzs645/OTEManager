@@ -1,7 +1,7 @@
 import { Store } from "../lib/store";
 import { articleDetails } from "./queries";
 import { deleteArticleRecord, deleteAttachmentRecord } from "./mutations";
-import { hasPassedApproval } from "../../shared/model";
+import { hasPassedApproval, NON_PAID_AUTHOR_TYPES } from "../../shared/model";
 import { fromDocument } from "../../shared/records";
 function paymentArticle(article: Awaited<ReturnType<typeof articleDetails>>) {
   return {
@@ -46,6 +46,25 @@ function paymentArticle(article: Awaited<ReturnType<typeof articleDetails>>) {
       ["Photo", "Graphic", "Video"].includes(t.multimediaType),
     ),
   };
+}
+
+function bankPaidOn(receipt: string | null | undefined, reference: string | null | undefined) {
+  if (!receipt || !reference) return undefined;
+  try {
+    const saved = JSON.parse(receipt)?.receipt;
+    if (saved?.reference !== reference || typeof saved.transferDate !== "string") return undefined;
+    const date = saved.transferDate.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date)) return date;
+    // Vancity's live and recovered receipts use dates such as "2 Jan 2026".
+    const parts = /^(\d{1,2})\s+([a-z]{3})\s+(\d{4})$/i.exec(date);
+    if (!parts) return undefined;
+    const month = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].indexOf(parts[2].toLowerCase()) + 1;
+    if (!month) return undefined;
+    const iso = `${parts[3]}-${String(month).padStart(2, "0")}-${parts[1].padStart(2, "0")}`;
+    const parsed = new Date(iso);
+    if (Number.isFinite(parsed.getTime()) && parsed.toISOString().startsWith(iso)) return iso;
+  } catch { /* Old articles can contain a note instead of a structured receipt. */ }
+  return undefined;
 }
 
 type DuplicateFile = {
@@ -323,6 +342,43 @@ export const utilityQueries = {
       isDone: page.isDone,
       continueCursor: page.continueCursor,
     };
+  },
+  async getPayablesExportPage(s: Store, data: { volumeId?: string; issueId?: string; cursor?: string | null } = {}) {
+    const issue = data.issueId ? await s.require("issues", data.issueId) : null;
+    const volumeId = data.volumeId ?? issue?.volumeId;
+    const volume = volumeId ? await s.require("volumes", volumeId) : null;
+    if (issue && volume && issue.volumeId !== volume.id) throw new Error("The selected issue does not belong to this volume");
+
+    const page = await s.ctx.db.query("articles").paginate({ numItems: 50, cursor: data.cursor ?? null });
+    const scoped = await Promise.all(page.page.map(async (doc) => {
+      const article = fromDocument("articles", doc);
+      if (!article.paymentStatus && !hasPassedApproval(article.internalStatus)) return null;
+      if (!Number.isSafeInteger(article.paymentAmount) || (article.paymentAmount ?? 0) <= 0) return null;
+      const linkedIssue = article.issueId ? await s.get("issues", article.issueId) : null;
+      const linkedVolume = linkedIssue ? await s.get("volumes", linkedIssue.volumeId) : null;
+      const volumeNumber = linkedVolume?.volumeNumber ?? article.volume;
+      const issueNumber = linkedIssue?.issueNumber ?? article.issue;
+      if (volume && (linkedVolume ? linkedVolume.id !== volume.id : volumeNumber !== volume.volumeNumber)) return null;
+      if (issue && (linkedIssue ? linkedIssue.id !== issue.id : issueNumber !== issue.issueNumber)) return null;
+      const author = await s.get("authors", article.authorId);
+      if (!author || (!article.paymentStatus && NON_PAID_AUTHOR_TYPES.some((type) => type === author.authorType))) return null;
+      return {
+        id: article.id,
+        title: article.title,
+        author: { id: author.id, givenName: author.givenName, surname: author.surname },
+        volume: volumeNumber,
+        issueNumber,
+        earnedOn: article.submittedAt?.toISOString() ?? article.createdAt.toISOString(),
+        paymentAmount: article.paymentAmount,
+        paymentStatus: Boolean(article.paymentStatus),
+        paidAt: article.paymentStatus ? article.paidAt?.toISOString() : undefined,
+        paidOn: article.paymentStatus ? bankPaidOn(article.paymentReceipt, article.paymentBankReference) : undefined,
+        paymentBankReference: article.paymentStatus ? article.paymentBankReference : undefined,
+        paymentIsManual: article.paymentIsManual,
+        paymentRateSnapshot: article.paymentRateSnapshot,
+      };
+    }));
+    return { articles: scoped.filter((article) => article !== null), isDone: page.isDone, continueCursor: page.continueCursor };
   },
 };
 export const utilityMutations = {
