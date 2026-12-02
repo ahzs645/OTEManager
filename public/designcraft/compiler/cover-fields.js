@@ -43,7 +43,7 @@ export function fieldText(format, values) {
 /** Fill a family template's field slots (datelines, cover date/issue/volume lines) from the issue. */
 export function resolveFields(template, issue, family) {
   const result = clone(template);
-  const values = { ...(issue?.issue ?? {}), ...(issue?.layoutPlan?.cover ?? {}) };
+  const values = template.kind === 'cover' ? coverFields(issue) : issue?.issue ?? {};
   for (const slot of result.slots) {
     if (!slot.field || slot.field === 'featureTitle') continue;
     const text = slot.field === 'coverLine' ? (values.line ?? slot.text) : fieldText(slot.format ?? '', values);
@@ -52,11 +52,17 @@ export function resolveFields(template, issue, family) {
   return result;
 }
 
-export function resolveCover(template, issue, articleIds, references = null) {
+function coverFields(issue) {
+  const info = issue?.issue ?? {}, cover = issue?.layoutPlan?.cover ?? {};
+  return { ...info, ...cover, date: cover.dateOverride ?? cover.date ?? info.date };
+}
+
+export function resolveCover(template, issue, articleIds, references = null, { allowPendingReferences = false } = {}) {
   const result = clone(template);
-  const info = issue.issue ?? {};
   const cover = issue.layoutPlan?.cover ?? {};
-  const fields = { ...info, ...cover };
+  const fields = coverFields(issue);
+  if (cover.frontCover && !fields.date) throw new Error('Choose a cover date in Issue Studio.');
+  if (cover.frontCover && !cover.photoPath) throw new Error('Select or upload a cover photo in Issue Studio.');
   let released = null;
   if (fields.date) {
     released = isoDate(fields.date);
@@ -78,13 +84,14 @@ export function resolveCover(template, issue, articleIds, references = null) {
     for (const page of issue.layoutPlan?.pages ?? []) {
       if (page.kind === 'cover' || (page.templateId ?? '').startsWith('cover-') || page.templateId === template.id) continue;
       for (const aid of page.articleIds ?? []) {
+        if (!articleIds.includes(aid)) continue;
         if (aid in references && !(aid in flows)) throw new Error('A featured article has multiple interior page assignments');
         references[aid] = Math.min(references[aid] ?? page.pageNumber, page.pageNumber);
       }
     }
   }
   const missing = articleIds.filter((aid) => !(aid in references));
-  if (missing.length) throw new Error('Place each featured article on an interior page before exporting: ' + missing.join(', '));
+  if (missing.length && !allowPendingReferences) throw new Error('Place each featured article on an interior page before exporting: ' + missing.join(', '));
   for (const slot of result.slots) {
     const sid = slot.id;
     if (sid === 'cover-date' && released) slot.text = (MONTHS[released.month - 1] + ' ' + released.day).toUpperCase();
@@ -104,17 +111,18 @@ export function resolveCover(template, issue, articleIds, references = null) {
       const index = slot.articleIndex ?? 0;
       const aid = index < articleIds.length ? articleIds[index] : null;
       // Family covers print the page number alone (it becomes a live reference) beside a title slot.
-      if (slot.cardPart === 'number') slot.text = aid ? pageLabel(references[aid], slot.numbering) : '';
-      else slot.text = aid ? `${String(references[aid]).padStart(2, '0')} · ${articles.get(aid).title}` : '';
+      const label = references[aid] === undefined ? '—' : pageLabel(references[aid], slot.numbering);
+      if (slot.cardPart === 'number') slot.text = aid ? label : '';
+      else slot.text = aid ? `${label} · ${articles.get(aid).title}` : '';
       delete slot.fields;
     } else if (slot.field === 'featureTitle') {
-      // Original covers carry short teasers; an editor's teaser wins over the full headline.
       const index = slot.articleIndex ?? 0, aid = index < articleIds.length ? articleIds[index] : null;
-      slot.text = aid ? (typeof cover.teasers?.[aid] === 'string' && cover.teasers[aid].trim() ? cover.teasers[aid] : articles.get(aid).title) : '';
+      const teaser = cover.frontCover ? null : cover.teasers?.[aid];
+      slot.text = aid ? (typeof teaser === 'string' && teaser.trim() ? teaser : articles.get(aid).title) : '';
     }
   }
   result.slots = result.slots.filter((s) => s.id !== 'cover-caption');
-  if (cover.caption && !result.design) {
+  if (cover.caption && !cover.frontCover && !result.design) {
     let rect;
     if (result.family === 'framed') {
       rect = [42, 597, 714, 612];

@@ -4,7 +4,7 @@
 async function setupIssueStudioBridge() {
   await plannerReady;
   if (window.parent === window) return;
-  let config = null, loading = false, last = "", queued = false;
+  let config = null, loading = false, savingCover = false, last = "", queued = false;
   let acceptedPages = [];
   const assetRefs = {};
   const send = data => window.parent.postMessage(data, location.origin);
@@ -45,16 +45,17 @@ async function setupIssueStudioBridge() {
     return {schemaVersion:"ote.designcraft.plan.v1",templateId:selected.id,
       baseTemplate:copy(selected),articleIds:[...assignments],blocks:copy(blocks),
       sharedFields:copy(sharedFields),controls:Object.fromEntries(controls.map(k=>[k,$(k).value])),
-      savedPages:copy(plannedPages),issueBundle:data,assetRefs:copy(assetRefs),
+      savedPages:copy(plannedPages),issueBundle:data,assetRefs:Object.fromEntries(
+        Object.entries(assetRefs).filter(([path])=>!path.startsWith("assets/cover-photo.")||path===heroPath)),
       mediaOverrides:issue.articles.flatMap(a=>a.photos.map(p=>({articleId:a.id,photoId:p.id,path:p.path,
         ...(p.focus?{focus:copy(p.focus)}:{}),...(p.zoom?{zoom:p.zoom}:{}),...(p.fit?{fit:p.fit}:{})})))};
   }
   function changed() {
-    if (!config || loading || queued) return;
+    if (!config || loading || savingCover || queued) return;
     queued = true;
     queueMicrotask(() => {
       queued = false;
-      if (loading) return;
+      if (loading || savingCover) return;
       try {
         const state = currentRecipe(), serialized = JSON.stringify(state);
         if (serialized !== last) {last=serialized;send({type:"ote.studio.changed",state});}
@@ -76,8 +77,22 @@ async function setupIssueStudioBridge() {
     }
     rawRenderIssuePlan();changed();
   };
+  function coverSaveProblem() {
+    if (!coverWorkspace||!config) return "";
+    const page=plannedPages[0], saved=config.pages.find(p=>p.pageNumber===1);
+    if (saved?.locked || page?.mode==="preserve" ||
+        (page && config.placements.some(p=>p.locked&&p.pageIds?.includes(page.id))))
+      return "Page 1 is protected. Unlock it in Issue Studio to save a new cover.";
+    if (page && page.template.kind!=="cover")
+      return "Page 1 has an interior layout. Move or remove it in Issue Studio before saving a cover.";
+    if (config.reservations.some(r=>r.pageNumber===1))
+      return "Move the space reserved on page 1 before saving a cover.";
+    return "";
+  }
   saveIssuePage = function() {
     if (config) {
+      const coverProblem=coverSaveProblem();
+      if(coverProblem){$("issue-plan-status").textContent=coverProblem;return false;}
       const n=Number($("page-number").value),existing=plannedPages[n-1];
       if(n>config.pageBudget || (existing && (config.pages?.some(p=>p.id===existing.id&&p.locked)||config.placements?.some(p=>p.locked&&p.pageIds?.includes(existing.id))))) {
         const error=Error(n>config.pageBudget?"This page exceeds the saved issue page budget.":"Unlock this page in Issue Studio before saving changes.");
@@ -85,7 +100,7 @@ async function setupIssueStudioBridge() {
       }
       try {blocks=pageBlocks(n,blocks);} catch(error) {report(error);return;}
     }
-    rawSaveIssuePage();changed();
+    const saved=rawSaveIssuePage();changed();return saved;
   };
   $("save-issue-page").onclick=()=>saveIssuePage();
   function checkBuild() {
@@ -94,9 +109,9 @@ async function setupIssueStudioBridge() {
       throw Error("Save exactly "+config.pageBudget+" pages before generating the whole issue. Empty reserved pages need their own saved recipe.");
   }
   buildIssueZip=async function(){checkBuild();return rawBuildIssueZip();};
-  buildPageZip=async function(){
+  buildPageZip=async function(options){
     if(config && Number($("page-number").value)>config.pageBudget)throw Error("This page exceeds the issue page budget.");
-    return rawBuildPageZip();
+    return rawBuildPageZip(options);
   };
   async function hydrateUnchecked(data) {
     if (!Number.isInteger(data.pageBudget) || data.pageBudget<1 || data.pageBudget>256)throw Error("Invalid saved page budget.");
@@ -110,7 +125,11 @@ async function setupIssueStudioBridge() {
       baseFromSaved(p);
     }
     const design=data.houseStyle==="classic"?null:data.houseStyle;
-    const source=recipe.baseTemplate || (design?library.templates.find(t=>t.kind==="story"&&t.design===design&&t.storyCount===Math.max(1,Math.min(3,issue.articles.length))):null) || selected;
+    const front=pages.find(p=>p.pageNumber===1&&p.template.kind==="cover"&&!p.template.sourceCover);
+    const source=coverWorkspace
+      ? front ? baseFromSaved(front) : library.templates.find(t=>t.kind==="cover"&&(t.design||null)===design&&!t.sourceCover)
+        || library.templates.find(t=>t.id==="ote-2025-cover")
+      : recipe.baseTemplate || (design?library.templates.find(t=>t.kind==="story"&&t.design===design&&t.storyCount===Math.max(1,Math.min(3,issue.articles.length))):null) || selected;
     if(!source?.id||!Array.isArray(source.slots))throw Error("Invalid selected recipe.");
     const stagedAssets=[];
     const refs={...recipe.assetRefs};
@@ -131,7 +150,7 @@ async function setupIssueStudioBridge() {
     loading=true;
     try {
       plannedPages=pages;
-      blocks=pageBlocks(Number(recipe.controls?.["page-number"]||1),stagedBlocks);
+      blocks=coverWorkspace ? copy(front?.blocks||[]) : pageBlocks(Number(recipe.controls?.["page-number"]||1),stagedBlocks);
       sharedFields=copy(recipe.sharedFields||{});
       assignments=(recipe.articleIds||issue.articles.slice(0,3).map(a=>a.id)).filter(id=>issue.articles.some(a=>a.id===id));
       if(recipe.issueBundle?.layoutPlan)issue.layoutPlan=copy(recipe.issueBundle.layoutPlan);
@@ -146,7 +165,12 @@ async function setupIssueStudioBridge() {
       Object.assign(assetRefs,refs);
       for(const [path,data,mime] of stagedAssets){if(urls.has(path))URL.revokeObjectURL(urls.get(path));bytes.set(path,data);urls.set(path,URL.createObjectURL(new Blob([data],{type:mime})));}
       restoreCover(issue,null);
-      for(const [key,value] of Object.entries(recipe.controls||{}))if($(key))$(key).value=value;
+      const ownCover=coverWorkspace||issue.layoutPlan?.cover?.frontCover===true;
+      for(const [key,value] of Object.entries(recipe.controls||{}))if($(key)&&(!ownCover||!coverControlIds.includes(key)))$(key).value=value;
+      if(coverWorkspace){
+        $("page-number").value=1;
+        $("preserve-page").checked=false;
+      }
       $("page-count").value=data.pageBudget;
       $("page-count").disabled=true;
       if($("browser-compose-design")&&typeof data.houseStyle==="string")$("browser-compose-design").value=design||"";
@@ -161,12 +185,13 @@ async function setupIssueStudioBridge() {
       if(!library.templates.some(t=>t.id===source.id)){library.templates.push(copy(source));const o=document.createElement("option");o.value=source.id;o.textContent=source.name||source.id;$("selected-template").append(o);}
       choose(source.id,source);rawRenderIssuePlan();renderBlocks();rawRenderPage();
       acceptedPages=copy(plannedPages);last=JSON.stringify(currentRecipe());
+      if(coverWorkspace)$("cover-fields").inert=false;
       send({type:"ote.studio.loaded",state:currentRecipe()});
     }finally{loading=false;}
   }
   async function hydrate(data) {
     const before={issue:copy(issue),pages:copy(plannedPages),selected:copy(selected),blocks:copy(blocks),fields:copy(sharedFields),assignments:[...assignments],config,
-      acceptedPages:copy(acceptedPages),last,refs:copy(assetRefs),media:[...bytes],coverFeatured:[...coverFeatured],heroBytes,heroPath,heroMime,
+      acceptedPages:copy(acceptedPages),last,refs:copy(assetRefs),media:[...bytes],coverFeatured:[...coverFeatured],heroBytes,heroPath,heroMime,heroName,heroSource,
       values:Object.fromEntries(controls.map(k=>[k,$(k).value])),fitTitles:$("cover-fit-titles").checked};
     try {await hydrateUnchecked(data);} catch(error) {
       loading=true;
@@ -176,7 +201,7 @@ async function setupIssueStudioBridge() {
         Object.keys(assetRefs).forEach(key=>delete assetRefs[key]);Object.assign(assetRefs,before.refs);
         for(const url of urls.values())URL.revokeObjectURL(url);urls.clear();bytes.clear();
         for(const [path,data] of before.media){bytes.set(path,data);urls.set(path,URL.createObjectURL(new Blob([data])));}
-        heroBytes=before.heroBytes;heroPath=before.heroPath;heroMime=before.heroMime;
+        heroBytes=before.heroBytes;heroPath=before.heroPath;heroMime=before.heroMime;heroName=before.heroName;heroSource=before.heroSource;
         if(heroUrl)URL.revokeObjectURL(heroUrl);heroUrl=heroBytes?URL.createObjectURL(new Blob([heroBytes],{type:heroMime})):null;
         for(const [key,value] of Object.entries(before.values))$(key).value=value;
         $("cover-fit-titles").checked=before.fitTitles;$("page-count").disabled=!!config;
@@ -189,10 +214,12 @@ async function setupIssueStudioBridge() {
     if(event.origin!==location.origin||event.source!==window.parent)return;
     if(event.data?.type==="ote.studio.load")try{await hydrate(event.data);}catch(error){report(error);}
     if(event.data?.type==="ote.studio.snapshot" && config) {
+      savingCover=coverWorkspace;
       try {
+        if(coverWorkspace&&!saveIssuePage())throw Error($("issue-plan-status").textContent||"The cover could not be saved.");
         // Store custom artwork and uploaded cover media outside database documents.
         const assets=[...bytes].filter(([path])=>path.startsWith("assets/user-"));
-        if(heroBytes && heroPath!=="assets/source-cover-photo.jpeg")assets.push([heroPath,heroBytes]);
+        if(heroBytes&&heroPath.startsWith("assets/cover-photo."))assets.push([heroPath,heroBytes]);
         for(const [path,content] of assets){
           const form=new FormData();form.append("path",path);form.append("file",new Blob([content]),path.split("/").pop());
           const response=await fetch("/api/issue-studio/"+encodeURIComponent(event.data.issueId)+"/assets",{method:"POST",body:form});
@@ -200,12 +227,13 @@ async function setupIssueStudioBridge() {
         }
         const state=currentRecipe();last=JSON.stringify(state);send({type:"ote.studio.snapshot",requestId:event.data.requestId,state});
       }catch(error){send({type:"ote.studio.error",requestId:event.data.requestId,message:error.message});}
+      finally{savingCover=false;}
     }
   });
   window.addEventListener("input",changed);
   window.addEventListener("change",changed);
   window.addEventListener("click",()=>queueMicrotask(changed));
-  window.oteIssueStudio={snapshot:currentRecipe,config:()=>config,planningOptions(candidateLibrary=library){
+  window.oteIssueStudio={snapshot:currentRecipe,config:()=>config,coverSaveProblem,planningOptions(candidateLibrary=library){
     if(!config)return {};
     const oldBlocks=blocks,pageLibraries={};
     try{

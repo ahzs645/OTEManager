@@ -82,8 +82,9 @@ export async function buildDesignCraftIssueZip(
   issue: ExportIssue,
   articles: ExportArticle[],
   storage: Pick<StorageProvider, "getFile">,
+  { coverOnly = false } = {},
 ) {
-  const missingText = articles.find((article) => !article.content?.trim());
+  const missingText = !coverOnly && articles.find((article) => !article.content?.trim());
   if (missingText) throw new IncompleteDesignCraftExport(`Full article text is missing for “${missingText.title}”. Add the recovered text before exporting an article layout, or recreate the original issue from the source pages in Utilities → DesignCraft.`);
   const zip = new JSZip();
   const manifest = {
@@ -118,6 +119,7 @@ export async function buildDesignCraftIssueZip(
       truck: { mode: "preserve", pageIds: [] },
     },
     templateLibrary: "/designcraft/templates.json",
+    ...(coverOnly ? { coverMediaMissing: 0 } : {}),
   };
 
   // IDs determine paths, so duplicate titles and original filenames cannot overwrite files.
@@ -125,7 +127,7 @@ export async function buildDesignCraftIssueZip(
     const exported = {
       id: article.id,
       title: article.title,
-      body: article.content ?? "",
+      body: coverOnly ? "" : article.content ?? "",
       author: article.prefersAnonymity
         ? "Anonymous"
         : [article.author?.givenName, article.author?.surname]
@@ -133,7 +135,7 @@ export async function buildDesignCraftIssueZip(
             .join(" ") || "Unknown Author",
       photos: [] as (typeof manifest.articles)[number]["photos"],
     };
-    zip.file(`articles/${segment(article.id)}/article.md`, exported.body);
+    if (!coverOnly) zip.file(`articles/${segment(article.id)}/article.md`, exported.body);
     const media = article.attachments
       .filter(
         (attachment) =>
@@ -154,6 +156,10 @@ export async function buildDesignCraftIssueZip(
         buffer.length === 0 ||
         (photo.fileSize !== null && buffer.length !== photo.fileSize)
       ) {
+        if (coverOnly) {
+          manifest.coverMediaMissing = (manifest.coverMediaMissing ?? 0) + 1;
+          continue;
+        }
         throw new IncompleteDesignCraftExport(
           `The issue cannot be exported because media ${photo.id} for “${article.title}” is missing or incomplete. Restore the file and try again.`,
         );

@@ -9,6 +9,54 @@ html[data-workspace] {
   scroll-behavior: auto;
   scroll-padding: 0;
 }
+html[data-workspace] [hidden] {
+  display: none !important;
+}
+html[data-cover-workspace] .planner-controls > :not(#cover-fields),
+html[data-cover-workspace] #browser-compose > label,
+html[data-cover-workspace] #browser-compose .browser-compose-actions {
+  display: none;
+}
+html[data-cover-workspace] #cover-fields {
+  display: grid;
+  gap: 11px;
+}
+html[data-cover-workspace] #cover-fields details {
+  margin: 0;
+}
+html[data-cover-workspace] #cover-fields details label {
+  margin-top: 8px;
+}
+html[data-cover-workspace] .cover-readiness {
+  background: #f1f5f9;
+  padding: 8px 12px;
+  border-radius: 6px;
+}
+html[data-cover-workspace] .cover-readiness h3 {
+  margin: 0;
+}
+html[data-cover-workspace] #cover-checklist {
+  margin: 5px 0 0;
+  padding-left: 16px;
+}
+html[data-cover-workspace] #cover-checklist:empty,
+html[data-cover-workspace] #cover-photo-status:empty {
+  display: none;
+}
+html[data-cover-workspace] #cover-photo-tools {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+html[data-cover-workspace] #cover-remove-photo {
+  flex: none;
+}
+html[data-cover-workspace] #cover-photo-status {
+  margin: 0;
+  color: #a22d25;
+}
 html[data-workspace] body {
   height: 100%;
   overflow: hidden;

@@ -317,9 +317,9 @@ export async function composeSavedIssue(
           }
         : {}),
       ...(input.issue ? { number: input.issue.issueNumber } : {}),
+      ...(input.issue ? { date: releaseDate?.toISOString().slice(0, 10) ?? null } : {}),
       ...(releaseDate
         ? {
-            date: releaseDate.toISOString().slice(0, 10),
             year: releaseDate.getUTCFullYear(),
           }
         : {}),

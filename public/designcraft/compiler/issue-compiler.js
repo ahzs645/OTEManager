@@ -9,11 +9,29 @@ import { fitCoverTitles } from './fit.js';
 
 const ANCHOR_MARK = '';
 const XREF_MARK = '';
-// Only the page number is a live cross-reference; the headline follows as ordinary text so it
-// wraps at word boundaries inside the cover card (a generated reference never breaks inside).
 const FORMAT_NAME = 'OTE Featured Page';
 const FORMAT_DEFINITION = '<pageNum />';
+const TITLE_FORMAT_NAME = 'OTE Featured Title';
+const TITLE_FORMAT_DEFINITION = '<paraText />';
 const SEPARATOR = ' · ';
+
+export async function fitCoverForOutput(template, build, { executor, fonts, JSZip }) {
+  return fitCoverTitles(template, async (candidate) => {
+    const built = await build(candidate);
+    try {
+      await compilePage(built, { executor, fonts, JSZip });
+      return null;
+    } catch (error) {
+      if (!(error instanceof CompileError) || !error.artifacts.native) throw error;
+      const names = new Map((await readNative(error.artifacts.native, JSZip)).document.spreads.flatMap((s) => s.items).map((i) => [i.id, i.name]));
+      const errors = error.artifacts.preflight.issues.filter((i) => i.severity === 'error');
+      return {
+        oversetSlotIds: errors.filter((i) => i.kind === 'overset').map((i) => names.get(i.item)),
+        otherErrors: errors.some((i) => i.kind !== 'overset'),
+      };
+    }
+  });
+}
 
 // ---- Python-compatible canonical JSON, for the style-namespace digest ----
 // json.dumps(styles, sort_keys=True, separators=(',', ':')) over the values
@@ -182,6 +200,11 @@ function singleParagraphTitle(title) {
   if (title.includes('\n') || title.includes('\r')) throw new Error('A featured headline needs one paragraph; use frame wrapping for visual line breaks');
 }
 
+function titleReferenceText(title) {
+  const plain = title.replace(/[\uE000-\uE1FF]/g, '').replace(/[\t\u2028]/g, ' ').trim();
+  return plain.replace(/"/g, (_, offset) => !offset || /[\s([]/.test(plain[offset - 1]) ? '“' : '”');
+}
+
 function findOne(frames, aid, role, cover = false) {
   // Family covers use number-only text cards (cardPart: number) instead of placeholder pieces.
   const matches = (f) => f.label.role === role || (cover && f.label.role === 'text' && f.label.cardPart === 'number');
@@ -198,7 +221,7 @@ function findOne(frames, aid, role, cover = false) {
 const anchorsIn = (document, name = null) => Object.entries(document.stories).flatMap(([sid, story]) => (story.anchors ?? []).filter((a) => name === null || a.name === name).map((a) => [Number(sid), a]));
 const bodySnapshot = (document) => Object.fromEntries(textFrames(document).filter((f) => f.label.role === 'body').map((f) => [String(f.item.content.story), clone(document.stories[String(f.item.content.story)])]));
 
-async function attachCoverReferences(issueBytes, featured, articles, ctx) {
+async function attachCoverReferences(issueBytes, featured, articles, ctx, linkTitles) {
   const manifest = { schemaVersion: 'ote.native.cover-references.v1', format: FORMAT_NAME, features: [], staticFallbacks: [] };
   if (featured.length > 3 || new Set(featured).size !== featured.length || featured.some((aid) => !articles.has(aid))) throw new Error('Choose up to three distinct known featured articles');
   if (!featured.length) return { bytes: issueBytes, manifest };
@@ -208,6 +231,12 @@ async function attachCoverReferences(issueBytes, featured, articles, ctx) {
     singleParagraphTitle(articles.get(aid).title);
     const headline = findOne(frames, aid, 'headline'), card = findOne(frames, aid, 'piece', true);
     const hsid = headline.item.content.story, csid = card.item.content.story;
+    const numberOnly = card.label.cardPart === 'number';
+    const titleFrames = linkTitles && numberOnly
+      ? frames.filter(frame => frame.label.articleId === aid && String(frame.label.slotId ?? '').startsWith('cover-title-'))
+      : [];
+    if (linkTitles && numberOnly && (titleFrames.length !== 1 || titleFrames[0].pageIndex !== 0))
+      throw new Error('Featured article needs a unique title frame on the cover: ' + aid);
     if (headline.pageIndex === null || card.pageIndex !== 0) throw new Error('Featured headline must be on a located page and its card on the front cover');
     if (titleOf(original.stories[String(hsid)]) !== articles.get(aid).title) throw new Error('Featured headline does not match its source article: ' + aid);
     const name = anchorName(aid), named = anchorsIn(original, name);
@@ -217,7 +246,8 @@ async function attachCoverReferences(issueBytes, featured, articles, ctx) {
       articleId: aid, headlineStoryId: hsid, coverStoryId: csid, headlinePageId: headline.label.pageId ?? null,
       headlinePageIndex: headline.pageIndex, coverPageId: card.label.pageId ?? null, anchorName: name,
       title: articles.get(aid).title, mode: 'dynamic', anchorId: named.length ? named[0][1].id : null, createAnchor: !named.length,
-      ...(card.label.cardPart === 'number' ? { card: 'number' } : {}),
+      ...(numberOnly ? { card: 'number' } : {}),
+      ...(linkTitles ? { titleStoryId: numberOnly ? titleFrames[0].item.content.story : csid } : {}),
     };
   });
   const bodies = bodySnapshot(original);
@@ -237,14 +267,22 @@ async function attachCoverReferences(issueBytes, featured, articles, ctx) {
   }
   const updated = (await readNative(staged, ctx.JSZip)).document;
   const insert = [{ command: 'file.open', params: { path: '@doc' } }, { command: 'xref.defineFormat', params: { name: FORMAT_NAME, definition: FORMAT_DEFINITION } }];
+  if (linkTitles) insert.push({ command: 'xref.defineFormat', params: { name: TITLE_FORMAT_NAME, definition: TITLE_FORMAT_DEFINITION } });
   for (const plan of plans) {
     const story = updated.stories[String(plan.coverStoryId)];
     insert.push({ command: 'text.select', params: { story: plan.coverStoryId, anchor: 0, focus: utf8Length(story.text) } });
     if (plan.card !== 'number') {
-      insert.push({ command: 'text.insert', params: { text: SEPARATOR + plan.title, raw: true } });
+      insert.push({ command: 'text.insert', params: { text: SEPARATOR + (linkTitles ? '' : plan.title), raw: true } });
       insert.push({ command: 'text.select', params: { story: plan.coverStoryId, anchor: 0, focus: 0 } });
     }
     insert.push({ command: 'xref.insert', params: { anchor: plan.anchorId, format: FORMAT_NAME } });
+    if (plan.titleStoryId !== undefined) {
+      const separate = plan.titleStoryId !== plan.coverStoryId;
+      const anchor = separate ? 0 : utf8Length(XREF_MARK + SEPARATOR);
+      const focus = separate ? utf8Length(updated.stories[String(plan.titleStoryId)].text) : anchor;
+      insert.push({ command: 'text.select', params: { story: plan.titleStoryId, anchor, focus } },
+        { command: 'xref.insert', params: { anchor: plan.anchorId, format: TITLE_FORMAT_NAME } });
+    }
   }
   insert.push({ command: 'file.saveAs', params: { path: '@doc' } });
   staged = (await ctx.executor.run(insert, { ...ctx.session, doc: staged })).doc;
@@ -282,11 +320,24 @@ async function verifyCoverReferences(issueBytes, expected, ctx) {
     const card = document.stories[String(records[0].story)];
     const headline = titleOf(document.stories[String(anchor.story)]);
     singleParagraphTitle(headline);
-    const expectedCard = feature.card === 'number' ? XREF_MARK : XREF_MARK + SEPARATOR + headline;
-    if (card.text !== expectedCard || (card.xrefs ?? []).length !== 1) throw new Error('Native cover card must contain its live page reference and headline');
+    const combinedTitle = feature.titleStoryId === records[0].story;
+    const expectedCard = feature.card === 'number' ? XREF_MARK : XREF_MARK + SEPARATOR + (combinedTitle ? XREF_MARK : headline);
+    if (card.text !== expectedCard || (card.xrefs ?? []).length !== (combinedTitle ? 2 : 1))
+      throw new Error('Native cover card must contain its page reference and expected title');
     if (records[0].text !== String(anchor.page)) throw new Error('Native cover reference generated unexpected text: ' + aid);
+    let title;
+    if (feature.titleStoryId !== undefined) {
+      const linked = references.filter(r => r.target === anchor.id && r.story === feature.titleStoryId && r.format === TITLE_FORMAT_NAME);
+      const titleFrame = frames.filter(f => f.pageIndex === 0 && f.item.content.story === feature.titleStoryId);
+      if (linked.length !== 1 || linked[0].text !== titleReferenceText(headline) || titleFrame.length !== 1
+          || (!combinedTitle && document.stories[String(feature.titleStoryId)].text !== XREF_MARK))
+        throw new Error('Native cover title must link to its article headline: ' + aid);
+      title = linked[0].text;
+    }
     // text: the card as it reads; generated: the live page number the engine wrote.
-    checks.push({ articleId: aid, mode: 'dynamic', text: card.text.replace(XREF_MARK, records[0].text), generated: records[0].text, anchorId: anchor.id, pageName: anchor.page });
+    let text = card.text.replace(XREF_MARK, records[0].text);
+    if (combinedTitle) text = text.replace(XREF_MARK, title);
+    checks.push({ articleId: aid, mode: 'dynamic', text, generated: records[0].text, anchorId: anchor.id, pageName: anchor.page, ...(title !== undefined ? { title } : {}) });
   }
   return { valid: true, features: checks };
 }
@@ -422,16 +473,10 @@ export async function compileIssue(options) {
     if (options.fitCoverTitles && t.kind === 'cover' && t.design) {
       // Opt-in: step overset feature titles of an original-design cover down (recorded below).
       const coverIssue = { ...clone(issue), articles: clone(issue.articles) };
-      const fitted = await fitCoverTitles(t, async (candidate) => {
-        const built = await buildPage({ library: { ...library, templates: [candidate] }, template: candidate, issue: coverIssue, articleIds: p.articleIds ?? [],
-          pageId: p.id, pageNumber: p.pageNumber, fontProfile, references, substituteFonts: options.substituteFonts, markdownit, loadMedia });
-        try { await compilePage(built, { executor, fonts: options.fonts, JSZip }); return null; } catch (error) {
-          if (!(error instanceof CompileError) || !error.artifacts.native) throw error;
-          const names = new Map((await readNative(error.artifacts.native, JSZip)).document.spreads.flatMap((s) => s.items).map((i) => [i.id, i.name]));
-          const errors = error.artifacts.preflight.issues.filter((i) => i.severity === 'error');
-          return { oversetSlotIds: errors.filter((i) => i.kind === 'overset').map((i) => names.get(i.item)), otherErrors: errors.some((i) => i.kind !== 'overset') };
-        }
-      });
+      const fitted = await fitCoverForOutput(t, candidate => buildPage({
+        library: { ...library, templates: [candidate] }, template: candidate, issue: coverIssue, articleIds: p.articleIds ?? [],
+        pageId: p.id, pageNumber: p.pageNumber, fontProfile, references, substituteFonts: options.substituteFonts, markdownit, loadMedia,
+      }), { executor, fonts: options.fonts, JSZip });
       if (fitted) { t = fitted.template; coverTitleFit.push(...fitted.changes); }
     }
     const pageIssue = { ...clone(issue), articles: clone((p.articleIds ?? []).map((i) => articles.get(i))) };
@@ -497,7 +542,7 @@ export async function compileIssue(options) {
   native = threaded.bytes;
   progress({ stage: 'references' });
   const ctx = { executor, session, JSZip };
-  const referenced = await attachCoverReferences(native, featured, articles, ctx);
+  const referenced = await attachCoverReferences(native, featured, articles, ctx, plan.cover?.frontCover === true);
   native = referenced.bytes;
   progress({ stage: 'preflight' });
   const checked = await executor.run([

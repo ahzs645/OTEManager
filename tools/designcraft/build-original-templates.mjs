@@ -303,7 +303,15 @@ async function buildFamily(id, config, work) {
   slots.cover.push(photoSlot);
   const texts = all.filter((r) => r.item.content?.type === 'text' && !r.item.hidden).map((r) => ({ r, text: cdoc.stories[String(r.item.content.story)].text.trim(), box: [r.box[0] - page.x, r.box[1], r.box[2] - page.x, r.box[3]] })).filter((t) => t.text);
   const cards = { number: [], title: [] };
+  const inheritedDateline = new RegExp(`^(${MONTHS}) \\d{1,2}, \\d{4}$`, 'i');
   for (const t of texts) {
+    // The 2025 cover inherits an interior folio. Its ink is white on the cover.
+    if (id === 'ote-2025' && t.r.parent && t.box[3] < 75 && inheritedDateline.test(t.text)) {
+      let group = t.r.parent;
+      while (group.parent) group = group.parent;
+      remove.push(group.item.id);
+      continue;
+    }
     const rule = config.cover.find((rule) => rule.match(t));
     if (!rule) continue;
     remove.push(t.r.item.id);

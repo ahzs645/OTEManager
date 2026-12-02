@@ -63,6 +63,14 @@ button[aria-pressed="true"] { background: white; border-color: var(--line); }
 
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 22px; }
 .workspace.editing { grid-template-columns: minmax(268px, .64fr) minmax(0, 1.36fr); }
+body.native-view main { max-width: none; }
+#native-workspace iframe {
+  display: block;
+  width: 100%;
+  height: max(460px, calc(100dvh - 200px));
+  border: 1px solid var(--line);
+  background: #fff;
+}
 .page { margin: 0 auto; width: 100%; max-width: 790px; }
 figcaption { font-weight: 600; color: #3d5442; font-size: .87rem; margin: 0 0 5px; }
 .page img { display: block; width: 100%; height: auto; background: white; border: 1px solid var(--line); box-shadow: 0 5px 14px #2038270d; }

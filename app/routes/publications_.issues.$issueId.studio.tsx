@@ -29,6 +29,8 @@ import studioCss from "../components/issue-studio/studio.css?url";
 import workspaceCss from "../components/designcraft/workspace.css?url";
 
 export const Route = createFileRoute("/publications_/issues/$issueId/studio")({
+  validateSearch: (search: Record<string, unknown>): { panel?: "cover" } =>
+    search.panel === "cover" ? { panel: "cover" } : {},
   loader: async ({ params }) => ({ issueId: params.issueId }),
   component: IssueStudio,
   head: () => ({
@@ -75,6 +77,7 @@ function IssueStudio() {
   const [initial, setInitial] = useState<StudioView | null>(null);
   const [loadError, setLoadError] = useState("");
   const { issueId } = Route.useParams();
+  const { panel } = Route.useSearch();
   useEffect(() => {
     let cancelled = false;
     setInitial(null);
@@ -107,16 +110,23 @@ function IssueStudio() {
       </div>
     );
   return (
-    <IssueStudioEditor key={issueId} initial={initial} issueId={issueId} />
+    <IssueStudioEditor
+      key={issueId}
+      initial={initial}
+      issueId={issueId}
+      coverOnly={panel === "cover"}
+    />
   );
 }
 
 export function IssueStudioEditor({
   initial,
   issueId,
+  coverOnly = false,
 }: {
   initial: StudioView;
   issueId: string;
+  coverOnly?: boolean;
 }) {
   const [view, setView] = useState<StudioView>(initial);
   const [state, setState] = useState<IssueStudioState>(() =>
@@ -140,7 +150,8 @@ export function IssueStudioEditor({
   );
   const [selectedPage, setSelectedPage] = useState(1);
   const [session, setSession] = useState(0);
-  const [designerOpen, setDesignerOpen] = useState(false);
+  const [designerExpanded, setDesignerOpen] = useState(false);
+  const designerOpen = coverOnly || designerExpanded;
   const [allowedPageDraft, setAllowedPageDraft] = useState("");
   const [pageRuleError, setPageRuleError] = useState("");
   useEffect(() => {
@@ -643,14 +654,24 @@ export function IssueStudioEditor({
           </Link>
           <h1>
             {view.issue.title || `Issue ${view.issue.issueNumber}`}{" "}
-            <span>Issue Studio</span>
+            <span>{coverOnly ? "Front cover" : "Issue Studio"}</span>
           </h1>
           <p>
-            Plan the issue, reserve space, and keep design decisions with your
-            articles.
+            {coverOnly
+              ? "Choose a layout and artwork for page 1."
+              : "Plan the issue, reserve space, and keep design decisions with your articles."}
           </p>
         </div>
         <div className="studio-actions">
+          <Link
+            to="/publications/issues/$issueId/studio"
+            params={{ issueId }}
+            search={coverOnly ? {} : { panel: "cover" }}
+            className="btn btn-secondary"
+            disabled={busy}
+          >
+            {coverOnly ? "Issue Studio" : "Front cover"}
+          </Link>
           <button
             className="btn btn-secondary"
             onClick={() => void refresh()}
@@ -664,11 +685,21 @@ export function IssueStudioEditor({
             disabled={busy || !dirty || !!pageRuleError}
           >
             <Save size={15} />{" "}
-            {busy ? (composing ? "Checking…" : "Saving…") : "Save issue"}
+            {busy
+              ? composing
+                ? "Checking…"
+                : "Saving…"
+              : coverOnly
+                ? "Save cover"
+                : "Save issue"}
           </button>
         </div>
       </header>
-      <div className="studio-summary" aria-label="Issue capacity">
+      <div
+        className="studio-summary"
+        aria-label="Issue capacity"
+        hidden={coverOnly}
+      >
         <div>
           <strong>{state.pageBudget}</strong>
           <span>Page budget</span>
@@ -698,10 +729,15 @@ export function IssueStudioEditor({
         {dirty
           ? "Unsaved changes"
           : `Saved revision ${view.plan?.revision ?? 0}`}{" "}
-        · {dirty ? "Stale" : view.releaseReadiness.level} — compose the saved
-        plan to check text fit. {notice && <strong>{notice}</strong>}
+        {!coverOnly && (
+          <>
+            · {dirty ? "Stale" : view.releaseReadiness.level} — compose the
+            saved plan to check text fit.{" "}
+          </>
+        )}
+        {notice && <strong>{notice}</strong>}
       </div>
-      {departedPages.length > 0 && (
+      {!coverOnly && departedPages.length > 0 && (
         <div className="studio-stale" role="alert">
           {departedPages.length} saved page
           {departedPages.length === 1
@@ -738,7 +774,7 @@ export function IssueStudioEditor({
           </button>
         </div>
       )}
-      <details className="studio-release">
+      <details className="studio-release" hidden={coverOnly}>
         <summary>
           {!dirty && view.releaseReadiness.ready
             ? "Saved revision passes release checks"
@@ -755,7 +791,7 @@ export function IssueStudioEditor({
           ))}
         </ul>
       </details>
-      <fieldset className="studio-grid" disabled={busy}>
+      <fieldset className="studio-grid" disabled={busy} hidden={coverOnly}>
         <aside className="studio-panel studio-articles">
           <div className="studio-panel-heading">
             <h2>
@@ -1362,7 +1398,7 @@ export function IssueStudioEditor({
           </div>
         </aside>
       </fieldset>
-      <div className="studio-compose-bar">
+      <div className="studio-compose-bar" hidden={coverOnly}>
         <div>
           <label className="studio-muted">
             Printer profile JSON (optional for a draft)
@@ -1391,37 +1427,42 @@ export function IssueStudioEditor({
         </button>
       </div>
       <section className="studio-designer" inert={busy}>
-        <div className="studio-panel-heading">
-          <div>
-            <h2>Design & compose</h2>
-            <p className="studio-muted">
-              Save issue settings before opening the designer. Save again after
-              changing layouts.
-            </p>
+        {!coverOnly && (
+          <div className="studio-panel-heading">
+            <div>
+              <h2>Design & compose</h2>
+              <p className="studio-muted">
+                Save issue settings before opening the designer. Save again
+                after changing layouts.
+              </p>
+            </div>
+            <button
+              className="btn btn-primary"
+              disabled={busy}
+              onClick={async () => {
+                if (dirty && !(await save())) return;
+                setDesignerOpen((value) => !value);
+              }}
+            >
+              {designerOpen ? "Close designer" : "Open designer"}
+            </button>
           </div>
-          <button
-            className="btn btn-primary"
-            disabled={busy}
-            onClick={async () => {
-              if (dirty && !(await save())) return;
-              setDesignerOpen((value) => !value);
-            }}
-          >
-            {designerOpen ? "Close designer" : "Open designer"}
-          </button>
-        </div>
+        )}
         {designerOpen && (
           <>
-            <p className="studio-editor-note">
-              Native editor changes are a document fork: save the document from
-              the editor’s File menu. Recipe regeneration does not include those
-              freeform edits.
-            </p>
+            {!coverOnly && (
+              <p className="studio-editor-note">
+                Native editor changes are a document fork: save the document
+                from the editor’s File menu. Recipe regeneration does not
+                include those freeform edits.
+              </p>
+            )}
             <DesignCraftWorkspace
-              key={`${issueId}-${session}`}
+              key={`${issueId}-${session}-${coverOnly ? "cover" : "issue"}`}
               studio={{
                 issueId,
                 state,
+                coverOnly,
                 onPlannerState: plannerChanged,
                 onRegisterSnapshot: registerSnapshot,
               }}

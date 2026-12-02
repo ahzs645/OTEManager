@@ -44,7 +44,7 @@ async function setupBrowserCompose(){
  async function compose(mode){
   busy(true);clearUrls();results.replaceChildren();downloads.replaceChildren();
   try{
-   status.textContent='Preparing the recipe…';const recipe=mode==='issue'?await buildIssueZip():await buildPageZip();
+   status.textContent='Preparing the recipe…';const recipe=mode==='issue'?await buildIssueZip():await buildPageZip({coverProof:mode==='cover-proof'});
    const fonts=await fontPayload(),localFonts=fonts.fonts.map(f=>({name:f.name,bytes:f.bytes.slice(0)}));
    const result=await call('compile',{mode,booklet:booklet.checked,allowUnplaced:!!window.oteIssueStudio?.config?.(),recipe:toBuffer(recipe),...fonts},p=>status.textContent=describe(p));result.localFonts??=localFonts;
    status.textContent=result.status==='completed'?`Composed in your browser with ${result.version}. Preflight passed: ${result.preflight.warnings} warning(s). Download below.`:`${result.message} Download the draft and preflight below.`;

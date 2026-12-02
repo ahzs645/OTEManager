@@ -59,6 +59,34 @@ test("cover and dateline fields format like the originals", () => {
   expect([fields.pageLabel(3, "arabic"), fields.pageLabel(3, "arabicLeadingZero"), fields.pageLabel(12)]).toEqual(["3", "03", "12"]);
 });
 
+test("cover proofs use the template's text under the photo and show pending page numbers", () => {
+  const template = library.templates.find((t: any) => t.id === "ote-2025-cover");
+  const issue = {
+    issue: { date: "2026-12-04", volume: 33, number: 3 },
+    articles: [{ id: "news", title: "Campus news", body: "" }],
+    layoutPlan: { cover: {
+      frontCover: true,
+      dateOverride: "2026-12-03",
+      photoPath: "assets/cover-photo.jpg",
+      line: "At the library",
+      caption: "Photo caption from the source article",
+      teasers: { news: "A different title" },
+    } },
+  };
+  expect(() => fields.resolveCover(template, issue, ["news"])).toThrow(/interior page/);
+  const proof = fields.resolveCover(template, issue, ["news"], null, { allowPendingReferences: true });
+  const printed = fields.resolveFields(proof, issue);
+  expect(printed.slots.find((s: any) => s.id === "cover-date").text).toBe("December 3rd");
+  expect(printed.slots.find((s: any) => s.id === "cover-card-1").text).toBe("—");
+  expect(printed.slots.some((s: any) => s.id === "cover-caption")).toBe(false);
+  expect(printed.slots.find((s: any) => s.id === "cover-line").text).toBe("At the library");
+  expect(printed.slots.find((s: any) => s.id === "cover-title-1").text).toBe("Campus news");
+  const story = { kind: "story", slots: [{ field: "issueDate", format: "{MONTH} {D}, {YYYY}" }] };
+  expect(fields.resolveFields(story, issue).slots[0].text).toBe("DECEMBER 4, 2026");
+  expect(fields.resolveCover(template, issue, []).slots.find((s: any) => s.id === "cover-card-1").text).toBe("");
+  expect(() => fields.resolveCover(template, { ...issue, layoutPlan: { cover: { frontCover: true } } }, [])).toThrow(/cover photo/);
+});
+
 test("open font substitutes cover every licensed face the designs use", () => {
   const families = (name: string) => [...pages.fontFamilies(fonts.find((f) => f.name === name)!.bytes)];
   expect(families("Barlow-Black.ttf")).toContain("Barlow");
@@ -67,8 +95,8 @@ test("open font substitutes cover every licensed face the designs use", () => {
   const gaps = pages.designFontGaps(library, fonts);
   expect(gaps).toEqual(expect.arrayContaining(["Decalotype", "Helvetica Neue"]));
   expect(gaps).not.toContain("Salted");
-  expect(families("Salted-Regular.otf")).toContain("Salted");
-  expect(pages.documentFonts(fonts, "portable").map((f: any) => f.name)).toEqual(expect.arrayContaining(["Salted-Regular.otf", "LICENSE-Salted.txt"]));
+  expect(families("Salted-Regular.ttf")).toContain("Salted");
+  expect(pages.documentFonts(fonts, "portable").map((f: any) => f.name)).toEqual(expect.arrayContaining(["Salted-Regular.ttf", "LICENSE-Salted.txt"]));
   for (const design of Object.values<any>(library.designs)) for (const style of Object.values<any>(design.styles))
     expect(design.fonts.portable[`${style.fontFamily}|${style.fontStyle}`], style.fontFamily + " " + style.fontStyle).toBeDefined();
   // Classic builds include bundled Salted; only design builds add the substitutes.
@@ -157,14 +185,28 @@ test("a whole real issue in the 2025–26 design: planned, numbered covers, live
   const plan = await variants.suggestIssuePlan({ library, issue: fixture, articleIds: fixture.articles.map((a: any) => a.id), executor, fonts, loadMedia, markdownit, JSZip, design: "ote-2025", previewScale: 0 });
   expect(plan.pages[0].templateId).toBe("ote-2025-cover");
   expect(plan.pages.every((p: any) => p.templateId.startsWith("ote-2025-"))).toBe(true);
-  const issue = { ...fixture, layoutPlan: { ...fixture.layoutPlan, pages: plan.pages.map(({ template, ...p }: any) => p), cover: { ...fixture.layoutPlan.cover, articleIds: plan.featured } } };
-  const { manifest } = await issues.compileIssue({ library: { ...library, templates: [...library.templates, ...plan.extraTemplates] }, issue, executor, fonts, loadMedia, markdownit, JSZip, fontProfile: "portable", fitCoverTitles: true });
+  const issue = { ...fixture, layoutPlan: { ...fixture.layoutPlan, pages: plan.pages.map(({ template, ...p }: any) => p), cover: { ...fixture.layoutPlan.cover, frontCover: true, articleIds: plan.featured } } };
+  const { manifest, artifacts } = await issues.compileIssue({ library: { ...library, templates: [...library.templates, ...plan.extraTemplates] }, issue, executor, fonts, loadMedia, markdownit, JSZip, fontProfile: "portable", fitCoverTitles: true });
   expect(manifest.status).toBe("exported");
   expect(manifest.preflight.errors).toBe(0);
   const references = manifest.nativeCoverReferences.verification.features.map((f: any) => f.generated);
   expect(manifest.nativeCoverReferences.verification.features.map((f: any) => f.text)).toEqual(references);  // number-only cards
   expect(references.length).toBe(plan.featured.length);
   for (const text of references) expect(text).toMatch(/^\d{2}$/);
+  const feature = manifest.nativeCoverReferences.features[0];
+  const headline = fixture.articles.find((article: any) => article.id === feature.articleId).title;
+  expect(manifest.nativeCoverReferences.verification.features[0].title).toBe(headline);
+  const changed = await executor.run([
+    { command: "file.open", params: { path: "@doc" } },
+    { command: "text.select", params: { story: feature.headlineStoryId, anchor: 3, focus: 3 + Buffer.byteLength(headline) } },
+    { command: "text.insert", params: { text: "A revised article title", raw: true } },
+    { command: "xref.list", params: {} },
+  ], { doc: artifacts.native, fonts });
+  const linked = changed.results.at(-1).filter((ref: any) => ref.target === feature.anchorId);
+  expect(linked).toEqual(expect.arrayContaining([
+    expect.objectContaining({ story: feature.coverStoryId, text: references[0] }),
+    expect.objectContaining({ story: feature.titleStoryId, text: "A revised article title" }),
+  ]));
 }, 180000);
 
 test("a photo's focal point and zoom follow it into every layout; a frame's own focus still wins", async () => {

@@ -27,12 +27,18 @@ type DocumentFile = {
   warnings?: number;
 };
 type ExportFile = { name: string; href: string };
-type Plan = { articles: number; pages: number; sample: boolean };
+type Plan = {
+  articles: number;
+  pages: number;
+  sample: boolean;
+  coverReady?: boolean;
+};
 const documentLimit = 64 * 1024 * 1024;
 
 export type StudioWorkspaceProps = {
   issueId: string;
   state: IssueStudioState;
+  coverOnly?: boolean;
   onPlannerState: (state: Record<string, unknown>) => void;
   onRegisterSnapshot?: (
     snapshot?: () => Promise<Record<string, unknown>>,
@@ -42,6 +48,7 @@ export type StudioWorkspaceProps = {
 export function DesignCraftWorkspace({
   studio,
 }: { studio?: StudioWorkspaceProps } = {}) {
+  const coverOnly = studio?.coverOnly === true;
   const studioRef = useRef(studio);
   studioRef.current = studio;
   const studioImported = useRef(false);
@@ -209,7 +216,7 @@ export function DesignCraftWorkspace({
             setStatus("Loading saved issue sources…");
             try {
               const response = await fetch(
-                `/api/issue-studio/${encodeURIComponent(studioRef.current.issueId)}/bundle`,
+                `/api/issue-studio/${encodeURIComponent(studioRef.current.issueId)}/bundle${studioRef.current.coverOnly ? "?purpose=cover" : ""}`,
               );
               if (!response.ok)
                 throw new Error(
@@ -270,7 +277,11 @@ export function DesignCraftWorkspace({
         } else if (data?.type === "ote.studio.loaded") {
           studioHydrated.current = true;
           setBusy(false);
-          setStatus("Saved issue restored · changes are saved with Save issue");
+          setStatus(
+            studioRef.current?.coverOnly
+              ? "Cover setup ready"
+              : "Saved issue restored · changes are saved with Save issue",
+          );
         } else if (data?.type === "ote.studio.error") {
           const pending = snapshots.current.get(data.requestId);
           if (pending) {
@@ -310,6 +321,7 @@ export function DesignCraftWorkspace({
             articles: Number(data.articles) || 0,
             pages: Number(data.pages) || 0,
             sample: !!data.sample,
+            coverReady: data.coverReady === true,
           });
           setBusy(!!data.busy);
           if (typeof data.status === "string") setStatus(data.status);
@@ -447,7 +459,10 @@ export function DesignCraftWorkspace({
     setBusy(true);
     setStatus("Preparing your document…");
     planner.current?.contentWindow?.postMessage(
-      { type: "ote.workspace.command", action: "generate" },
+      {
+        type: "ote.workspace.command",
+        action: coverOnly ? "generate-cover" : "generate",
+      },
       location.origin,
     );
   }
@@ -457,20 +472,28 @@ export function DesignCraftWorkspace({
       <div className="dc-heading">
         <div>
           <h1 className="page-title">
-            {studio ? "Page design" : "DesignCraft"}
+            {coverOnly
+              ? "Cover layout"
+              : studio
+                ? "Page design"
+                : "DesignCraft"}
           </h1>
           <p className="page-subtitle">
-            Plan your pages, compose the issue, and edit the finished document.
+            {coverOnly
+              ? "Save the cover settings to reuse them when composing the issue."
+              : "Plan your pages, compose the issue, and edit the finished document."}
           </p>
         </div>
         <div className="dc-heading-actions">
-          <button
-            className="btn btn-secondary"
-            disabled={!!studio || !ready || busy}
-            onClick={() => issueInput.current?.click()}
-          >
-            <FileInput size={15} /> Import issue
-          </button>
+          {!studio && (
+            <button
+              className="btn btn-secondary"
+              disabled={!!studio || !ready || busy}
+              onClick={() => issueInput.current?.click()}
+            >
+              <FileInput size={15} /> Import issue
+            </button>
+          )}
           <button
             className="btn btn-secondary"
             disabled={busy}
@@ -528,7 +551,8 @@ export function DesignCraftWorkspace({
               aria-selected={tab === "plan"}
               onClick={() => setTab("plan")}
             >
-              <LayoutTemplate size={15} /> Plan & compose
+              <LayoutTemplate size={15} />{" "}
+              {coverOnly ? "Cover setup" : "Plan & compose"}
             </button>
             <button
               role="tab"
@@ -538,13 +562,15 @@ export function DesignCraftWorkspace({
               disabled={!editorStarted}
               onClick={() => setTab("editor")}
             >
-              <PencilRuler size={15} /> Editor
+              <PencilRuler size={15} /> DesignCraft editor
             </button>
           </div>
           <span className="dc-document-name">
             {tab === "editor"
               ? name
-              : `${plan.sample ? "Sample issue · " : ""}${plan.articles} articles${plan.pages ? ` · ${plan.pages} saved pages` : ""}`}
+              : coverOnly
+                ? "Page 1"
+                : `${plan.sample ? "Sample issue · " : ""}${plan.articles} articles${plan.pages ? ` · ${plan.pages} saved pages` : ""}`}
           </span>
           <div className="dc-toolbar-actions">
             {tab === "editor" && (
@@ -581,7 +607,12 @@ export function DesignCraftWorkspace({
             )}
             <button
               className="btn btn-primary"
-              disabled={!ready || busy || editorLoading}
+              disabled={
+                !ready ||
+                busy ||
+                editorLoading ||
+                (coverOnly && !plan.coverReady)
+              }
               onClick={generate}
             >
               {busy ? (
@@ -589,7 +620,11 @@ export function DesignCraftWorkspace({
               ) : (
                 <Wand2 size={15} />
               )}{" "}
-              {busy ? "Composing…" : "Generate & edit"}
+              {busy
+                ? "Working…"
+                : coverOnly
+                  ? "Generate cover proof & edit"
+                  : "Generate & edit"}
             </button>
             <button
               className="btn btn-ghost dc-expand"
@@ -611,8 +646,10 @@ export function DesignCraftWorkspace({
         >
           <iframe
             ref={planner}
-            title="DesignCraft page planner"
-            src="/designcraft/index.html?workspace=1"
+            title={
+              coverOnly ? "Front cover settings" : "DesignCraft page planner"
+            }
+            src={`/designcraft/index.html?workspace=1${coverOnly ? "&panel=cover" : ""}`}
           />
         </div>
         <div
@@ -659,9 +696,11 @@ export function DesignCraftWorkspace({
           )}
           <span>{status}</span>
           <span className="dc-local">
-            {studio
-              ? "Save issue to keep layout changes"
-              : "Works on this device"}
+            {coverOnly
+              ? "Save cover to keep your settings"
+              : studio
+                ? "Save issue to keep layout changes"
+                : "Works on this device"}
           </span>
         </div>
       </div>

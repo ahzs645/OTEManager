@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { FileText, Calendar, Download, Pencil, Trash2 } from "lucide-react";
+import { FileText, Calendar, Download, Image, Pencil, Trash2 } from "lucide-react";
 import type { Issue } from "./types";
 
 interface IssueRowProps {
@@ -75,7 +75,16 @@ export function IssueRow({
           <FileText className="w-3 h-3" />
           {issue.articleCount} article{issue.articleCount !== 1 ? "s" : ""}
         </Link>
-        <div style={{ display: "flex", gap: "0.25rem" }}>
+        <div style={{ display: "flex", gap: "0.25rem", flexWrap: "wrap" }}>
+          <Link
+            to="/publications/issues/$issueId/studio"
+            params={{ issueId: issue.id }}
+            search={{ panel: "cover" }}
+            className="btn btn-ghost btn-sm"
+            style={{ fontSize: "0.75rem" }}
+          >
+            <Image className="w-3 h-3" /> Front cover
+          </Link>
           {onWordPress && (
             <button
               className="btn btn-ghost btn-sm"

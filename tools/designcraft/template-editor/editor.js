@@ -6,6 +6,7 @@ const panels = ['content', 'photos', 'frames'];
 const coordinates = ['x', 'y', 'w', 'h'];
 let current = projects[0];
 let worker;
+let nativeFrame, nativeReady = false, nativeOutput, nativeTimer;
 
 function element(tag, attrs = {}) {
   return Object.assign(document.createElement(tag), attrs);
@@ -23,7 +24,7 @@ function status(message, kind = '') {
 }
 
 function busy(on) {
-  for (const id of ['save', 'open', 'template', 'regenerate', 'fields']) $(id).disabled = on;
+  for (const id of ['save', 'open', 'template', 'regenerate', 'open-native', 'fields']) $(id).disabled = on;
 }
 
 function blobUrl(bytes, type) {
@@ -54,7 +55,65 @@ function selectMode(mode) {
   $('workspace').classList.toggle('editing', mode === 'edit');
   $('editor').hidden = mode !== 'edit';
   $('reference').hidden = mode !== 'compare';
+  $('native-workspace').hidden = mode !== 'native';
+  $('workspace').hidden = mode === 'native';
+  document.body.classList.toggle('native-view', mode === 'native');
 }
+
+function sendNativeDocument() {
+  const { project, output } = nativeOutput;
+  const bytes = output.native.slice().buffer;
+  const nativeFonts = fonts.filter(font => /\.(ttf|otf)$/i.test(font.name)).map(({name, data}) => ({
+    name, bytes: Uint8Array.from(atob(data), char => char.charCodeAt(0)).buffer,
+  }));
+  nativeFrame.contentWindow.postMessage({type: 'ote.designcraft.fonts', fonts: nativeFonts},
+    location.origin, nativeFonts.map(font => font.bytes));
+  nativeFrame.contentWindow.postMessage({type: 'ote.designcraft.open', name: project.id + '.designcraft', bytes},
+    location.origin, [bytes]);
+}
+
+function openNative(project) {
+  const { output } = project;
+  if (location.protocol === 'file:') {
+    download(project.id + '.designcraft', output.native, 'application/zip');
+    status('Editable document downloaded. Open it in DesignCraft.');
+    return;
+  }
+  selectMode('native');
+  if (nativeReady && nativeOutput?.output === output) {
+    status('DesignCraft editor · use File to save your document edits.');
+    return;
+  }
+  nativeOutput = {project, output};
+  status('Opening the editable page in DesignCraft…');
+  if (nativeReady) {
+    sendNativeDocument();
+    return;
+  }
+  if (nativeFrame) nativeFrame.remove();
+  nativeFrame = element('iframe', {title: 'DesignCraft document editor', allow: 'clipboard-read; clipboard-write'});
+  nativeFrame.src = 'designcraft/editor/index.html';
+  $('native-workspace').append(nativeFrame);
+  clearTimeout(nativeTimer);
+  nativeTimer = setTimeout(() => {
+    status('DesignCraft is taking longer to load. The editable document is available under Downloads.', 'error');
+  }, 45000);
+}
+
+window.addEventListener('message', event => {
+  if (event.origin !== location.origin || event.source !== nativeFrame?.contentWindow) return;
+  if (event.data?.type === 'ote.designcraft.ready') {
+    nativeReady = true;
+    sendNativeDocument();
+  } else if (event.data?.type === 'ote.designcraft.received') {
+    clearTimeout(nativeTimer);
+    status('DesignCraft editor · use File to save your document edits.');
+  } else if (event.data?.type === 'ote.designcraft.error') {
+    clearTimeout(nativeTimer);
+    nativeReady = false;
+    status(String(event.data.message || 'DesignCraft could not open the document.'), 'error');
+  }
+});
 
 function selectPanel(panel) {
   for (const name of panels) {
@@ -152,6 +211,7 @@ function updateFrame() {
 }
 
 function showProject(project) {
+  if (document.body.classList.contains('native-view')) selectMode('compare');
   current = project;
   $('template').value = project.id;
   const article = project.issue.articles[0];
@@ -261,14 +321,15 @@ function showDownloads() {
   const packageButton = element('button', { textContent: 'Package', type: 'button' });
   packageButton.onclick = () => exportPackage(current, output).catch((error) => status(error.message, 'error'));
   container.append(link('PDF', output.pdf, 'pdf', 'application/pdf'),
-    link('InDesign IDML', output.idml, 'idml', 'application/zip'), packageButton);
+    link('InDesign IDML', output.idml, 'idml', 'application/zip'),
+    link('DesignCraft file', output.native, 'designcraft', 'application/zip'), packageButton);
   container.hidden = false;
   status(output.preflight.warnings
     ? 'Page regenerated with ' + output.preflight.warnings + ' preflight warning(s).'
     : 'Page regenerated · zero preflight errors or warnings.');
 }
 
-function regenerate() {
+function regenerate({ editInDesignCraft = false } = {}) {
   if (!$('date').value || !$('folio').validity.valid || !$('folio').value) {
     status('Enter a valid issue date and folio.', 'error');
     return;
@@ -297,6 +358,7 @@ function regenerate() {
     $('proof-label').textContent = 'Regenerated page';
     showDownloads();
     busy(false);
+    if (editInDesignCraft) openNative(project);
   };
   worker.onerror = (error) => {
     status(error.message || 'The browser could not start DesignCraft.', 'error');
@@ -331,5 +393,9 @@ $('recipe-file').onchange = () => {
   if (file) openRecipe(file);
 };
 $('save').onclick = () => saveRecipe().catch((error) => status(error.message, 'error'));
-$('regenerate').onclick = regenerate;
+$('regenerate').onclick = () => regenerate();
+$('open-native').onclick = () => {
+  if (current.status === 'generated' && current.output) openNative(current);
+  else regenerate({ editInDesignCraft: true });
+};
 showProject(current);

@@ -6,7 +6,7 @@
 importScripts('../assets/jszip.min.js', '../assets/markdown-it.min.js');
 
 const BRAND = new Set(['assets/ote-horizontal-logo.png', 'assets/ote-stacked-logo.pdf', 'assets/ote-stacked-logo.png', 'assets/source-cover-photo.jpeg']);
-const FONT_FILES = ['Salted-Regular.otf', 'LICENSE-Salted.txt', 'SourceSans3-Regular.ttf', 'SourceSans3-Semibold.ttf', 'SourceSans3-Bold.ttf', 'SourceSans3-It.ttf',
+const FONT_FILES = ['Salted-Regular.ttf', 'LICENSE-Salted.txt', 'SourceSans3-Regular.ttf', 'SourceSans3-Semibold.ttf', 'SourceSans3-Bold.ttf', 'SourceSans3-It.ttf',
   'SourceSerif4-Regular.ttf', 'SourceSerif4-It.ttf', 'SourceSerif4-Bold.ttf', 'SourceSerif4-BoldIt.ttf', 'JetBrainsMono-Regular.ttf',
   'OFL-SourceSans3.txt', 'OFL-SourceSerif4.txt', 'OFL-JetBrainsMono.txt'];
 // Open substitutes for the original designs' faces, fetched the first time a design is used.
@@ -104,7 +104,8 @@ const handlers = {
     const fonts = await fontsFor(message, planned), fontProfile = message.fontProfile || 'portable';
     const progress = (detail) => self.postMessage({ id: message.id, progress: detail });
     const common = { markdownit: self.markdownit, JSZip: self.JSZip, executor, loadMedia: recipe.loadMedia, fontProfile, substituteFonts: substitutesFor(message, planned, fonts) };
-    const prefix = message.mode === 'issue' ? 'issue' : 'page';
+    const coverProof = message.mode === 'cover-proof';
+    const prefix = message.mode === 'issue' ? 'issue' : coverProof ? 'cover-proof' : 'page';
     const docFonts = modules.pages.documentFonts(fonts, fontProfile, modules.pages.usesDesigns(planned));
     // The editor has its own font database. Carry every face used by this
     // document, including bundled open substitutes for original house designs.
@@ -117,9 +118,18 @@ const handlers = {
         result = await modules.issues.compileIssue({ ...common, library: recipe.library, issue: recipe.issue, booklet: !!message.booklet, allowUnplaced: !!message.allowUnplaced, fonts, onProgress: progress,
           fitCoverTitles: recipe.issue.layoutPlan?.cover?.fitTitles !== false });
       } else {
-        const built = await modules.pages.buildPage({ ...common, library: recipe.library, templateId, issue: recipe.issue,
-          articleIds: recipe.plan?.articleIds?.length ? recipe.plan.articleIds : null, pageNumber: Number(recipe.plan?.controls?.['page-number'] || 1), pageId: 'page-1' });
-        result = await modules.pages.compilePage(built, { executor, fonts, JSZip: self.JSZip });
+        const compileOptions = { executor, fonts, JSZip: self.JSZip };
+        const build = template => modules.pages.buildPage({
+          ...common, library: recipe.library, templateId, template, issue: recipe.issue,
+          articleIds: recipe.plan?.articleIds?.length ? recipe.plan.articleIds : null,
+          pageNumber: Number(recipe.plan?.controls?.['page-number'] || 1), pageId: 'page-1', coverProof,
+        });
+        let template = planned.templates[0];
+        if (coverProof && template?.design && recipe.issue.layoutPlan?.cover?.fitTitles !== false) {
+          const fit = await modules.issues.fitCoverForOutput(template, build, compileOptions);
+          if (fit) template = fit.template;
+        }
+        result = await modules.pages.compilePage(await build(template), compileOptions);
       }
       const zip = await bundle(prefix, result.artifacts, docFonts, recipe.zip);
       return { status: 'completed', prefix, version, manifest: result.manifest, preflight: result.artifacts.preflight, native: result.artifacts.native, pdf: result.artifacts.pdf, idml: result.artifacts.idml, bundle: zip, localFonts };

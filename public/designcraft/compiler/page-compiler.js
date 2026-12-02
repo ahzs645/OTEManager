@@ -171,8 +171,8 @@ export async function buildPage(options) {
   if (options.articleIds) {
     const selected = options.articleIds;
     const index = new Map(articles.map((a) => [String(a.id), a]));
-    const validCount = isCover ? selected.length <= 3 && (selected.length >= 1 || template.sourceCover === true) : selected.length === storyCount;
-    if (!validCount || new Set(selected).size !== selected.length) throw new Error('--articles requires 1–3 distinct IDs for a cover, or one distinct ID per story slot');
+    const validCount = isCover ? selected.length <= 3 : selected.length === storyCount;
+    if (!validCount || new Set(selected).size !== selected.length) throw new Error('--articles requires up to 3 distinct IDs for a cover, or one distinct ID per story slot');
     if (selected.some((i) => !index.has(i))) throw new Error('An article ID is absent from the issue');
     articles = selected.map((i) => index.get(i));
   } else {
@@ -187,12 +187,12 @@ export async function buildPage(options) {
   if (!isCover && articles.length !== storyCount) throw new Error(`Template needs ${storyCount} articles; export has ${articles.length}`);
   for (const article of articles) {
     for (const field of ['id', 'title', 'body']) if (typeof article[field] !== 'string') throw new Error(`Article ${field} must be a string`);
-    if (!article.title.trim() || !article.body.trim()) throw new Error('An article title or body is empty');
+    if (!article.title.trim() || (!isCover && !article.body.trim())) throw new Error('An article title or body is empty');
   }
   const continuationIds = new Set(options.continuationArticleIds ?? []);
   const stagedFlowIds = new Set(options.stagedFlowIds ?? []);
   const composed = {};
-  for (const a of articles) composed[a.id] = composeSource(a.body, a.bodyFormat ?? 'markdown', markdownit);
+  if (!isCover) for (const a of articles) composed[a.id] = composeSource(a.body, a.bodyFormat ?? 'markdown', markdownit);
   if (!isCover && Object.values(composed).some((r) => !r.text.trim())) throw new Error('An article has no printable body after Markdown conversion');
   // Original designs (library.designs): house styles, swatches, a design layer
   // placed from the source documents, and open font substitutes for portable builds.
@@ -200,7 +200,11 @@ export async function buildPage(options) {
   if (template.design && !family) throw new Error('Unknown template design: ' + template.design);
   // Original fonts by default; open substitutes for portable builds, or for faces a build lists
   // in substituteFonts because their licensed files are not available.
-  const mapFont = designFontMapper(family, fontProfile, options.substituteFonts);
+  const mapDesignFont = designFontMapper(family, fontProfile, options.substituteFonts);
+  const mapFont = (name, face) =>
+    isCover && !template.sourceCover && name === 'Salted' && !options.substituteFonts?.includes(name)
+      ? [name, face]
+      : mapDesignFont(name, face);
   if (isCover && issue) {
     if (template.sourceCover && !articles.length) {
       // A reconstructed source cover retains its printed teasers and page
@@ -217,7 +221,9 @@ export async function buildPage(options) {
         if (cover.pdfPage !== undefined) slot.pdfPage = cover.pdfPage;
         else delete slot.pdfPage;
       }
-    } else template = resolveCover(template, issue, articles.map((a) => a.id), options.references ?? null);
+    } else template = resolveCover(template, issue, articles.map((a) => a.id), options.references ?? null, {
+      allowPendingReferences: options.coverProof === true,
+    });
   }
   if (family) template = resolveFields(template, issue, family);
   const bindings = pageBindings(issue, pageId, pageNumber);

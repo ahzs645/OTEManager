@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-export async function handleStudioBundle(issueId: string) {
+export async function handleStudioBundle(issueId: string, coverOnly = false) {
   const { query } = await import("../../server/convex");
   const { buildDesignCraftIssueZip } =
     await import("../../server/designcraft-export");
@@ -18,7 +18,8 @@ export async function handleStudioBundle(issueId: string) {
     const articles = studio.articles
       .filter((a) => placements.get(a.id)?.included !== false)
       .map((article) => {
-        const choices = placements.get(article.id)?.imageChoices;
+        const placement = placements.get(article.id);
+        const choices = placement?.imageChoices;
         const selected = Array.isArray(choices)
           ? new Map(
               choices.map((choice: any) => [
@@ -29,23 +30,26 @@ export async function handleStudioBundle(issueId: string) {
           : null;
         return {
           ...article,
+          ...(coverOnly &&
+          typeof placement?.printHeadline === "string" &&
+          placement.printHeadline
+            ? { title: placement.printHeadline }
+            : {}),
           attachments: article.attachments.map((attachment) => {
+            if (coverOnly) return attachment;
             const choice: any = selected?.get(attachment.id);
+            const caption =
+              typeof choice?.caption === "string"
+                ? choice.caption
+                : attachment.caption;
+            const credit =
+              typeof choice?.credit === "string" ? choice.credit.trim() : "";
             return {
               ...attachment,
               includeInExport: selected
                 ? selected.has(attachment.id)
                 : attachment.includeInExport,
-              caption: [
-                choice && typeof choice.caption === "string"
-                  ? choice.caption
-                  : attachment.caption,
-                choice &&
-                typeof choice.credit === "string" &&
-                choice.credit.trim()
-                  ? `Credit: ${choice.credit.trim()}`
-                  : "",
-              ]
+              caption: [caption, credit ? `Credit: ${credit}` : ""]
                 .filter(Boolean)
                 .join(" — "),
               photoNumber: selected
@@ -59,6 +63,7 @@ export async function handleStudioBundle(issueId: string) {
       issueView.issue,
       articles,
       getStorage(),
+      { coverOnly },
     );
     return new Response(new Uint8Array(bytes), {
       headers: {
@@ -79,6 +84,12 @@ export async function handleStudioBundle(issueId: string) {
 }
 export const Route = createFileRoute("/api/issue-studio/$issueId/bundle")({
   server: {
-    handlers: { GET: ({ params }) => handleStudioBundle(params.issueId) },
+    handlers: {
+      GET: ({ request, params }) =>
+        handleStudioBundle(
+          params.issueId,
+          new URL(request.url).searchParams.get("purpose") === "cover",
+        ),
+    },
   },
 });

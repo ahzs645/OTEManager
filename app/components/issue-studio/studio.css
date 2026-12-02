@@ -3,6 +3,9 @@
   max-width: 1600px;
   margin: auto;
 }
+.issue-studio > [hidden] {
+  display: none;
+}
 .studio-header,
 .studio-actions,
 .studio-panel-heading {

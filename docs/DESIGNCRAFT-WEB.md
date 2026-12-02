@@ -21,7 +21,7 @@ The standalone planner remains at `/designcraft/index.html`, with its archive an
 | DesignCraft web 0.22.0 (`31e2697`) (+ `add_font`) | The editor downloads about 41 MB of compressed WASM on first use. |
 | Existing IDML/native opening and editing | Browser only; no CLI installation. |
 | Automatic selected-article recipe composition and server preflight | Configured `/api/designcraft/native` worker; see `designcraft-native-service.md`. This runs on the server, not staff machines. |
-| Salted Regular | Bundled in `public/designcraft/assets/fonts/Salted-Regular.otf`, automatically loaded by the editor and browser composer, and included in server output. The supplied notice is preserved as `LICENSE-Salted.txt` and labels it personal use only. Portable layouts keep their existing open substitutes; original-font layouts can use bundled Salted without uploading it. |
+| Salted Regular | The supplied TrueType file is in `public/designcraft/assets/fonts/Salted-Regular.ttf`. The editor loads it automatically, and DesignCraft output includes it in Document Fonts. The font keeps its embedded copyright, and `LICENSE-Salted.txt` retains the previous distribution notice. |
 | Other original private fonts | Loaded by the server’s original2025 profile, and now into the editor too: choose them under **Fonts for the editor**, or they come with an original-font build (server bundle or browser composer). They stay on the device. |
 | Standalone web editor | `public/designcraft/web-editor.zip`, also downloadable from the planner; serve it from HTTPS or localhost. |
 | Raw Drive archives | Needed for historical audits, not for opening the bundled web editor. |

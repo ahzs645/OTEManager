@@ -1,13 +1,13 @@
 // Package an offline reference editor using two measured OTE page recipes.
-// node tools/designcraft/template-editor/build.mjs RECIPE_WORKSPACE OUTPUT_HTML
-import { readFile, writeFile } from 'node:fs/promises';
+// node tools/designcraft/template-editor/build.mjs RECIPE_WORKSPACE OUTPUT_HTML [--with-editor]
+import { cp, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rollup } from 'rollup';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const staticDir = resolve(here, '../../../public/designcraft');
-const [workspace, output] = process.argv.slice(2);
+const [workspace, output, editorOption] = process.argv.slice(2);
 if (!workspace || !output) throw new Error('Specify the recipe workspace and output HTML path.');
 const load = (root, name) => readFile(join(root, name), 'utf8');
 const asBase64 = async (root, name) => (await readFile(join(root, name))).toString('base64');
@@ -17,7 +17,7 @@ const fontNames = [
   'texgyreheroscn-bold.otf', 'GUST-FONT-LICENSE-TeXGyreHeros.txt',
   'SourceSans3-Regular.ttf', 'SourceSans3-Semibold.ttf', 'SourceSans3-Bold.ttf', 'SourceSans3-It.ttf', 'OFL-SourceSans3.txt',
   'SourceSerif4-Regular.ttf', 'SourceSerif4-It.ttf', 'SourceSerif4-Bold.ttf', 'SourceSerif4-BoldIt.ttf', 'OFL-SourceSerif4.txt',
-  'JetBrainsMono-Regular.ttf', 'OFL-JetBrainsMono.txt',
+  'JetBrainsMono-Regular.ttf', 'OFL-JetBrainsMono.txt', 'Salted-Regular.ttf', 'LICENSE-Salted.txt',
 ];
 const fonts = await Promise.all(fontNames.map(async (name) => ({ name, data: await asBase64(staticDir, 'assets/fonts/' + name) })));
 const projects = await Promise.all([
@@ -71,4 +71,14 @@ const licenses = [
   ['DesignCraft Apache 2.0', await load(headless, 'LICENSE-APACHE')],
 ].map(([name, license]) => name + '\n' + license).join('\n');
 await writeFile(output, bundled.replace('</body>', '<!--\n' + licenses.replaceAll('-->', '--&gt;') + '\n-->\n</body>'));
+if (editorOption === '--with-editor') {
+  const destination = resolve(dirname(output), 'designcraft');
+  const runtime = join(staticDir, 'editor');
+  if (staticDir !== destination) {
+    await cp(runtime, join(destination, 'editor'), { recursive: true });
+    for (const name of ['Salted-Regular.ttf', 'LICENSE-Salted.txt']) {
+      await cp(join(staticDir, 'assets/fonts', name), join(destination, 'assets/fonts', name));
+    }
+  }
+}
 console.log(output);

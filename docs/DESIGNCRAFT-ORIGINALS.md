@@ -45,7 +45,7 @@ Restore the classic-only `templates.json` first if you rebuild from scratch; the
 |---|---|---|
 | Decalotype Black / Bold / Medium | Masthead, headlines, cover numbers | Barlow Black / ExtraBold / SemiBold |
 | Helvetica Neue (and Condensed) | Body, bylines, datelines | TeX Gyre Heros (Cn Bold) |
-| Salted, Wordy Diva | 2025 handwriting (issue line, cover line, bylines) | Caveat Brush |
+| Salted, Wordy Diva | 2025 handwriting (issue line, cover line, bylines) | Bundled Salted Regular, Caveat Brush |
 | Kefa | Odd labels | TeX Gyre Heros |
 | Minion Pro | Captions in some art | Source Serif 4 |
 
@@ -58,7 +58,7 @@ When an original-font build lacks a face, the compiler notices (it reads the sup
 
 Captured source fields can define a scoped substitute in `style.portable`, with `fontFamily`, `fontStyle` and optional `chars.hScale`. Horizontal scale is a finite fraction from 0.25 to 4; it lets a substitute match the source text's measured width without removing copy. These character overrides apply whenever the substitute is selected, including a missing-face fallback in an original-font build. Supplying the original face restores its captured character attributes. Native and IDML exports retain the selected scale.
 
-**Salted.** The supplied `salted-regular.otf` (The Type Founders) is licensed *for personal use only, no redistribution*, so it is not in the repository. Put it in the private font directory with the other originals. With it installed, the 2025–26 cover matches glyph for glyph.
+**Salted.** OTE supplied the TrueType face bundled at `public/designcraft/assets/fonts/Salted-Regular.ttf`. The browser editor and compositor load it for the cover lettering. The file retains its original PintassilgoPrints copyright metadata.
 
 ## Fidelity
 
