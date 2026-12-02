@@ -79,6 +79,19 @@ function resolved(template){
  // Checked candidates are already resolved. Keep their exact checked geometry,
  // including headline fitting, through selection, save and reload.
  if(t.reservationLayout?.signature===signature)return t;
+ if(t.kind==='story'&&t.reservationLayout?.reservationOnly){
+  // Measured editorial regions already flow around the reservation. Replacing
+  // the artwork must not run the automatic frame transformation over them.
+  const {sourceSlots}=t.reservationLayout;
+  const intersects=([x,y,r,b],[a,c,d,e])=>x<d&&r>a&&y<e&&b>c;
+  const editorial=sourceSlots.filter(slot=>slot.enabled!==false&&['headline','byline','body','caption','photo'].includes(slot.role));
+  if(blocks.some(block=>editorial.some(slot=>intersects(block.rect,slot.rect))))
+   throw Error('Move the reservation clear of the saved article frames, or choose a layout that can reflow around it.');
+  t.slots=[...copy(sourceSlots),...blocks.flatMap(blockSlots)];
+  t.reservationLayout.signature=signature;
+  assertUniqueSlots(t);
+  return t;
+ }
  if(t.reservationLayout)t=unresolved(t);
  if(t.source&&blocks.length)throw Error('This source page keeps its measured frames and reservations. Remove added pieces, or choose a general story recipe to arrange new reservations.');
  if(t.kind==='story'&&blocks.length){
