@@ -131,6 +131,22 @@ test("the fixture issue compiles to a booklet with live cover references in the 
   expect(new TextDecoder().decode(artifacts.pdf.subarray(0, 5))).toBe("%PDF-");
 }, 120000);
 
+test("a Helvetica Neue body frame can keep a macron using its configured glyph fallback", async () => {
+  const template = structuredClone(library.templates.find((item: any) => item.id === "ote-2025-story-1-none-compact"));
+  const original = "Māori students shared their experience.";
+  const issue = { ...fixture, articles: [{ id: "accent-test", title: "Student Voices", author: "A writer", body: original, photos: [] }] };
+  for (const slot of template.slots.filter((slot: any) => slot.role === "body")) {
+    slot.style = { fontFamily: "Helvetica Neue", fontStyle: "Regular", size: 12, leading: 14.5 };
+    slot.glyphFallbacks = { ā: { fontFamily: "Helvetica Neue", fontStyle: "Medium" } };
+  }
+  const built = await pages.buildPage({ library, template, issue, articleIds: ["accent-test"], markdownit, loadMedia });
+  const { artifacts } = await pages.compilePage(built, { executor, fonts, JSZip });
+  expect(artifacts.preflight.errors).toBe(0);
+  const zip = await JSZip.loadAsync(artifacts.native);
+  const native = JSON.parse(await zip.file("document.json")!.async("string"));
+  expect(Object.values<any>(native.stories).some((story) => story.text === original)).toBe(true);
+}, 60000);
+
 test("an unplaced story blocks a strict compile by title, and a draft can proof the rest", async () => {
   const issue = structuredClone(fixture);
   issue.articles.push({ id: "held-back", title: "Held back story", body: "Copy", author: "A", photos: [] });

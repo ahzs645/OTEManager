@@ -271,6 +271,18 @@ export async function buildPage(options) {
         if (span.attrs) add('type.char', { attrs: span.attrs });
         if (span.kind === 'link') add('hyperlink.create', { url: span.url });
       }
+      if (slot?.glyphFallbacks) {
+        let offset = 0;
+        for (const character of text) {
+          const end = offset + utf8Length(character);
+          const fallback = Object.hasOwn(slot.glyphFallbacks, character) && slot.glyphFallbacks[character];
+          if (fallback) {
+            add('text.select', { story: ref(index, 'story'), anchor: offset, focus: end });
+            add('type.char', { attrs: { fontFamily: fallback.fontFamily, fontStyle: fallback.fontStyle } });
+          }
+          offset = end;
+        }
+      }
     }
     if (slot) labelFrame(index, slot, article);
     return index;
