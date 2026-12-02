@@ -203,6 +203,7 @@ export default defineSchema({
     photoNumber: v.union(v.number(), v.null()),
     // Optional so rows written before this field existed stay valid.
     includeInExport: v.optional(v.union(v.boolean(), v.null())),
+    byAnotherCreator: v.optional(v.boolean()),
     createdAt: v.number(),
   })
     .index("by_legacy_id", ["id"])

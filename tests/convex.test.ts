@@ -225,7 +225,7 @@ test("keeps a shared file until its last attachment is deleted", async () => {
   ).toBeNull();
 });
 
-test("photos are included in exports by default and the selection can be changed", async () => {
+test("export selection and creator status can be set independently for existing photos", async () => {
   const { t, write, read } = setup();
   const { articleId } = await write("createArticle", input());
   const photo = (name: string) => ({
@@ -237,6 +237,7 @@ test("photos are included in exports by default and the selection can be changed
   });
   const { attachment } = await write("addAttachment", photo("new.jpg"));
   expect(attachment.includeInExport).toBe(true);
+  expect(attachment.byAnotherCreator).toBe(false);
   // Rows written before the flag existed have no value at all
   await t.run((ctx) =>
     ctx.db.insert("attachments", {
@@ -253,13 +254,23 @@ test("photos are included in exports by default and the selection can be changed
     attachmentIds: [attachment.id, "legacy-photo"],
     includeInExport: false,
   });
+  const attribution = { attachmentId: "legacy-photo", byAnotherCreator: true };
+  await write("setAttachmentByAnotherCreator", attribution);
+  await write("updateAttachmentCaption", {
+    attachmentId: attribution.attachmentId,
+    caption: "Illustration for the article",
+  });
   const { article } = await read("getArticleById", { id: articleId });
-  expect(
-    article.attachments.map((a: any) => [a.fileName, a.includeInExport]),
-  ).toEqual([
-    ["new.jpg", false],
-    ["legacy.jpg", false],
+  expect(article.attachments).toMatchObject([
+    { fileName: "new.jpg", includeInExport: false, byAnotherCreator: false },
+    {
+      fileName: "legacy.jpg", includeInExport: false, byAnotherCreator: true,
+      caption: "Illustration for the article",
+    },
   ]);
+  await write("setAttachmentByAnotherCreator", { ...attribution, byAnotherCreator: false });
+  const refreshed = await read("getArticleById", { id: articleId });
+  expect(refreshed.article.attachments[1].byAnotherCreator).toBe(false);
 });
 
 test("recent submissions follow the submission date, not the import date", async () => {

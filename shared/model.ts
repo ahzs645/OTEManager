@@ -99,6 +99,8 @@ export interface Attachments {
   photoNumber: number | null;
   /** Whether a photo goes into issue and WordPress exports. Null on older rows means included. */
   includeInExport: boolean | null;
+  /** Marks an image made by someone other than the article author. */
+  byAnotherCreator?: boolean;
   createdAt: Date;
 }
 
@@ -352,6 +354,7 @@ export const recordDefaults: Record<TableName, Record<string, unknown>> = {
     caption: null,
     photoNumber: null,
     includeInExport: true,
+    byAnotherCreator: false,
     createdAt: "$now",
   },
   articleNotes: {
@@ -765,6 +768,11 @@ export const recordFields = {
     includeInExport: {
       kind: "boolean",
       nullable: true,
+      enum: null,
+    },
+    byAnotherCreator: {
+      kind: "boolean",
+      nullable: false,
       enum: null,
     },
     createdAt: {

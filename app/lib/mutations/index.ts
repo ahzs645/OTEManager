@@ -23,6 +23,7 @@ export {
   toggleArticleFeatured,
   deleteArticle,
   updateAttachmentCaption,
+  setAttachmentByAnotherCreator,
   setAttachmentsIncludeInExport,
   deleteAttachment,
   updateArticleIssue,

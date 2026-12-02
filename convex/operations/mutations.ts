@@ -280,6 +280,29 @@ export const mutations = {
     await syncIssueStudioArticle(s, attachment.articleId);
     return success;
   },
+  async setAttachmentByAnotherCreator(
+    s: Store,
+    data: { attachmentId: string; byAnotherCreator: boolean },
+  ) {
+    if (
+      typeof data?.attachmentId !== "string" ||
+      !data.attachmentId ||
+      typeof data.byAnotherCreator !== "boolean"
+    ) {
+      throw new Error("An attachment ID and creator flag are required");
+    }
+    const attachment = await s.require("attachments", data.attachmentId);
+    if (
+      attachment.attachmentType !== "photo" &&
+      attachment.attachmentType !== "graphic"
+    ) {
+      throw new Error("Creator status is only available for images");
+    }
+    await s.patch("attachments", attachment.id, {
+      byAnotherCreator: data.byAnotherCreator,
+    });
+    return success;
+  },
   async setAttachmentsIncludeInExport(
     s: Store,
     data: { attachmentIds: string[]; includeInExport: boolean },

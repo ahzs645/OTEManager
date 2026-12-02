@@ -6,6 +6,7 @@ import { fileUrl } from '~/lib/files'
 import {
   updateAttachmentCaption,
   deleteAttachment,
+  setAttachmentByAnotherCreator,
   setAttachmentsIncludeInExport,
 } from '~/lib/mutations'
 import { CaptionModal, type CaptionSetup } from './CaptionModal'
@@ -17,6 +18,7 @@ interface Photo {
   photoNumber: number | null
   caption: string | null
   includeInExport?: boolean | null
+  byAnotherCreator?: boolean
 }
 
 // Photos predating the export selection have no flag and count as selected
@@ -27,6 +29,11 @@ interface PhotoGalleryProps {
   articleId: string
   captionSetup: CaptionSetup
   getArticleText?: () => string
+}
+
+interface CreatorUpdate {
+  checked: boolean
+  status: 'saving' | 'saved' | 'error'
 }
 
 export function PhotoGallery({ photos, articleId, captionSetup, getArticleText }: PhotoGalleryProps) {
@@ -43,6 +50,7 @@ export function PhotoGallery({ photos, articleId, captionSetup, getArticleText }
   const [isDragOver, setIsDragOver] = useState(false)
   const [isDeleting, setIsDeleting] = useState<string | null>(null)
   const [localPhotos, setLocalPhotos] = useState(photos)
+  const [creatorUpdates, setCreatorUpdates] = useState<Record<string, CreatorUpdate>>({})
   const fileInputRef = useRef<HTMLInputElement>(null)
   const router = useRouter()
 
@@ -84,6 +92,24 @@ export function PhotoGallery({ photos, articleId, captionSetup, getArticleText }
       console.error('Failed to update export selection:', error)
       setLocalPhotos(previous)
       alert('Failed to update export selection')
+    }
+  }
+
+  const updatePhotoCreator = async (photo: Photo, checked: boolean) => {
+    const attachmentId = photo.id
+    const previous = creatorUpdates[attachmentId]?.checked ?? (photo.byAnotherCreator === true)
+    setCreatorUpdates((updates) => ({ ...updates, [attachmentId]: { checked, status: 'saving' } }))
+    try {
+      const result = await setAttachmentByAnotherCreator({
+        data: { attachmentId, byAnotherCreator: checked },
+      })
+      if (!result.success) throw new Error(result.error)
+      setCreatorUpdates((updates) => ({ ...updates, [attachmentId]: { checked, status: 'saved' } }))
+    } catch (error) {
+      console.error('Failed to update photo creator status:', error)
+      setCreatorUpdates((updates) => ({
+        ...updates, [attachmentId]: { checked: previous, status: 'error' },
+      }))
     }
   }
 
@@ -293,6 +319,9 @@ export function PhotoGallery({ photos, articleId, captionSetup, getArticleText }
         <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
           {localPhotos.map((photo) => {
             const selected = isSelectedForExport(photo)
+            const name = photo.photoNumber ? `Photo ${photo.photoNumber}` : photo.originalFileName
+            const creatorUpdate = creatorUpdates[photo.id]
+            const byAnotherCreator = creatorUpdate?.checked ?? (photo.byAnotherCreator === true)
             return (
             <div
               key={photo.id}
@@ -344,8 +373,31 @@ export function PhotoGallery({ photos, articleId, captionSetup, getArticleText }
                   style={{ color: 'var(--fg-default)' }}
                   title={photo.originalFileName}
                 >
-                  {photo.photoNumber ? `Photo ${photo.photoNumber}` : photo.originalFileName}
+                  {name}
                 </p>
+                <label
+                  className="mt-1.5 inline-flex items-start gap-1.5 rounded px-1.5 py-1 text-xs cursor-pointer"
+                  style={{
+                    background: byAnotherCreator ? 'var(--accent-subtle)' : 'transparent',
+                    color: byAnotherCreator ? 'var(--fg-default)' : 'var(--fg-muted)',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    className="mt-px shrink-0"
+                    aria-label={`By another creator for ${name}`}
+                    checked={byAnotherCreator}
+                    disabled={creatorUpdate?.status === 'saving'}
+                    onChange={(event) => updatePhotoCreator(photo, event.target.checked)}
+                    style={{ accentColor: 'var(--accent)' }}
+                  />
+                  By another creator
+                </label>
+                {creatorUpdate?.status === 'error' && (
+                  <p className="mt-1 text-xs" role="alert" style={{ color: 'var(--status-error)' }}>
+                    Couldn’t save the creator flag. Try again.
+                  </p>
+                )}
                 {/* Caption */}
                 <div className="mt-1 flex items-start gap-1">
                   {photo.caption ? (
