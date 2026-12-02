@@ -137,7 +137,7 @@ test("a Helvetica Neue body frame can keep a macron using its configured glyph f
   const issue = { ...fixture, articles: [{ id: "accent-test", title: "Student Voices", author: "A writer", body: original, photos: [] }] };
   for (const slot of template.slots.filter((slot: any) => slot.role === "body")) {
     slot.style = { fontFamily: "Helvetica Neue", fontStyle: "Regular", size: 12, leading: 14.5 };
-    slot.glyphFallbacks = { ā: { fontFamily: "Helvetica Neue", fontStyle: "Medium" } };
+    slot.glyphFallbacks = { "U+0101": { fontFamily: "Helvetica Neue", fontStyle: "Medium" } };
   }
   const built = await pages.buildPage({ library, template, issue, articleIds: ["accent-test"], markdownit, loadMedia });
   const { artifacts } = await pages.compilePage(built, { executor, fonts, JSZip });

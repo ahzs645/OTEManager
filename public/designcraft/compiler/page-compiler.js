@@ -275,7 +275,10 @@ export async function buildPage(options) {
         let offset = 0;
         for (const character of text) {
           const end = offset + utf8Length(character);
-          const fallback = Object.hasOwn(slot.glyphFallbacks, character) && slot.glyphFallbacks[character];
+          // Saved plans use ASCII keys in Convex. Standalone recipes may use literal glyphs.
+          const codePoint = 'U+' + character.codePointAt(0).toString(16).toUpperCase().padStart(4, '0');
+          const fallbackKey = Object.hasOwn(slot.glyphFallbacks, codePoint) ? codePoint : character;
+          const fallback = Object.hasOwn(slot.glyphFallbacks, fallbackKey) && slot.glyphFallbacks[fallbackKey];
           if (fallback) {
             add('text.select', { story: ref(index, 'story'), anchor: offset, focus: end });
             add('type.char', { attrs: { fontFamily: fallback.fontFamily, fontStyle: fallback.fontStyle } });
