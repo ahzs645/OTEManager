@@ -25,6 +25,7 @@ import type {
   IssueStudioState,
   IssueStudioReservation,
 } from "../../shared/issue-studio";
+import { moveIssueAd, suggestAdPages } from "../../shared/issue-studio-ad-placement";
 import studioCss from "../components/issue-studio/studio.css?url";
 import workspaceCss from "../components/designcraft/workspace.css?url";
 
@@ -80,6 +81,34 @@ const reservationFootprints = {
 } as const;
 const copyState = (state: IssueStudioState): IssueStudioState =>
   JSON.parse(JSON.stringify(state));
+
+function AdPageChoices({state, reservation, onMove}: {
+  state: IssueStudioState;
+  reservation: IssueStudioReservation;
+  onMove: (page: number) => void;
+}) {
+  const [selection, setSelection] = useState<number>();
+  const choices = suggestAdPages(state, reservation);
+  const selected = choices.find(choice => choice.pageNumber === selection) ?? choices[0];
+  if (!selected) return null;
+  return (
+    <div>
+      <label className="studio-field">
+        Find room for this ad
+        <select value={selected.pageNumber} onChange={event => setSelection(Number(event.target.value))}>
+          {choices.map(choice => (
+            <option key={choice.pageNumber} value={choice.pageNumber}>
+              Page {choice.pageNumber} · {Math.round(choice.retained * 100)}% of text-frame area kept
+            </option>
+          ))}
+        </select>
+      </label>
+      <button className="btn btn-secondary" onClick={() => onMove(selected.pageNumber)}>
+        Move to page {selected.pageNumber}
+      </button>
+    </div>
+  );
+}
 
 function IssueStudio() {
   const [initial, setInitial] = useState<StudioView | null>(null);
@@ -1020,6 +1049,22 @@ export function IssueStudioEditor({
                     <X size={14} />
                   </button>
                 </div>
+                {!designerOpen && !reservation.locked && view.state.reservations.find(item => item.id === reservation.id)?.locked && (
+                  <p className="studio-muted">Save the unlocked reservation to choose another page.</p>
+                )}
+                {!designerOpen && !view.state.reservations.find(item => item.id === reservation.id)?.locked && (
+                  <AdPageChoices
+                    state={state}
+                    reservation={reservation}
+                    onMove={number => {
+                      const next = moveIssueAd(state, reservation.id, number);
+                      if (!next) return;
+                      change(() => next);
+                      setSelectedPage(number);
+                      setNotice("Ad moved. Save the issue and compose a new proof to check text fit.");
+                    }}
+                  />
+                )}
                 <label className="studio-field">
                   Placeholder label
                   <input

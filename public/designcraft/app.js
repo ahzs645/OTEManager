@@ -3,6 +3,11 @@ const $=id=>document.getElementById(id), NS='http://www.w3.org/2000/svg';
 const copy=v=>JSON.parse(JSON.stringify(v));
 const recipeShellArgument=value=>"'"+String(value).replaceAll("'","'\\''")+"'";
 let library,documents,selected,limit=16,blocks=[],sharedFields={},assignments=['demo-1','demo-2','demo-3'];
+let photoCaptionTools;
+import('./compiler/photo-caption.js').then(module=>{
+ photoCaptionTools=module;
+ if(selected)renderPage();
+});
 let issue={schemaVersion:'ote.designcraft.issue.v1',issue:{id:'demo',volume:32,number:1,date:'2025-09-12',year:2025,title:'Illustrative issue'},articles:[
  {id:'demo-1',title:'The spaces we share',author:'Illustrative author',body:'A campus newspaper makes room for the conversations around us. This illustrative copy is ready to be replaced by a real OTEManager article. Import an issue to keep the complete source text and photographs together.',photos:[]},
  {id:'demo-2',title:'A new perspective on campus',author:'Illustrative author',body:'This second story demonstrates how a page balances two articles. The original body is saved without shortening it. Native composition checks whether the chosen space is large enough.',photos:[]},
@@ -127,13 +132,22 @@ function resolved(template){
  return t;
 }
 function draw(t,mini=false){
+ const photoTextRects=new Map();
+ if(!mini&&photoCaptionTools)for(const slot of t.slots.filter(s=>s.role==='photo'&&s.captionClose&&s.enabled!==false)){
+  const photo=articles()[slot.articleIndex??0]?.photos?.[slotPhotoIndex(t,slot)];
+  const url=slot.asset?mediaPreviewUrl(slot.asset):urls.get(photo?.path);
+  if(!url)continue;
+  const size=imageSize(url);
+  for(const [id,rect] of photoCaptionTools.closePhotoText(slot,t.slots,size?{width:size[0],height:size[1]}:null,photo))photoTextRects.set(id,rect);
+ }
  const svg=el('svg',{viewBox:'0 0 756 792',role:'img','aria-label':t.name});svg.append(el('rect',{x:0,y:0,width:756,height:792,fill:'#fffefa'}));if(t.border)svg.append(el('rect',{x:30,y:30,width:696,height:732,fill:'none',stroke:'#28624f','stroke-width':3}));
  const issueRule=t.kind==='cover'&&t.art==='cover'&&!t.sourceCover?library.designs?.[t.design]?.coverIssueRule:null;
  if(issueRule&&!mini){
   const {x1,x2,y,weight,dash}=issueRule;
   svg.append(el('line',{x1,x2,y1:y,y2:y,stroke:'#292929','stroke-width':weight,'stroke-dasharray':dash}));
  }
- for(const s of t.slots){const [x,y,r,b]=s.rect;if(s.role==='wrap'||![x,y,r,b].every(Number.isFinite)||r<=x||b<=y)continue;const a=articles()[s.articleIndex],p=a?.photos?.[slotPhotoIndex(t,s)],logo=s.asset?.includes('logo');const url=logo?(s.asset.endsWith('.pdf')?'assets/ote-stacked-logo.png':mediaPreviewUrl(s.asset)):s.id==='cover-photo'?(heroMime==='application/pdf'?mediaPreviewUrl(s.previewAsset||issue.layoutPlan?.cover?.photoPreviewPath):heroUrl||s.previewAsset||(heroPath?mediaPreviewUrl(heroPath):null)):s.previewAsset?mediaPreviewUrl(s.previewAsset):s.asset&&!s.asset.endsWith('.pdf')?mediaPreviewUrl(s.asset):p?urls.get(p.path):null;
+ for(const source of t.slots){const s=photoTextRects.has(source.id)?{...source,rect:photoTextRects.get(source.id)}:source;
+  const [x,y,r,b]=s.rect;if(s.enabled===false||s.role==='wrap'||![x,y,r,b].every(Number.isFinite)||r<=x||b<=y)continue;const a=articles()[s.articleIndex],p=a?.photos?.[slotPhotoIndex(t,s)],logo=s.asset?.includes('logo');const url=logo?(s.asset.endsWith('.pdf')?'assets/ote-stacked-logo.png':mediaPreviewUrl(s.asset)):s.id==='cover-photo'?(heroMime==='application/pdf'?mediaPreviewUrl(s.previewAsset||issue.layoutPlan?.cover?.photoPreviewPath):heroUrl||s.previewAsset||(heroPath?mediaPreviewUrl(heroPath):null)):s.previewAsset?mediaPreviewUrl(s.previewAsset):s.asset&&!s.asset.endsWith('.pdf')?mediaPreviewUrl(s.asset):p?urls.get(p.path):null;
   if(s.side&&s.side!==(Number($('page-number').value)%2===0?'left':'right'))continue;
   // Headlines measured by Pretext (pretext-fit.js) are drawn with their real line breaks and face.
   const exact=!mini&&s.role==='headline'&&t.pretextLines?.[s.id];

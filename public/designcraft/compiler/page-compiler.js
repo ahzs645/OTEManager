@@ -9,6 +9,8 @@ import { composeSource, utf8Length } from './markdown-story.js';
 import { resolveCover, resolveFields } from './cover-fields.js';
 import { IDENTITY, clone, deepEqual, interchangeMetadata, readNative, sha256Hex, textFrames, writeNative } from './native-doc.js';
 import { pageBindings, structuredContent } from './structured-content.js';
+import { imageSize } from './photo-fit.js';
+import { closePhotoText } from './photo-caption.js';
 
 export const LIBRARY_SCHEMA = 'ote.designcraft.templates.v1';
 export const ISSUE_SCHEMA = 'ote.designcraft.issue.v1';
@@ -233,6 +235,18 @@ export async function buildPage(options) {
     });
   }
   if (family) template = resolveFields(template, issue, family);
+  if (template.slots.some(slot => slot.role === 'photo' && slot.captionClose)) {
+    template = clone(template);
+    const rectangles = new Map();
+    for (const slot of template.slots.filter(slot => slot.role === 'photo' && slot.captionClose && slot.enabled !== false)) {
+      const photo = articles[slot.articleIndex ?? 0]?.photos?.[slot.photoIndex ?? 0];
+      const path = slot.asset ?? photo?.path;
+      if (!path) continue;
+      const media = slot.fit === 'contain' ? await loadMedia({ root: slot.asset && slot.assetRoot !== 'issue' ? 'library' : 'issue', path }) : null;
+      for (const [id, rect] of closePhotoText(slot, template.slots, media ? imageSize(media) : null, photo)) rectangles.set(id, rect);
+    }
+    for (const slot of template.slots) if (rectangles.has(slot.id)) slot.rect = rectangles.get(slot.id);
+  }
   const bindings = pageBindings(issue, pageId, pageNumber);
   const section = bindings.section ?? template.section ?? null;
   if (section && (typeof section !== 'object' || !/^[A-Z]$/.test(section.code) || section.label !== undefined && typeof section.label !== 'string')) throw new Error('A page section needs a single uppercase code and an optional text label');

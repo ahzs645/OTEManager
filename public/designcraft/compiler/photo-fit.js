@@ -110,7 +110,14 @@ export function assignPhotos(template, order, sizes) {
       slot.photoIndex = best;
       free.splice(free.indexOf(best), 1);
     }
-    for (const slot of slots) { const caption = captionFor(fitted, slot); if (caption) caption.photoIndex = slot.photoIndex; }
+    for (const slot of slots) {
+      const linked = fitted.slots.filter(caption => caption.role === 'caption' && caption.photoSlotId === slot.id);
+      if (linked.length) for (const caption of linked) caption.photoIndex = slot.photoIndex;
+      else {
+        const caption = captionFor(fitted, slot);
+        if (caption) caption.photoIndex = slot.photoIndex;
+      }
+    }
   });
   return fitted;
 }

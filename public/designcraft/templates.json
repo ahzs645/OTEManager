@@ -131,6 +131,7 @@
         {
           "id": "lead-photo",
           "role": "photo",
+          "captionClose": true,
           "articleIndex": 0,
           "rect": [50, 154, 372, 315],
           "photoIndex": 0,
@@ -175,6 +176,7 @@
         {
           "id": "second-photo",
           "role": "photo",
+          "captionClose": true,
           "articleIndex": 0,
           "rect": [386, 154, 707, 315],
           "photoIndex": 1,
@@ -343,6 +345,7 @@
         {
           "id": "lead-photo",
           "role": "photo",
+          "captionClose": true,
           "articleIndex": 0,
           "rect": [50, 155, 242, 381],
           "photoIndex": 0,
@@ -387,6 +390,7 @@
         {
           "id": "side-photo",
           "role": "photo",
+          "captionClose": true,
           "articleIndex": 0,
           "rect": [50, 423, 242, 592],
           "photoIndex": 1,
@@ -431,6 +435,7 @@
         {
           "id": "lower-photo-left",
           "role": "photo",
+          "captionClose": true,
           "articleIndex": 0,
           "rect": [50, 644, 141, 691],
           "photoIndex": 2,
@@ -475,6 +480,7 @@
         {
           "id": "lower-photo-right",
           "role": "photo",
+          "captionClose": true,
           "articleIndex": 0,
           "rect": [150, 644, 242, 691],
           "photoIndex": 3,

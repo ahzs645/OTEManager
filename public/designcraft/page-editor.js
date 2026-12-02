@@ -134,11 +134,35 @@ function renderSlotEditor(){
   if(!photos.length)picker.append(editorNode('option',{value:''},'This article has no imported photographs'));
   photos.forEach((photo,index)=>picker.append(editorNode('option',{value:String(index)},(index+1)+': '+(photo.caption||photo.originalName||photo.fileName||photo.path))));
   picker.value=String(slot.photoIndex||0);picker.disabled=!photos.length;
-  picker.onchange=()=>{
-   const before=slot.photoIndex||0;slot.photoIndex=Number(picker.value);
-   for(const caption of selected.slots)if(caption.role==='caption'&&caption.articleIndex===slot.articleIndex&&(caption.photoSlotId ? caption.photoSlotId===slot.id : (caption.photoIndex||0)===before))caption.photoIndex=slot.photoIndex;
-   renderPage();
-  };editorLabel(parent,'Article photograph',picker);
+  const linked=selected.slots.filter(caption=>caption.role==='caption'&&caption.articleIndex===slot.articleIndex&&
+   (caption.photoSlotId?caption.photoSlotId===slot.id:(caption.photoIndex||0)===(slot.photoIndex||0)));
+  const choosePhoto=(index,focusSelector)=>{
+   slot.photoIndex=index;
+   for(const caption of linked)caption.photoIndex=index;
+   renderPage();renderSlotEditor();
+   document.querySelector(focusSelector)?.focus();
+  };
+  picker.onchange=()=>choosePhoto(Number(picker.value),'#editor-photo');
+  editorLabel(parent,'Article photograph',picker);
+  if(photos.length>1){
+   const gallery=editorNode('div',{className:'article-photo-choices',role:'group','aria-label':'Available article photos'});
+   photos.forEach((photo,index)=>{
+    const url=urls.get(photo.path);if(!url)return;
+    const label=photo.captionText||photo.caption||photo.originalName||'Image '+(index+1);
+    const button=editorNode('button',{type:'button','data-photo-index':String(index),'aria-label':label,'aria-pressed':index===(slot.photoIndex||0)});
+    button.append(editorNode('img',{src:url,alt:'',loading:'lazy'}));
+    button.onclick=()=>choosePhoto(index,'[data-photo-index="'+index+'"]');
+    gallery.append(button);
+   });
+   parent.append(gallery);
+  }
+  for(const [part,label] of [['caption','Show caption'],['credit','Show credit']]){
+   const item=linked.find(caption=>(caption.captionPart??'caption')===part);
+   if(!item)continue;
+   const toggle=editorNode('input',{type:'checkbox',checked:item.enabled!==false});
+   toggle.onchange=()=>{item.enabled=toggle.checked;renderPage();};
+   editorLabel(parent,label,toggle);
+  }
  }
  if(slot.role==='photo'||slot.asset)editorImageControls(parent,slot,'editor-image');
  if(slot.role==='ad'||slot.role==='piece')editorAssetControl(parent,slot,'frame artwork');
