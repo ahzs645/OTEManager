@@ -17,6 +17,13 @@ export const Route = createFileRoute('/utilities/')({
 
 const utilities = [
   {
+    id: 'article-documents',
+    path: '/utilities/article-documents',
+    title: 'Import article text from Word',
+    description: 'Fill empty article bodies from attached Word documents',
+    icon: Files,
+  },
+  {
     id: 'source-archive',
     path: '/utilities/source-archive',
     title: 'Original issue archive',

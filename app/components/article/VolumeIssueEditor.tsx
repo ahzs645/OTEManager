@@ -4,18 +4,7 @@ import { ChevronDown } from 'lucide-react'
 import { LoadingSpinner } from '~/components/Layout'
 import { updateArticleIssue } from '~/lib/mutations'
 import { useTrackUnsaved } from './UnsavedChangesContext'
-
-type VolumeWithIssues = {
-  id: string
-  volumeNumber: number
-  year: number | null
-  issues: Array<{
-    id: string
-    issueNumber: number
-    title: string | null
-    releaseDate: Date | null
-  }>
-}
+import { publicationShortcuts, type VolumeWithIssues } from '../../../shared/publication-shortcuts'
 
 type CurrentIssue = {
   id: string
@@ -51,16 +40,44 @@ export function VolumeIssueEditor({
   const [selectedVolumeId, setSelectedVolumeId] = useState<string>(initialVolumeId)
   const [selectedIssueId, setSelectedIssueId] = useState<string>(currentIssueId || '')
   const [isSaving, setIsSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
   const [savedIssueId, setSavedIssueId] = useState<string>(currentIssueId || '')
 
   const selectedVolume = volumes.find((v) => v.id === selectedVolumeId)
   const availableIssues = selectedVolume?.issues || []
   const hasChanges = selectedIssueId !== savedIssueId
+  const { latest, newest } = publicationShortcuts(volumes)
+  const shortcutOptions = [
+    ['latest', 'Latest in series', latest],
+    ['newest', 'Most recently created', newest],
+  ] as const
+  const volumeOptions = (
+    <>
+      <option value="">Select volume...</option>
+      {shortcutOptions.map(([key, label, target]) => target && (
+        <option key={key} value={key}>
+          {label} (Vol. {target.volume.volumeNumber}, Issue {target.issue.issueNumber})
+        </option>
+      ))}
+      {volumes.map((volume) => (
+        <option key={volume.id} value={volume.id}>
+          Volume {volume.volumeNumber}
+          {volume.year ? ` (${volume.year})` : ''}
+        </option>
+      ))}
+    </>
+  )
 
   // Track unsaved changes globally
   useTrackUnsaved('publication', 'Publication', hasChanges)
 
   const handleVolumeChange = (volumeId: string) => {
+    const shortcut = shortcutOptions.find(([key]) => key === volumeId)?.[2]
+    if (shortcut) {
+      void saveIssue(shortcut.issue.id, shortcut.volume.id)
+      return
+    }
+    setSaveError('')
     setSelectedVolumeId(volumeId)
     setSelectedIssueId('')
   }
@@ -73,7 +90,11 @@ export function VolumeIssueEditor({
     }
   }
 
-  const saveIssue = async (issueId: string) => {
+  const saveIssue = async (issueId: string, volumeId = selectedVolumeId) => {
+    setSelectedVolumeId(volumeId)
+    setSelectedIssueId(issueId)
+    setSaveError('')
+    if (issueId === savedIssueId) return
     setIsSaving(true)
     try {
       const result = await updateArticleIssue({
@@ -85,7 +106,7 @@ export function VolumeIssueEditor({
       if (result.success) {
         setSavedIssueId(issueId)
         // Build the new issue object for the callback
-        const volume = volumes.find((v) => v.id === selectedVolumeId)
+        const volume = volumes.find((v) => v.id === volumeId)
         if (issueId && volume) {
           const issue = volume.issues.find((i) => i.id === issueId)
           if (issue) {
@@ -102,35 +123,17 @@ export function VolumeIssueEditor({
         } else {
           onSave?.(null)
         }
-      }
+      } else throw new Error(result.error)
     } catch (error) {
-      console.error('Failed to save publication info:', error)
+      setSelectedVolumeId(currentIssue?.volume.id ?? '')
+      setSelectedIssueId(savedIssueId)
+      setSaveError(error instanceof Error ? error.message : 'Could not save publication assignment.')
     } finally {
       setIsSaving(false)
     }
   }
 
-  const handleClear = async () => {
-    setIsSaving(true)
-    try {
-      const result = await updateArticleIssue({
-        data: {
-          articleId,
-          issueId: null,
-        },
-      })
-      if (result.success) {
-        setSelectedVolumeId('')
-        setSelectedIssueId('')
-        setSavedIssueId('')
-        onSave?.(null)
-      }
-    } catch (error) {
-      console.error('Failed to clear publication info:', error)
-    } finally {
-      setIsSaving(false)
-    }
-  }
+  const handleClear = () => saveIssue('', '')
 
   // No volumes message
   if (volumes.length === 0) {
@@ -178,18 +181,14 @@ export function VolumeIssueEditor({
         {/* Volume Dropdown */}
         <div className="relative">
           <select
+            aria-label="Volume or issue shortcut"
             value={selectedVolumeId}
             onChange={(e) => handleVolumeChange(e.target.value)}
+            disabled={isSaving}
             className="select-trigger pr-7 text-sm"
             style={{ minWidth: '130px', padding: '0.35rem 0.5rem' }}
           >
-            <option value="">Select volume...</option>
-            {volumes.map((volume) => (
-              <option key={volume.id} value={volume.id}>
-                Volume {volume.volumeNumber}
-                {volume.year ? ` (${volume.year})` : ''}
-              </option>
-            ))}
+            {volumeOptions}
           </select>
           <ChevronDown
             className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 pointer-events-none"
@@ -201,11 +200,12 @@ export function VolumeIssueEditor({
         {selectedVolumeId && (
           <div className="relative">
             <select
+              aria-label="Issue"
               value={selectedIssueId}
               onChange={(e) => handleIssueChange(e.target.value)}
               className="select-trigger pr-7 text-sm"
               style={{ minWidth: '120px', padding: '0.35rem 0.5rem' }}
-              disabled={availableIssues.length === 0}
+              disabled={isSaving || availableIssues.length === 0}
             >
               <option value="">
                 {availableIssues.length === 0 ? 'No issues' : 'Select issue...'}
@@ -228,6 +228,7 @@ export function VolumeIssueEditor({
         {isSaving && (
           <LoadingSpinner size="sm" />
         )}
+        {saveError && <span className="text-xs" role="alert">{saveError}</span>}
 
         {/* Current assignment + Clear */}
         {currentIssue && !isSaving && (
@@ -258,17 +259,13 @@ export function VolumeIssueEditor({
         </label>
         <div className="relative">
           <select
+            aria-label="Volume or issue shortcut"
             value={selectedVolumeId}
             onChange={(e) => handleVolumeChange(e.target.value)}
+            disabled={isSaving}
             className="select-trigger w-full pr-8"
           >
-            <option value="">Select volume...</option>
-            {volumes.map((volume) => (
-              <option key={volume.id} value={volume.id}>
-                Volume {volume.volumeNumber}
-                {volume.year ? ` (${volume.year})` : ''}
-              </option>
-            ))}
+            {volumeOptions}
           </select>
           <ChevronDown
             className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none"
@@ -288,10 +285,11 @@ export function VolumeIssueEditor({
           </label>
           <div className="relative">
             <select
+              aria-label="Issue"
               value={selectedIssueId}
               onChange={(e) => handleIssueChange(e.target.value)}
               className="select-trigger w-full pr-8"
-              disabled={availableIssues.length === 0}
+              disabled={isSaving || availableIssues.length === 0}
             >
               <option value="">
                 {availableIssues.length === 0 ? 'No issues in this volume' : 'Select issue...'}

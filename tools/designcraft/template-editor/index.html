@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Template editor · Over the Edge</title>
+  <style id="editor-css"></style>
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <p class="brand">OVER THE EDGE</p>
+      <h1>Template editor</h1>
+    </div>
+    <div class="actions">
+      <input id="recipe-file" type="file" accept=".zip,application/zip" hidden>
+      <button id="open" type="button">Open recipe</button>
+      <button id="save" type="button">Save recipe</button>
+    </div>
+  </header>
+  <main>
+    <section class="toolbar" aria-label="Page controls">
+      <label class="template-picker">Template<select id="template"></select></label>
+      <div class="modes" role="group" aria-label="Workspace view">
+        <button id="compare" type="button" aria-pressed="true">Compare</button>
+        <button id="edit" type="button" aria-pressed="false">Edit</button>
+      </div>
+      <button type="button" id="regenerate" class="primary">Regenerate page</button>
+    </section>
+    <div class="result-bar">
+      <p id="status" role="status"></p>
+      <div id="downloads" class="downloads" hidden></div>
+    </div>
+    <div id="workspace" class="workspace">
+      <figure id="reference" class="page">
+        <figcaption id="reference-label"></figcaption>
+        <img id="reference-image" alt="">
+      </figure>
+      <aside id="editor" hidden>
+        <div class="panels" role="group" aria-label="Edit panels">
+          <button id="content-tab" type="button" aria-pressed="true">Article</button>
+          <button id="photos-tab" type="button" aria-pressed="false">Photos</button>
+          <button id="frames-tab" type="button" aria-pressed="false">Frames</button>
+        </div>
+        <fieldset id="fields">
+          <div id="content-panel">
+            <label>Headline<textarea id="headline" rows="2"></textarea></label>
+            <label>Byline<input id="byline" type="text"></label>
+            <div class="field-row">
+              <label>Issue date<input id="date" type="date"></label>
+              <label>Folio<input id="folio" type="number" min="1" max="9999"></label>
+            </div>
+            <label>Article text <small>Markdown</small><textarea id="body" rows="13"></textarea></label>
+          </div>
+          <div id="photos-panel" hidden></div>
+          <div id="frames-panel" hidden>
+            <label>Frame<select id="frame"></select></label>
+            <div class="field-row">
+              <label>X (pt)<input id="frame-x" type="number" min="0" step=".1"></label>
+              <label>Y (pt)<input id="frame-y" type="number" min="0" step=".1"></label>
+              <label>Width (pt)<input id="frame-w" type="number" min=".1" step=".1"></label>
+              <label>Height (pt)<input id="frame-h" type="number" min=".1" step=".1"></label>
+            </div>
+            <p id="frame-help">Frame positions are measured from the top-left corner.</p>
+          </div>
+        </fieldset>
+      </aside>
+      <figure class="page">
+        <figcaption id="proof-label">Regenerated page</figcaption>
+        <img id="proof-image" alt="">
+      </figure>
+    </div>
+  </main>
+  <script id="editor-data" type="application/json"></script>
+  <script id="editor-js"></script>
+</body>
+</html>

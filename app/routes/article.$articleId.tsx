@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { hasPassedApproval } from "../../shared/model";
 import {
   ArrowLeft,
@@ -26,7 +26,6 @@ import {
   updateArticleStatus,
   updateArticle,
   deleteArticle,
-  updateArticleContent,
   updateArticleFeedbackLetter,
 } from "~/lib/mutations";
 import {
@@ -44,6 +43,7 @@ import {
   useTrackUnsaved,
 } from "~/components/article";
 import { stripLeadingTitle } from "../../shared/docx-markdown";
+import type { ContentEditorHandle } from "~/components/article/ContentEditor";
 import { articleDisplayAuthor, articleDisplaySubmitted, readSourceProvenance } from "~/lib/source-archive-display";
 import { SourceProvenancePanel } from "~/components/article/SourceProvenancePanel";
 
@@ -56,22 +56,26 @@ const fetchArticleData = createServerFn({ method: "GET" })
     return articleId;
   })
   .handler(async ({ data }) => {
-    const { query } = await import("../../server/convex");
-    const [article, volumes] = await Promise.all([
+    const [{ query }, { resolveArticleDocumentContent }, { captionSetup }] = await Promise.all([
+      import("../../server/convex"),
+      import("../../server/document-content"),
+      import("../../server/article-caption"),
+    ]);
+    const [articleData, volumes] = await Promise.all([
       query("getArticleById", { id: data }),
       query("getVolumes"),
     ]);
-    return { ...article, ...volumes };
+    const resolved = articleData.article && await resolveArticleDocumentContent(articleData.article);
+    const documentDraft = resolved?.document
+      ? { name: resolved.document.originalFileName, content: resolved.content, error: resolved.documentError }
+      : null;
+    return { ...articleData, ...volumes, documentDraft, captionSetup: captionSetup() };
   });
 
 export const Route = createFileRoute("/article/$articleId")({
   component: ArticleDetailPage,
-  loader: ({ params }) => {
-    if (!params.articleId) {
-      return { article: null, volumes: [] };
-    }
-    return fetchArticleData({ data: params.articleId });
-  },
+  remountDeps: ({ params }) => params.articleId,
+  loader: ({ params }) => fetchArticleData({ data: params.articleId }),
 });
 
 const STATUS_OPTIONS = [
@@ -87,7 +91,7 @@ const STATUS_OPTIONS = [
 ];
 
 function ArticleDetailPage() {
-  const { article: initialArticle, volumes } = Route.useLoaderData();
+  const { article: initialArticle, volumes, documentDraft, captionSetup } = Route.useLoaderData();
   const navigate = useNavigate();
   const router = useRouter();
 
@@ -104,7 +108,8 @@ function ArticleDetailPage() {
   );
 
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
-  const [content, setContent] = useState(initialArticle?.content || "");
+  const content = documentDraft?.content ?? initialArticle?.content ?? "";
+  const contentEditor = useRef<ContentEditorHandle>(null);
   const [feedbackContent, setFeedbackContent] = useState(
     initialArticle?.feedbackLetter || "",
   );
@@ -181,25 +186,14 @@ function ArticleDetailPage() {
     const convertedContent = stripLeadingTitle(converted, articleTitle);
     // Replacing is destructive and auto-saves — confirm when content exists
     if (
-      content.trim() &&
+      (contentEditor.current?.getDraft() ?? content).trim() &&
       !confirm(
         "This will replace the existing article content with the converted document and save immediately. Continue?",
       )
     ) {
       return;
     }
-    setContent(convertedContent);
-    // Auto-save the content
-    try {
-      await updateArticleContent({
-        data: {
-          articleId: article.id,
-          content: convertedContent,
-        },
-      });
-    } catch (error) {
-      console.error("Failed to auto-save content:", error);
-    }
+    await contentEditor.current?.replaceAndSave(convertedContent);
   };
 
   const handleConvertToFeedback = async (convertedContent: string) => {
@@ -314,6 +308,9 @@ function ArticleDetailPage() {
         isDeleting={isDeleting}
         handleDelete={handleDelete}
         content={content}
+        contentEditor={contentEditor}
+        documentDraft={documentDraft}
+        captionSetup={captionSetup}
         feedbackContent={feedbackContent}
         handleConvertToMarkdown={handleConvertToMarkdown}
         handleConvertToFeedback={handleConvertToFeedback}
@@ -349,6 +346,9 @@ function ArticlePageContent({
   isDeleting,
   handleDelete,
   content,
+  contentEditor,
+  documentDraft,
+  captionSetup,
   feedbackContent,
   handleConvertToMarkdown,
   handleConvertToFeedback,
@@ -560,11 +560,13 @@ function ArticlePageContent({
             />
 
             {/* Photos */}
-            <PhotoGallery photos={photos} articleId={article.id} />
+            <PhotoGallery photos={photos} articleId={article.id} captionSetup={captionSetup}
+              getArticleText={() => contentEditor.current?.getDraft() ?? content} />
 
             {/* Article Content */}
             {source && !content?.trim() && <p className="text-sm rounded-lg p-4" style={{ background: "var(--bg-subtle)", color: "var(--fg-muted)" }}>Original article metadata is available. Full article text has not been recovered from the source archive.</p>}
-            <ContentEditor articleId={article.id} initialContent={content} />
+            <ContentEditor ref={contentEditor} articleId={article.id} initialContent={content}
+              initialSavedContent={article.content ?? ""} documentSource={documentDraft} />
 
             {/* Feedback Letter */}
             <FeedbackEditor

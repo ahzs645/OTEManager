@@ -24,6 +24,8 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@milkdown/crepe": "^7.23.1",
+    "@milkdown/kit": "^7.23.1",
     "@tanstack/react-query": "5.62.16",
     "@tanstack/react-router": "^1.166.7",
     "@tanstack/react-start": "^1.166.7",

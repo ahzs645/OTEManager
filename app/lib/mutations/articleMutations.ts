@@ -57,13 +57,7 @@ export const updateArticle = createServerFn({ method: "POST" })
 
 // Update article content (markdown)
 export const updateArticleContent = createServerFn({ method: "POST" })
-  .inputValidator((data: { articleId: string; content: string }) => {
-    console.log(
-      "[updateArticleContent] Validator received:",
-      JSON.stringify(data).slice(0, 200),
-    );
-    return data;
-  })
+  .inputValidator((data: { articleId: string; content: string }) => data)
   .handler(async ({ data }) => {
     const { mutationResult } = await import("../../../server/convex");
     return mutationResult("updateArticleContent", data);

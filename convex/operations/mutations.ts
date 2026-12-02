@@ -233,6 +233,20 @@ export const mutations = {
   async updateArticleContent(s: Store, data: any) {
     return updateArticle(s, data.articleId, { content: data.content });
   },
+  async importArticleDocumentContent(s: Store, data: {
+    articleId: string; attachmentId: string; filePath: string; content: string;
+  }) {
+    const article = await s.get("articles", data.articleId);
+    if (!article || article.content?.trim()) return { success: true as const, imported: false };
+    if (typeof data.content !== "string" || !data.content.trim()) throw new Error("Article text is required");
+    const attachment = await s.get("attachments", data.attachmentId);
+    if (attachment?.articleId !== article.id || attachment.filePath !== data.filePath ||
+        attachment.attachmentType !== "word_document" || !/\.docx$/i.test(attachment.originalFileName)) {
+      throw new Error("The article's Word attachment has changed");
+    }
+    await updateArticle(s, article.id, { content: data.content });
+    return { success: true as const, imported: true };
+  },
   async updateArticleFeedbackLetter(s: Store, data: any) {
     return updateArticle(s, data.articleId, {
       feedbackLetter: data.feedbackLetter,

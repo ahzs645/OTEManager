@@ -33,6 +33,27 @@ const input = (title = "Test article") => ({
   authorSurname: "Writer",
 });
 
+test("document backfill is idempotent and respects edits made before import", async () => {
+  const { write, read } = setup();
+  const { articleId } = await write("createArticle", input());
+  const { articleId: editedId } = await write("createArticle", input("Edited article"));
+  const { attachment } = await write("addAttachment", {
+    articleId, attachmentType: "word_document", fileName: "article.docx",
+    originalFileName: "article.docx", filePath: "articles/one/article.docx",
+    fileSize: 100, mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  });
+  const initial = await read("getArticleDocumentImportPage", { cursor: null });
+  expect(initial.articleIds).toEqual(expect.arrayContaining([articleId, editedId]));
+  await write("updateArticleContent", { articleId: editedId, content: "An editor saved this draft." });
+  const data = { articleId, attachmentId: attachment.id, filePath: attachment.filePath, content: "Text from Word." };
+  expect(await write("importArticleDocumentContent", { ...data, articleId: editedId })).toMatchObject({ imported: false });
+  await expect(write("importArticleDocumentContent", { ...data, filePath: "replaced.docx" })).rejects.toThrow("attachment has changed");
+  expect(await write("importArticleDocumentContent", data)).toMatchObject({ imported: true });
+  expect(await write("importArticleDocumentContent", data)).toMatchObject({ imported: false });
+  expect((await read("getArticleById", { id: editedId })).article.content).toBe("An editor saved this draft.");
+  expect((await read("getArticleById", { id: articleId })).article.content).toBe("Text from Word.");
+});
+
 test("requires the application server secret on reads, writes and file uploads", async () => {
   const { t } = setup();
   await expect(t.query(api.app.health, { secret: "wrong" })).rejects.toThrow(

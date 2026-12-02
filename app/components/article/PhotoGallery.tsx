@@ -8,7 +8,7 @@ import {
   deleteAttachment,
   setAttachmentsIncludeInExport,
 } from '~/lib/mutations'
-import { CaptionModal } from './CaptionModal'
+import { CaptionModal, type CaptionSetup } from './CaptionModal'
 
 interface Photo {
   id: string
@@ -25,9 +25,11 @@ const isSelectedForExport = (photo: Photo) => photo.includeInExport !== false
 interface PhotoGalleryProps {
   photos: Photo[]
   articleId: string
+  captionSetup: CaptionSetup
+  getArticleText?: () => string
 }
 
-export function PhotoGallery({ photos, articleId }: PhotoGalleryProps) {
+export function PhotoGallery({ photos, articleId, captionSetup, getArticleText }: PhotoGalleryProps) {
   const [editingCaption, setEditingCaption] = useState<{
     id: string
     name: string
@@ -36,6 +38,7 @@ export function PhotoGallery({ photos, articleId }: PhotoGalleryProps) {
   } | null>(null)
   const [captionText, setCaptionText] = useState('')
   const [isSavingCaption, setIsSavingCaption] = useState(false)
+  const [captionSaveError, setCaptionSaveError] = useState('')
   const [isUploading, setIsUploading] = useState(false)
   const [isDragOver, setIsDragOver] = useState(false)
   const [isDeleting, setIsDeleting] = useState<string | null>(null)
@@ -161,6 +164,7 @@ export function PhotoGallery({ photos, articleId }: PhotoGalleryProps) {
   }
 
   const openCaptionModal = (photo: Photo) => {
+    setCaptionSaveError('')
     setEditingCaption({
       id: photo.id,
       name: photo.photoNumber ? `Photo ${photo.photoNumber}` : photo.originalFileName,
@@ -178,8 +182,10 @@ export function PhotoGallery({ photos, articleId }: PhotoGalleryProps) {
   const handleSaveCaption = async () => {
     if (!editingCaption) return
     setIsSavingCaption(true)
+    setCaptionSaveError('')
     try {
-      await updateAttachmentCaption({ data: { attachmentId: editingCaption.id, caption: captionText } })
+      const result = await updateAttachmentCaption({ data: { attachmentId: editingCaption.id, caption: captionText } })
+      if (!result.success) throw new Error(result.error)
       // Update the caption locally right away, then refresh route data
       setLocalPhotos((prev) =>
         prev.map((p) => (p.id === editingCaption.id ? { ...p, caption: captionText } : p))
@@ -188,7 +194,7 @@ export function PhotoGallery({ photos, articleId }: PhotoGalleryProps) {
       setCaptionText('')
       await router.invalidate()
     } catch (error) {
-      console.error('Failed to save caption:', error)
+      setCaptionSaveError(error instanceof Error ? error.message : 'Could not save the caption.')
     } finally {
       setIsSavingCaption(false)
     }
@@ -402,12 +408,17 @@ export function PhotoGallery({ photos, articleId }: PhotoGalleryProps) {
       {/* Caption Edit Modal */}
       {editingCaption && (
         <CaptionModal
+          key={editingCaption.id}
           photo={editingCaption}
           captionText={captionText}
           onCaptionChange={setCaptionText}
           onSave={handleSaveCaption}
           onClose={closeCaptionModal}
           isSaving={isSavingCaption}
+          articleId={articleId}
+          setup={captionSetup}
+          getArticleText={getArticleText}
+          saveError={captionSaveError}
         />
       )}
     </>

@@ -371,7 +371,12 @@ export async function buildPage(options) {
       else if (role === 'caption') {
         const pi = slot.photoIndex ?? 0;
         const photos = article ? article.photos ?? [] : [];
-        text = pi < photos.length ? String(photos[pi].caption || 'Caption not provided') : String(slot.text || 'Illustrative photo caption');
+        if (slot.captionPart === 'credit' || slot.captionPart === 'caption') {
+          text = String(photos[pi]?.[slot.captionPart] ?? slot.text ?? '');
+          if (!text.trim()) continue;
+        } else {
+          text = pi < photos.length ? String(photos[pi].caption || 'Caption not provided') : String(slot.text || 'Illustrative photo caption');
+        }
         style = 'OTE Caption';
       } else {
         const info = issue ? issue.issue ?? {} : {};
@@ -463,10 +468,11 @@ export async function buildPage(options) {
       }
     } else if (role === 'text') {
       // Fixed or field text in captured original typography (datelines, cover dates, feature cards).
-      if (!slot.text) continue;
+      const text = slot.field === 'pageNumber' ? String(pageNumber) : slot.text;
+      if (!text) continue;
       let style = slot.style ? slotStyle(slot) : 'OTE Label';
       if (!slot.style && (slot.fontSize || slot.leading || slot.chars || slot.para)) style = customStyle(slot, style);
-      styledText(rect, String(slot.text), style, slot.columns ?? 1, slot, article);
+      styledText(rect, String(text), style, slot.columns ?? 1, slot, article);
     } else throw new Error('Unsupported slot role: ' + role);
   }
   if (overlayArt) await placeArt(overlayArt);

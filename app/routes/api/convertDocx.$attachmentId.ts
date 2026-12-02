@@ -1,5 +1,4 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { cleanConvertedMarkdown } from "../../../shared/docx-markdown";
 
 export const Route = createFileRoute("/api/convertDocx/$attachmentId")({
   server: {
@@ -90,62 +89,10 @@ export const Route = createFileRoute("/api/convertDocx/$attachmentId")({
             });
           }
 
-          // Use mammoth's browser build to avoid bluebird/promisify bundling issues
-          const mammoth = await import("mammoth/mammoth.browser");
-
-          // Convert Node Buffer to ArrayBuffer for the browser build
-          const arrayBuffer = fileBuffer.buffer.slice(
-            fileBuffer.byteOffset,
-            fileBuffer.byteOffset + fileBuffer.byteLength,
-          );
-
-          // Custom image converter that skips images (they're handled separately in PhotoGallery)
-          const imageHandler = {
-            convertImage: mammoth.images.imgElement(() => {
-              return Promise.resolve({ src: "" });
-            }),
-          };
-
-          if (format === "html") {
-            const result = await mammoth.convertToHtml(
-              { arrayBuffer },
-              imageHandler,
-            );
-            // Remove empty img tags left from skipped images
-            const cleanedHtml = result.value.replace(
-              /<img[^>]*src=""[^>]*>/g,
-              "",
-            );
-            return new Response(
-              JSON.stringify({
-                success: true,
-                content: cleanedHtml,
-                messages: result.messages,
-                format: "html",
-              }),
-              {
-                status: 200,
-                headers: { "Content-Type": "application/json" },
-              },
-            );
-          } else {
-            const result = await mammoth.convertToMarkdown(
-              { arrayBuffer },
-              imageHandler,
-            );
-            return new Response(
-              JSON.stringify({
-                success: true,
-                content: cleanConvertedMarkdown(result.value),
-                messages: result.messages,
-                format: "markdown",
-              }),
-              {
-                status: 200,
-                headers: { "Content-Type": "application/json" },
-              },
-            );
-          }
+          const { convertWordDocument } = await import("../../../server/document-content");
+          const outputFormat = format === "html" ? "html" : "markdown";
+          const converted = await convertWordDocument(fileBuffer, outputFormat);
+          return Response.json({ success: true, ...converted, format: outputFormat });
         } catch (error) {
           console.error("Convert error:", error);
           return new Response(

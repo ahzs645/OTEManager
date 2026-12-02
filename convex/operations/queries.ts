@@ -57,6 +57,16 @@ const isInProgress = (status: string | null) =>
 const submittedOrCreated = (a: Articles) =>
   (a.submittedAt ?? a.createdAt).getTime();
 export const queries = {
+  async getArticleDocumentImportPage(s: Store, data: { cursor: string | null }) {
+    const page = await s.ctx.db.query("articles").order("asc").paginate({
+      cursor: data.cursor, numItems: 16,
+    });
+    return {
+      scanned: page.page.length,
+      articleIds: page.page.filter((article) => !article.content?.trim()).map((article) => article.id),
+      nextCursor: page.isDone ? null : page.continueCursor,
+    };
+  },
   async getIssueArticles(s: Store, data: { issueId: string }) {
     return {
       articles: await Promise.all(

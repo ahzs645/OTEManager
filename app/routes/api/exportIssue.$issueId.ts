@@ -265,6 +265,8 @@ export async function handleIssueExport({
       }
     }
     const zip = new JSZip();
+    const { resolveArticleDocumentContent } = await import("../../../server/document-content");
+    const documentProblems: string[] = [];
 
     // Base path for the export
     const volumeFolder = `Volume ${issue.volume.volumeNumber}`;
@@ -294,9 +296,10 @@ export async function handleIssueExport({
         (a) => a.attachmentType === "photo" && a.includeInExport !== false,
       );
 
-      // Create the article docx from markdown content (always created, even if empty)
+      const { content, documentError } = await resolveArticleDocumentContent(article, storage);
+      if (documentError) documentProblems.push(article.title + " — " + documentError);
       const docxBuffer = await markdownToDocx(
-        stripBookmarkAnchors(article.content || ""),
+        stripBookmarkAnchors(content),
         article.title,
         authorName,
       );
@@ -322,6 +325,8 @@ Caption: ${photo.caption || "(No caption provided)"}`;
         photoCount++;
       }
     }
+
+    if (documentProblems.length) zip.file(`${basePath}/Document conversion.txt`, documentProblems.join("\n"));
 
     // Generate the ZIP file
     const zipBuffer = await zip.generateAsync({

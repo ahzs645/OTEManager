@@ -255,8 +255,8 @@ export const Route = createFileRoute("/api/exportArticle/$articleId")({
         }
 
         try {
-          const records = await import("../../../server/records");
           const { query } = await import("../../../server/convex");
+          const { resolveArticleDocumentContent } = await import("../../../server/document-content");
 
           // Get the article with author
           const article = await query("getArticleById", { id: articleId }).then(
@@ -280,9 +280,10 @@ export const Route = createFileRoute("/api/exportArticle/$articleId")({
               ? `${article.author.givenName} ${article.author.surname}`
               : "Unknown Author";
 
-          // Generate the docx
+          const { content, documentError } = await resolveArticleDocumentContent(article);
+          if (documentError) return Response.json({ error: documentError }, { status: 422 });
           const docxBuffer = await markdownToDocx(
-            stripBookmarkAnchors(article.content || ""),
+            stripBookmarkAnchors(content),
             article.title,
             authorName,
           );
