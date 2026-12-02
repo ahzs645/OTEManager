@@ -328,6 +328,12 @@ export async function buildPage(options) {
     styles['OTE Cover Issue'] = ['Salted', 'Regular', 9, 11];
     styles['OTE Cover Hand'] = ['Salted', 'Regular', 8, 10];
   }
+  for (const [name, override] of Object.entries(template.articleParagraphStyles ?? {})) {
+    if (name !== 'OTE Quote' && !/^OTE Heading [1-6]$/.test(name)) continue;
+    const existing = styles[name];
+    const face = mapFont(override.fontFamily, override.fontStyle);
+    styles[name] = [...face, override.size ?? existing[2], override.leading ?? existing[3], existing[4], existing[5]];
+  }
   for (const [name, [fontFamily, fontStyle, size, leading, chars = {}, para = {}]] of Object.entries(styles)) {
     add('style.paragraph.create', {
       name, para: { spaceAfter: name === 'OTE Body' || name === 'OTE Quote' ? 4 : 0, hyphenate: name === 'OTE Body', ...para },
@@ -400,12 +406,17 @@ export async function buildPage(options) {
         bodyCounts[ai] = (bodyCounts[ai] ?? 0) + 1;
         text = article ? (continuationIds.has(article.id) || bodyFlows[ai][0] !== slot.id ? '' : composed[article.id].text) : String(slot.text || 'ILLUSTRATIVE COPY');
         style = 'OTE Body';
-      } else if (role === 'byline') { text = article ? String(article.author || 'Author not provided') : String(slot.text || 'ILLUSTRATIVE BYLINE'); style = 'OTE Byline'; }
+      } else if (role === 'byline') {
+        text = article ? String(article.author || 'Author not provided') : String(slot.text || 'ILLUSTRATIVE BYLINE');
+        if (slot.bylinePrefix) text = String(slot.bylinePrefix) + text;
+        style = 'OTE Byline';
+      }
       else if (role === 'caption') {
         const pi = slot.photoIndex ?? 0;
         const photos = article ? article.photos ?? [] : [];
         if (slot.captionPart === 'credit' || slot.captionPart === 'caption') {
-          text = String(photos[pi]?.[slot.captionPart] ?? slot.text ?? '');
+          const photo = photos[pi];
+          text = String((slot.captionPart === 'caption' ? photo?.captionText ?? photo?.caption : photo?.credit) ?? slot.text ?? '');
           if (!text.trim()) continue;
         } else {
           text = pi < photos.length ? String(photos[pi].caption || 'Caption not provided') : String(slot.text || 'Illustrative photo caption');

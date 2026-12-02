@@ -136,7 +136,7 @@ function renderSlotEditor(){
   picker.value=String(slot.photoIndex||0);picker.disabled=!photos.length;
   picker.onchange=()=>{
    const before=slot.photoIndex||0;slot.photoIndex=Number(picker.value);
-   for(const caption of selected.slots)if(caption.role==='caption'&&caption.articleIndex===slot.articleIndex&&(caption.photoIndex||0)===before)caption.photoIndex=slot.photoIndex;
+   for(const caption of selected.slots)if(caption.role==='caption'&&caption.articleIndex===slot.articleIndex&&(caption.photoSlotId ? caption.photoSlotId===slot.id : (caption.photoIndex||0)===before))caption.photoIndex=slot.photoIndex;
    renderPage();
   };editorLabel(parent,'Article photograph',picker);
  }

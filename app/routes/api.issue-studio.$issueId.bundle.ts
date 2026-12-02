@@ -49,9 +49,8 @@ export async function handleStudioBundle(issueId: string, coverOnly = false) {
               includeInExport: selected
                 ? selected.has(attachment.id)
                 : attachment.includeInExport,
-              caption: [caption, credit ? `Credit: ${credit}` : ""]
-                .filter(Boolean)
-                .join(" — "),
+              caption,
+              printCredit: credit,
               photoNumber: selected
                 ? [...selected.keys()].indexOf(attachment.id) + 1
                 : attachment.photoNumber,

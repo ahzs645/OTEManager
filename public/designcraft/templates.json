@@ -24,6 +24,518 @@
   },
   "templates": [
     {
+      "id": "ote-2025-story-1-two-photo-spread",
+      "articleParagraphStyles": {
+        "OTE Heading 1": { "fontFamily": "Barlow", "fontStyle": "Black" },
+        "OTE Heading 2": { "fontFamily": "Barlow", "fontStyle": "Black" },
+        "OTE Heading 3": { "fontFamily": "Barlow", "fontStyle": "Black" },
+        "OTE Heading 4": { "fontFamily": "Barlow", "fontStyle": "Black" },
+        "OTE Heading 5": { "fontFamily": "Barlow", "fontStyle": "Black" },
+        "OTE Heading 6": { "fontFamily": "Barlow", "fontStyle": "Black" },
+        "OTE Quote": { "fontFamily": "Source Serif 4", "fontStyle": "Italic", "size": 12, "leading": 14 }
+      },
+      "name": "OTE 2025–26 · One story, two photos across the page",
+      "kind": "story",
+      "design": "ote-2025",
+      "art": "interior",
+      "storyCount": 1,
+      "photoCount": 2,
+      "slots": [
+        {
+          "id": "dateline-left",
+          "role": "text",
+          "side": "left",
+          "field": "issueDate",
+          "format": "{MONTH} {D}, {YYYY}",
+          "text": "SEPTEMBER 12, 2024",
+          "style": {
+            "fontFamily": "Helvetica Neue",
+            "fontStyle": "Condensed Black",
+            "size": 10,
+            "leading": 10.25,
+            "chars": {
+              "tracking": 120,
+              "capitalization": "allCaps",
+              "fill": "[Paper]"
+            },
+            "para": {
+              "align": "center",
+              "hyphenate": false
+            }
+          },
+          "rect": [11.72, 46.84, 186.08, 69.07]
+        },
+        {
+          "id": "dateline-right",
+          "role": "text",
+          "side": "right",
+          "field": "issueDate",
+          "format": "{MONTH} {D}, {YYYY}",
+          "text": "SEPTEMBER 12, 2025",
+          "style": {
+            "fontFamily": "Helvetica Neue",
+            "fontStyle": "Condensed Black",
+            "size": 10,
+            "leading": 10.25,
+            "chars": {
+              "tracking": 120,
+              "capitalization": "allCaps",
+              "fill": "[Paper]"
+            },
+            "para": {
+              "align": "right",
+              "hyphenate": false
+            }
+          },
+          "rect": [537.05, 46.79, 711.42, 69.02]
+        },
+        {
+          "id": "headline",
+          "role": "headline",
+          "articleIndex": 0,
+          "rect": [49, 75, 707, 128],
+          "style": {
+            "fontFamily": "Gotham",
+            "fontStyle": "Black",
+            "size": 24,
+            "leading": 26,
+            "para": {
+              "hyphenate": false
+            },
+            "portable": {
+              "fontFamily": "Barlow",
+              "fontStyle": "Black"
+            }
+          }
+        },
+        {
+          "id": "byline",
+          "role": "byline",
+          "articleIndex": 0,
+          "rect": [50, 130, 707, 147],
+          "style": {
+            "fontFamily": "Frutiger LT Std",
+            "fontStyle": "Black",
+            "size": 9,
+            "leading": 11,
+            "chars": {
+              "capitalization": "allCaps"
+            },
+            "portable": {
+              "fontFamily": "Helvetica Neue",
+              "fontStyle": "Condensed Black"
+            }
+          },
+          "bylinePrefix": "By "
+        },
+        {
+          "id": "lead-photo",
+          "role": "photo",
+          "articleIndex": 0,
+          "rect": [50, 154, 372, 315],
+          "photoIndex": 0,
+          "fit": "contain"
+        },
+        {
+          "id": "lead-photo-caption",
+          "role": "caption",
+          "articleIndex": 0,
+          "rect": [50, 317, 372, 339],
+          "photoIndex": 0,
+          "photoSlotId": "lead-photo",
+          "captionPart": "caption",
+          "style": {
+            "fontFamily": "Helvetica Neue",
+            "fontStyle": "Regular",
+            "size": 8,
+            "leading": 9.5,
+            "para": {
+              "hyphenate": false
+            }
+          }
+        },
+        {
+          "id": "lead-photo-credit",
+          "role": "caption",
+          "articleIndex": 0,
+          "rect": [50, 340, 372, 354],
+          "photoIndex": 0,
+          "photoSlotId": "lead-photo",
+          "captionPart": "credit",
+          "style": {
+            "fontFamily": "Helvetica Neue",
+            "fontStyle": "Regular",
+            "size": 8,
+            "leading": 9.5,
+            "para": {
+              "hyphenate": false
+            }
+          }
+        },
+        {
+          "id": "second-photo",
+          "role": "photo",
+          "articleIndex": 0,
+          "rect": [386, 154, 707, 315],
+          "photoIndex": 1,
+          "fit": "contain"
+        },
+        {
+          "id": "second-photo-caption",
+          "role": "caption",
+          "articleIndex": 0,
+          "rect": [386, 317, 707, 339],
+          "photoIndex": 1,
+          "photoSlotId": "second-photo",
+          "captionPart": "caption",
+          "style": {
+            "fontFamily": "Helvetica Neue",
+            "fontStyle": "Regular",
+            "size": 8,
+            "leading": 9.5,
+            "para": {
+              "hyphenate": false
+            }
+          }
+        },
+        {
+          "id": "second-photo-credit",
+          "role": "caption",
+          "articleIndex": 0,
+          "rect": [386, 340, 707, 354],
+          "photoIndex": 1,
+          "photoSlotId": "second-photo",
+          "captionPart": "credit",
+          "style": {
+            "fontFamily": "Helvetica Neue",
+            "fontStyle": "Regular",
+            "size": 8,
+            "leading": 9.5,
+            "para": {
+              "hyphenate": false
+            }
+          }
+        },
+        {
+          "id": "article-body",
+          "role": "body",
+          "articleIndex": 0,
+          "rect": [50, 357, 707, 740],
+          "columns": 3,
+          "style": {
+            "fontFamily": "Minion Pro",
+            "fontStyle": "Regular",
+            "size": 12,
+            "leading": 14,
+            "para": {
+              "spaceAfter": 4,
+              "hyphenate": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "ote-2025-story-1-four-photo-spread",
+      "articleParagraphStyles": {
+        "OTE Heading 1": { "fontFamily": "Barlow", "fontStyle": "Black" },
+        "OTE Heading 2": { "fontFamily": "Barlow", "fontStyle": "Black" },
+        "OTE Heading 3": { "fontFamily": "Barlow", "fontStyle": "Black" },
+        "OTE Heading 4": { "fontFamily": "Barlow", "fontStyle": "Black" },
+        "OTE Heading 5": { "fontFamily": "Barlow", "fontStyle": "Black" },
+        "OTE Heading 6": { "fontFamily": "Barlow", "fontStyle": "Black" },
+        "OTE Quote": { "fontFamily": "Source Serif 4", "fontStyle": "Italic", "size": 12, "leading": 14 }
+      },
+      "name": "OTE 2025–26 · One story, four photos along the side",
+      "kind": "story",
+      "design": "ote-2025",
+      "art": "interior",
+      "storyCount": 1,
+      "photoCount": 4,
+      "slots": [
+        {
+          "id": "dateline-left",
+          "role": "text",
+          "side": "left",
+          "field": "issueDate",
+          "format": "{MONTH} {D}, {YYYY}",
+          "text": "SEPTEMBER 12, 2024",
+          "style": {
+            "fontFamily": "Helvetica Neue",
+            "fontStyle": "Condensed Black",
+            "size": 10,
+            "leading": 10.25,
+            "chars": {
+              "tracking": 120,
+              "capitalization": "allCaps",
+              "fill": "[Paper]"
+            },
+            "para": {
+              "align": "center",
+              "hyphenate": false
+            }
+          },
+          "rect": [11.72, 46.84, 186.08, 69.07]
+        },
+        {
+          "id": "dateline-right",
+          "role": "text",
+          "side": "right",
+          "field": "issueDate",
+          "format": "{MONTH} {D}, {YYYY}",
+          "text": "SEPTEMBER 12, 2025",
+          "style": {
+            "fontFamily": "Helvetica Neue",
+            "fontStyle": "Condensed Black",
+            "size": 10,
+            "leading": 10.25,
+            "chars": {
+              "tracking": 120,
+              "capitalization": "allCaps",
+              "fill": "[Paper]"
+            },
+            "para": {
+              "align": "right",
+              "hyphenate": false
+            }
+          },
+          "rect": [537.05, 46.79, 711.42, 69.02]
+        },
+        {
+          "id": "headline",
+          "role": "headline",
+          "articleIndex": 0,
+          "rect": [49, 75, 707, 128],
+          "style": {
+            "fontFamily": "Gotham",
+            "fontStyle": "Black",
+            "size": 24,
+            "leading": 26,
+            "para": {
+              "hyphenate": false
+            },
+            "portable": {
+              "fontFamily": "Barlow",
+              "fontStyle": "Black"
+            }
+          }
+        },
+        {
+          "id": "byline",
+          "role": "byline",
+          "articleIndex": 0,
+          "rect": [50, 130, 707, 147],
+          "style": {
+            "fontFamily": "Frutiger LT Std",
+            "fontStyle": "Black",
+            "size": 9,
+            "leading": 11,
+            "chars": {
+              "capitalization": "allCaps"
+            },
+            "portable": {
+              "fontFamily": "Helvetica Neue",
+              "fontStyle": "Condensed Black"
+            }
+          },
+          "bylinePrefix": "By "
+        },
+        {
+          "id": "lead-photo",
+          "role": "photo",
+          "articleIndex": 0,
+          "rect": [50, 155, 242, 381],
+          "photoIndex": 0,
+          "fit": "contain"
+        },
+        {
+          "id": "lead-photo-caption",
+          "role": "caption",
+          "articleIndex": 0,
+          "rect": [50, 382, 242, 402],
+          "photoIndex": 0,
+          "photoSlotId": "lead-photo",
+          "captionPart": "caption",
+          "style": {
+            "fontFamily": "Helvetica Neue",
+            "fontStyle": "Regular",
+            "size": 8,
+            "leading": 9.5,
+            "para": {
+              "hyphenate": false
+            }
+          }
+        },
+        {
+          "id": "lead-photo-credit",
+          "role": "caption",
+          "articleIndex": 0,
+          "rect": [50, 403, 242, 418],
+          "photoIndex": 0,
+          "photoSlotId": "lead-photo",
+          "captionPart": "credit",
+          "style": {
+            "fontFamily": "Helvetica Neue",
+            "fontStyle": "Regular",
+            "size": 8,
+            "leading": 9.5,
+            "para": {
+              "hyphenate": false
+            }
+          }
+        },
+        {
+          "id": "side-photo",
+          "role": "photo",
+          "articleIndex": 0,
+          "rect": [50, 423, 242, 592],
+          "photoIndex": 1,
+          "fit": "contain"
+        },
+        {
+          "id": "side-photo-caption",
+          "role": "caption",
+          "articleIndex": 0,
+          "rect": [50, 593, 242, 611],
+          "photoIndex": 1,
+          "photoSlotId": "side-photo",
+          "captionPart": "caption",
+          "style": {
+            "fontFamily": "Helvetica Neue",
+            "fontStyle": "Regular",
+            "size": 8,
+            "leading": 9.5,
+            "para": {
+              "hyphenate": false
+            }
+          }
+        },
+        {
+          "id": "side-photo-credit",
+          "role": "caption",
+          "articleIndex": 0,
+          "rect": [50, 612, 242, 630],
+          "photoIndex": 1,
+          "photoSlotId": "side-photo",
+          "captionPart": "credit",
+          "style": {
+            "fontFamily": "Helvetica Neue",
+            "fontStyle": "Regular",
+            "size": 8,
+            "leading": 9.5,
+            "para": {
+              "hyphenate": false
+            }
+          }
+        },
+        {
+          "id": "lower-photo-left",
+          "role": "photo",
+          "articleIndex": 0,
+          "rect": [50, 644, 141, 691],
+          "photoIndex": 2,
+          "fit": "contain"
+        },
+        {
+          "id": "lower-photo-left-caption",
+          "role": "caption",
+          "articleIndex": 0,
+          "rect": [50, 693, 141, 711],
+          "photoIndex": 2,
+          "photoSlotId": "lower-photo-left",
+          "captionPart": "caption",
+          "style": {
+            "fontFamily": "Helvetica Neue",
+            "fontStyle": "Regular",
+            "size": 8,
+            "leading": 9.5,
+            "para": {
+              "hyphenate": false
+            }
+          }
+        },
+        {
+          "id": "lower-photo-left-credit",
+          "role": "caption",
+          "articleIndex": 0,
+          "rect": [50, 712, 141, 738],
+          "photoIndex": 2,
+          "photoSlotId": "lower-photo-left",
+          "captionPart": "credit",
+          "style": {
+            "fontFamily": "Helvetica Neue",
+            "fontStyle": "Regular",
+            "size": 8,
+            "leading": 9.5,
+            "para": {
+              "hyphenate": false
+            }
+          }
+        },
+        {
+          "id": "lower-photo-right",
+          "role": "photo",
+          "articleIndex": 0,
+          "rect": [150, 644, 242, 691],
+          "photoIndex": 3,
+          "fit": "contain"
+        },
+        {
+          "id": "lower-photo-right-caption",
+          "role": "caption",
+          "articleIndex": 0,
+          "rect": [150, 693, 242, 711],
+          "photoIndex": 3,
+          "photoSlotId": "lower-photo-right",
+          "captionPart": "caption",
+          "style": {
+            "fontFamily": "Helvetica Neue",
+            "fontStyle": "Regular",
+            "size": 8,
+            "leading": 9.5,
+            "para": {
+              "hyphenate": false
+            }
+          }
+        },
+        {
+          "id": "lower-photo-right-credit",
+          "role": "caption",
+          "articleIndex": 0,
+          "rect": [150, 712, 242, 738],
+          "photoIndex": 3,
+          "photoSlotId": "lower-photo-right",
+          "captionPart": "credit",
+          "style": {
+            "fontFamily": "Helvetica Neue",
+            "fontStyle": "Regular",
+            "size": 8,
+            "leading": 9.5,
+            "para": {
+              "hyphenate": false
+            }
+          }
+        },
+        {
+          "id": "article-body",
+          "role": "body",
+          "articleIndex": 0,
+          "rect": [259, 154, 707, 740],
+          "columns": 2,
+          "style": {
+            "fontFamily": "Minion Pro",
+            "fontStyle": "Regular",
+            "size": 12,
+            "leading": 14,
+            "para": {
+              "spaceAfter": 4,
+              "hyphenate": true
+            }
+          }
+        }
+      ]
+    },
+    {
       "id": "story-1-none-compact",
       "name": "1 story · none · compact",
       "kind": "story",

@@ -10,6 +10,7 @@ import { validateFilePath } from "../shared/file-path";
 import type { IssueStudioState } from "../shared/issue-studio";
 import type { CheckedComposition } from "../shared/issue-studio-production";
 import type { StorageProvider } from "../storage/types";
+import { designCraftPhotoFields } from "../shared/designcraft-photo";
 
 type Json = Record<string, any>;
 type Artifact = {
@@ -390,12 +391,7 @@ export async function composeSavedIssue(
         photos.push({
           id: attachment.id,
           path,
-          caption: [
-            choice?.caption ?? attachment.caption ?? "",
-            choice?.credit ? `Credit: ${choice.credit}` : "",
-          ]
-            .filter(Boolean)
-            .join(" · "),
+          ...designCraftPhotoFields(choice?.caption ?? attachment.caption ?? "", choice?.credit, " · "),
           photoNumber: attachment.photoNumber,
           mimeType: attachment.mimeType,
           ...(override?.focus ? { focus: override.focus } : {}),

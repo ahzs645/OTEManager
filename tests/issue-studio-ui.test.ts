@@ -182,7 +182,7 @@ describe("Issue Studio source bundle", () => {
       body: "One\n\nTwo",
       author: "Anonymous",
       photos: [
-        { id: "print", caption: "Print caption — Credit: Photographer" },
+        { id: "print", caption: "Print caption — Credit: Photographer", captionText: "Print caption", credit: "Photo by Photographer" },
       ],
     });
     expect(dependencies.getFile).toHaveBeenCalledWith("photos/print.jpg");

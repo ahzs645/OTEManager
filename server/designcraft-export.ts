@@ -1,6 +1,7 @@
 import JSZip from "jszip";
 import type { Attachments, Authors, Issues, Volumes } from "../shared/model";
 import type { StorageProvider } from "../storage/types";
+import { designCraftPhotoFields } from "../shared/designcraft-photo";
 
 type ExportIssue = Pick<
   Issues,
@@ -14,7 +15,7 @@ type ExportArticle = {
   content: string | null;
   prefersAnonymity: boolean | null;
   author: Pick<Authors, "givenName" | "surname"> | null;
-  attachments: Attachments[];
+  attachments: (Attachments & { printCredit?: string })[];
 };
 
 export class IncompleteDesignCraftExport extends Error {}
@@ -108,6 +109,8 @@ export async function buildDesignCraftIssueZip(
         id: string;
         path: string;
         caption: string;
+        captionText?: string;
+        credit?: string;
         photoNumber: number | null;
         mimeType: string;
         attachmentType: string;
@@ -169,7 +172,7 @@ export async function buildDesignCraftIssueZip(
       exported.photos.push({
         id: photo.id,
         path,
-        caption: photo.caption ?? "",
+        ...designCraftPhotoFields(photo.caption ?? "", photo.printCredit),
         photoNumber: photo.photoNumber,
         mimeType: mediaMimeType(photo),
         attachmentType: photo.attachmentType,

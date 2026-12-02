@@ -48,7 +48,7 @@ export function slotMetrics(slot, template, library) {
   const defaults = slot.role === 'headline' ? { size: 24, leading: 27, para: {} } : { size: 10, leading: 12, para: { spaceAfter: 4 } };
   const family = template.design ? library.designs?.[template.design] : null;
   const styleName = family && typeof slot.style === 'string' ? slot.style : slot.role === 'headline' ? 'OTE Headline' : 'OTE Body';
-  const house = family?.styles?.[styleName] ?? {};
+  const house = typeof slot.style === 'object' && slot.style ? slot.style : family?.styles?.[styleName] ?? {};
   const base = {...defaults, ...house, para: {...defaults.para, ...house.para}};
   const size = Number(slot.fontSize ?? base.size), leading = Number(slot.leading ?? (slot.fontSize ? size * 1.15 : base.leading));
   return { size, leading, spaceAfter: Number(base.para.spaceAfter ?? 0), spaceBefore: Number(base.para.spaceBefore ?? 0), tracking: Number(base.chars?.tracking ?? 0) };
