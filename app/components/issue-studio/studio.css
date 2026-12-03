@@ -437,6 +437,7 @@
   font-size: 12px;
 }
 
+.studio-guide,
 .studio-release {
   border: 1px solid var(--border-default);
   border-radius: 7px;
@@ -445,8 +446,46 @@
   margin-bottom: 14px;
   font-size: 12px;
 }
+.studio-guide summary,
 .studio-release summary {
   cursor: pointer;
+}
+.studio-guide summary {
+  font-weight: 600;
+}
+.studio-guide-body {
+  padding: 4px 4px 2px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.studio-guide-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 20px;
+}
+.studio-guide h2 {
+  font-size: 14px;
+  margin: 0;
+}
+.studio-guide ol,
+.studio-guide ul {
+  margin: 6px 0;
+  padding-left: 22px;
+}
+.studio-guide ol {
+  list-style: decimal;
+}
+.studio-guide ul {
+  list-style: disc;
+}
+.studio-guide li + li {
+  margin-top: 8px;
+}
+@media (max-width: 680px) {
+  .studio-guide-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
 }
 .studio-release ul {
   padding-left: 20px;

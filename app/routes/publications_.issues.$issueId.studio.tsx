@@ -17,6 +17,7 @@ import {
 import { getArticles } from "~/lib/queries";
 import { updateArticleIssue } from "~/lib/mutations";
 import { PageBack } from "~/components/PageHeading";
+import { ProductionGuide } from "~/components/issue-studio/ProductionGuide";
 import {
   mergePlannerRecipe,
   reconcileDepartedStories,
@@ -760,6 +761,7 @@ export function IssueStudioEditor({
           </button>
         </div>
       )}
+      {!coverOnly && <ProductionGuide />}
       <details className="studio-release" hidden={coverOnly}>
         <summary>
           {!dirty && view.releaseReadiness.ready
@@ -1306,12 +1308,23 @@ export function IssueStudioEditor({
               <div className="studio-job" key={job.id}>
                 <strong>
                   {job.kind === "native-fork"
-                    ? `Manual document · ${job.fork?.status || job.status}`
+                    ? `Edited DesignCraft document · ${job.fork?.status || job.status}`
                     : job.kind === "adobe-report"
-                      ? "Archived desktop validation"
-                      : `DesignCraft composition: ${job.status}`}
+                      ? "Archived validation record"
+                      : `DesignCraft composition · ${job.status}`}
                 </strong>
-                {job.diagnostics?.message && <p>{job.diagnostics.message}</p>}
+                {job.kind === "adobe-report" ? (
+                  <p>
+                    Historical record. Use Release checks for the current proof.
+                  </p>
+                ) : job.kind !== "native-fork" && job.status === "completed" ? (
+                  <p>
+                    DesignCraft checked this proof. Review the PDF and release
+                    checks before sending it to the printer.
+                  </p>
+                ) : (
+                  job.diagnostics?.message && <p>{job.diagnostics.message}</p>
+                )}
                 {job.artifacts
                   ?.filter((artifact) => artifact.name !== "issue.idml")
                   .map((artifact) => (
