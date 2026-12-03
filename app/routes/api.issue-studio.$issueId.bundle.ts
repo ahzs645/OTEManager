@@ -30,8 +30,7 @@ export async function handleStudioBundle(issueId: string, coverOnly = false) {
           : null;
         return {
           ...article,
-          ...(coverOnly &&
-          typeof placement?.printHeadline === "string" &&
+          ...(typeof placement?.printHeadline === "string" &&
           placement.printHeadline
             ? { title: placement.printHeadline }
             : {}),

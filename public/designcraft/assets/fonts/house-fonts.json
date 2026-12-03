@@ -7,9 +7,21 @@
     "HelveticaNeueBoldItalic.ttf",
     "HelveticaNeueMedium.ttf",
     "HelveticaNeueCondensedBold.ttf",
-    "HelveticaNeueCondensedBlack.ttf"
+    "HelveticaNeueCondensedBlack.ttf",
+    "Barlow-Black.ttf",
+    "Barlow-ExtraBold.ttf",
+    "Barlow-SemiBold.ttf",
+    "CaveatBrush-Regular.ttf",
+    "texgyreheros-regular.otf",
+    "texgyreheros-bold.otf",
+    "texgyreheros-italic.otf",
+    "texgyreheros-bolditalic.otf",
+    "texgyreheroscn-bold.otf"
   ],
   "notices": [
-    "LICENSE-Salted.txt"
+    "LICENSE-Salted.txt",
+    "OFL-Barlow.txt",
+    "OFL-CaveatBrush.txt",
+    "GUST-FONT-LICENSE-TeXGyreHeros.txt"
   ]
 }

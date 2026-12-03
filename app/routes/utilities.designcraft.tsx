@@ -592,7 +592,7 @@ export function DesignCraftWorkspace({
                   <Download size={14} /> Downloads
                 </summary>
                 <div>
-                  {exports.map((file) => (
+                  {exports.filter((file) => !studio || !file.name.endsWith(".idml")).map((file) => (
                     <a key={file.name} href={file.href} download={file.name}>
                       {file.name.endsWith(".pdf")
                         ? "PDF"

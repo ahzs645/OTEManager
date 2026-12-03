@@ -26,7 +26,7 @@ async function fetchBytes(path) {
 
 async function loadDesignFonts() {
   const manifest = JSON.parse(new TextDecoder().decode(await fetchBytes('../assets/fonts/house-fonts.json')));
-  const files = [...DESIGN_FONT_FILES, ...manifest.files.filter(name => !FONT_FILES.includes(name))];
+  const files = [...new Set([...DESIGN_FONT_FILES, ...manifest.files.filter(name => !FONT_FILES.includes(name))])];
   return Promise.all(files.map(async name => ({ name, bytes: await fetchBytes('../assets/fonts/' + name) })));
 }
 
@@ -69,7 +69,7 @@ async function bundle(prefix, artifacts, fonts, recipeZip) {
   for (const [name, data] of Object.entries(files)) if (data) out.file(name, data);
   for (const font of fonts) out.file('Document Fonts/' + font.name, font.bytes);
   for (const [name, entry] of Object.entries(recipeZip.files)) if (!entry.dir) out.file('recipe/' + name, await entry.async('uint8array'));
-  out.file('README.txt', 'OTE native output, composed in the browser by the headless DesignCraft engine. Keep Document Fonts and interchange-metadata.json beside the document. Failed builds retain a complete source and any native draft; PDF/IDML final exports exist only after compiler preflight passes. Adobe/printer verification is separate.\n');
+  out.file('README.txt', 'OTE native output, composed in the browser by the headless DesignCraft engine. Keep Document Fonts and interchange-metadata.json beside the document. Failed builds retain a complete source and any native draft; PDF/IDML final exports exist only after compiler preflight passes. Review the DesignCraft proof against the printer’s requirements.\n');
   return out.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
 }
 

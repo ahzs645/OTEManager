@@ -101,7 +101,7 @@ describe("Issue Studio recipe reconciliation", () => {
 });
 
 describe("Issue Studio source bundle", () => {
-  it("uses local print images and credits without altering web export preferences", async () => {
+  it("uses the saved print headline, images and credits in the issue bundle", async () => {
     const state = emptyIssueStudioState();
     state.placements = [
       {
@@ -109,6 +109,7 @@ describe("Issue Studio source bundle", () => {
         articleId: "article",
         pageIds: [],
         included: true,
+        printHeadline: "Short print headline",
         imageChoices: [
           {
             attachmentId: "print",
@@ -179,6 +180,7 @@ describe("Issue Studio source bundle", () => {
     const zip = await JSZip.loadAsync(await response.arrayBuffer());
     const manifest = JSON.parse(await zip.file("issue.json")!.async("string"));
     expect(manifest.articles[0]).toMatchObject({
+      title: "Short print headline",
       body: "One\n\nTwo",
       author: "Anonymous",
       photos: [
