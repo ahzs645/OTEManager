@@ -176,6 +176,9 @@ test("refitting pulls back copy, adds an upright selected photo and keeps the bo
   expect(result.issue.layoutPlan.articleFlows).toEqual({});
   expect(result.issue.layoutPlan.pages.map((page: any) => page.articleIds)).toEqual([[article.id], []]);
   expect(result.library.templates[1].slots).toEqual([reserved]);
+  const photoSlot = result.library.templates[0].slots.find((slot: any) => slot.id === "reflow-photo-0");
+  expect(photoSlot.rect[2]).toBe(707);
+  expect(photoSlot.rect[3]).toBe(744);
   expect(JSON.stringify(options.issue)).toBe(original);
   const { manifest, artifacts } = await issues.compileIssue({ ...options, ...result, layoutOnly: true });
   expect(manifest.articleBodyChecks).toEqual({ story: true });

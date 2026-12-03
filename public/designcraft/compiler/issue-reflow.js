@@ -1,6 +1,7 @@
 import { compileIssue } from './issue-compiler.js';
 import { composeSource } from './markdown-story.js';
 import { clone } from './native-doc.js';
+import { closePhotoText } from './photo-caption.js';
 import { photoSizes, PRINT_PPI } from './photo-fit.js';
 import { CompileError } from './page-compiler.js';
 
@@ -38,7 +39,7 @@ function selectedPhotoIndexes(template) {
   });
 }
 
-function resizeLead(template, delta, bottom) {
+function resizeLead(template, delta, bottom, { keepWidth = false } = {}) {
   const next = clone(template);
   const images = photos(next);
   if (images.length !== 1 || next.slots.some((slot) => slot.role === 'wrap')) return null;
@@ -49,7 +50,7 @@ function resizeLead(template, delta, bottom) {
   const photoBottom = photo.rect[3], photoRight = photo.rect[2];
   const stackBottom = Math.max(photoBottom, ...captions.map((s) => s.rect[3]));
   const moving = bodies(next).filter((slot) => overlapsX(slot.rect, photo.rect) &&
-    slot.rect[1] >= stackBottom - 1 && slot.rect[1] <= stackBottom + 22);
+    slot.rect[1] >= photoBottom - 1 && slot.rect[1] <= stackBottom + 22);
   if (photo.rect[3] + delta - photo.rect[1] < Math.max(MIN_PHOTO_SIDE, (photoBottom - photo.rect[1]) * 0.58)) return null;
   const fixed = next.slots.filter((slot) => enabled(slot) && slot !== photo &&
     !captions.includes(slot) && !moving.includes(slot) && slot.role !== 'body');
@@ -71,7 +72,7 @@ function resizeLead(template, delta, bottom) {
   }
   const beside = bodies(next).filter((body) => body.rect[0] >= photoRight &&
     body.rect[0] - photoRight <= 36 && body.rect[1] < photoBottom && body.rect[3] > photo.rect[1]);
-  if (beside.length) {
+  if (beside.length && !keepWidth) {
     const width = photoRight - photo.rect[0], ratio = (photo.rect[3] - photo.rect[1]) / (photoBottom - photo.rect[1]);
     const shift = round(Math.max(MIN_PHOTO_SIDE, width * ratio) - width);
     if (beside.some((body) => body.rect[2] - body.rect[0] - shift < (body.columns ?? 1) * 126)) return null;
@@ -87,41 +88,112 @@ function resizeLead(template, delta, bottom) {
   return next;
 }
 
-function photoRow(template, indexes, article, sizes, gutter, heightLimit) {
-  if (!indexes.length || template.slots.some((slot) => slot.role === 'wrap')) return null;
+function clearAutomaticPhotos(template) {
+  if (!template.reflowPhotoPlacement && !template.slots.some((slot) => slot.id.startsWith('reflow-photo-'))) return template;
   const next = clone(template);
-  const regions = bodies(next).sort((a, b) => (b.rect[2] - b.rect[0]) - (a.rect[2] - a.rect[0]) || b.rect[3] - a.rect[3]);
+  // Restore the original text lanes before trying a new arrangement. Native
+  // threading is rebuilt from their saved order, so no text is moved by hand.
+  const placement = next.reflowPhotoPlacement;
+  if (placement) {
+    next.slots = next.slots.filter((slot) => !placement.bodyIds.includes(slot.id));
+    next.slots.push(placement.originalBody);
+    if (placement.originalFlows) next.bodyFlows = placement.originalFlows;
+    else delete next.bodyFlows;
+    delete next.reflowPhotoPlacement;
+  }
+  next.slots = next.slots.filter((slot) => !slot.id.startsWith('reflow-photo-'));
+  next.photoCount = photos(next).length;
+  return next;
+}
+
+function closeGapsBelowPhotos(template, article, sizes) {
+  for (const [index, image] of photos(template).entries()) {
+    const source = article.photos?.[image.photoIndex ?? index];
+    if (!source) continue;
+    const captions = template.slots.filter((slot) => slot.role === 'caption' && slot.photoSlotId === image.id);
+    if (!captions.length) continue;
+    const oldBottom = Math.max(image.rect[3], ...captions.map((slot) => slot.rect[3]));
+    const placed = closePhotoText(image, captions, sizes.get(source.path), source);
+    const newTop = round(Math.max(image.rect[3], ...placed.map(([, rect]) => rect[3])) + BODY_GAP);
+    for (const body of bodies(template)) {
+      if (body.rect[1] < image.rect[3] || body.rect[1] > oldBottom + BODY_GAP ||
+          !overlapsX(body.rect, image.rect) || body.rect[3] - newTop < MIN_BODY_HEIGHT) continue;
+      body.rect[1] = newTop;
+    }
+  }
+  return template;
+}
+
+function dockPhotos(template, indexes, article, sizes, gutter, { lanes, stack, scale, extraWidth = 0 }) {
+  if (!indexes.length || template.reflowPhotoPlacement || template.slots.some((slot) => slot.role === 'wrap')) return null;
+  const next = clone(template);
+  const regions = bodies(next).sort((a, b) => b.rect[2] - a.rect[2]);
   const images = indexes.map((index) => {
     const photo = article.photos[index], size = sizes.get(photo.path);
     const credit = photo.credit?.trim();
     const caption = (photo.captionText ?? photo.caption)?.trim();
-    return { index, size, caption, credit };
+    return { index, size, caption, credit, aspect: size.width / size.height,
+      captionHeight: (caption ? 24 : 0) + (credit ? 13 : 0) };
   });
-  const captionHeight = Math.max(...images.map(({ caption, credit }) => (caption ? 24 : 0) + (credit ? 13 : 0)));
-  const aspects = images.map(({ size }) => size.width / size.height);
   for (const body of regions) {
-    const availableWidth = body.rect[2] - body.rect[0] - (images.length - 1) * gutter;
-    const height = Math.min(heightLimit, ...images.map(({ size }) => size.height * 72 / PRINT_PPI),
-      availableWidth / aspects.reduce((sum, width) => sum + width, 0),
-      body.rect[3] - body.rect[1] - captionHeight - 2 * BODY_GAP - MIN_BODY_HEIGHT);
-    if (height < MIN_PHOTO_SIDE || aspects.some((aspect) => height * aspect < MIN_PHOTO_SIDE)) continue;
-    const y = round(body.rect[3] - captionHeight - height);
-    const band = [body.rect[0], y, body.rect[2], body.rect[3]];
+    const columns = body.columns ?? 1;
+    if (lanes > columns) continue;
+    const [left, top, right, bottom] = body.rect;
+    const columnWidth = (right - left - (columns - 1) * gutter) / columns;
+    const leftColumns = columns - lanes;
+    const extra = leftColumns ? Math.min(extraWidth, Math.max(0, leftColumns * (columnWidth - 150))) : 0;
+    const width = lanes * columnWidth + (lanes - 1) * gutter + extra;
+    const captions = stack ? images.reduce((total, photo) => total + photo.captionHeight, 0)
+      : Math.max(...images.map((photo) => photo.captionHeight));
+    const fill = stack ? images.reduce((total, photo) => total + 1 / photo.aspect, 0)
+      : images.reduce((total, photo) => total + photo.aspect, 0);
+    const depth = bottom - top - captions - (leftColumns ? 0 : MIN_BODY_HEIGHT + BODY_GAP);
+    const gaps = (images.length - 1) * gutter;
+    // For a stack, size is its common width. For a row, it is the common height.
+    const size = scale * Math.min(stack ? width : (width - gaps) / fill,
+      stack ? (depth - gaps) / fill : depth,
+      ...images.map((photo) => (stack ? photo.size.width : photo.size.height) * 72 / PRINT_PPI));
+    if (images.some(({ aspect }) => Math.min(size, stack ? size / aspect : size * aspect) < MIN_PHOTO_SIDE)) continue;
+    const bandHeight = (stack ? size * fill + gaps : size) + captions;
+    const y = round(bottom - bandHeight);
+    const leftOfPhotos = round(right - width);
+    const band = [leftOfPhotos, y, right, bottom];
     if (next.slots.some((slot) => slot !== body && enabled(slot) && intersects(band, slot.rect))) continue;
-    body.rect[3] = y - BODY_GAP;
-    let x = body.rect[0];
-    for (const [i, { index, caption, credit }] of images.entries()) {
-      const id = 'reflow-photo-' + index, right = round(x + height * aspects[i]), imageBottom = round(y + height);
-      next.slots.push({ id, articleIndex: 0, photoIndex: index, role: 'photo', rect: [x, y, right, imageBottom], fit: 'contain' });
-      let top = imageBottom + 2;
-      for (const [part, value, lines] of [['caption', caption, 22], ['credit', credit, 11]]) {
+    const originalBody = clone(body), originalFlows = next.bodyFlows ? clone(next.bodyFlows) : null;
+    const bodyIds = [];
+    if (leftColumns) {
+      body.rect[2] = round(leftOfPhotos - gutter);
+      body.columns = leftColumns;
+      bodyIds.push(body.id);
+    }
+    if (y - BODY_GAP - top >= MIN_BODY_HEIGHT) {
+      const above = leftColumns ? { ...originalBody, id: body.id + '-above-photos' } : body;
+      above.rect = [leftOfPhotos, top, right, y - BODY_GAP];
+      above.columns = lanes;
+      if (above !== body) next.slots.push(above);
+      bodyIds.push(above.id);
+    }
+    if (!bodyIds.length) continue;
+    next.bodyFlows ??= { 0: bodies(template).map((slot) => slot.id) };
+    next.bodyFlows[0] = next.bodyFlows[0].flatMap((id) => id === body.id ? bodyIds : [id]);
+    let x = stack ? round(right - size) : round(right - (size * fill + gaps)), rowTop = y;
+    for (const { index, aspect, caption, credit, captionHeight } of images) {
+      const id = 'reflow-photo-' + index;
+      const imageRight = round(x + (stack ? size : size * aspect));
+      const imageBottom = round(rowTop + (stack ? size / aspect : size));
+      next.slots.push({ id, articleIndex: 0, photoIndex: index, role: 'photo',
+        rect: [x, rowTop, imageRight, imageBottom], fit: 'contain' });
+      let captionTop = imageBottom + 2;
+      for (const [part, value, lineHeight] of [['credit', credit, 11], ['caption', caption, 22]]) {
         if (!value) continue;
         next.slots.push({ id: id + '-' + part, role: 'caption', articleIndex: 0, photoIndex: index, photoSlotId: id,
-          captionPart: part, rect: [x, top, right, top + lines] });
-        top += lines + 2;
+          captionPart: part, rect: [x, captionTop, imageRight, captionTop + lineHeight] });
+        captionTop += lineHeight + 2;
       }
-      x = right + gutter;
+      if (stack) rowTop = imageBottom + captionHeight + gutter;
+      else x = imageRight + gutter;
     }
+    next.reflowPhotoPlacement = { originalBody, originalFlows, bodyIds };
     next.photoCount = photos(next).length;
     return next;
   }
@@ -132,6 +204,7 @@ function withoutStory(template) {
   const next = { ...template, kind: 'custom', name: 'Open editorial space', storyCount: 0, photoCount: 0,
     slots: template.slots.filter((slot) => !articleRoles.has(slot.role) && slot.id !== 'continued-from') };
   delete next.bodyFlows;
+  delete next.reflowPhotoPlacement;
   delete next.reservationLayout;
   return next;
 }
@@ -220,8 +293,9 @@ export async function reflowIssue(options) {
       templates.get(page.templateId)?.kind !== 'story')) continue;
     options.onProgress?.({ stage: 'reflow', title: article.title });
     const before = pages.map((page) => templates.get(page.templateId));
-    let fitted = before.map((template) => growBody(template, bottom));
-    const lastPhotoPage = before.findLastIndex((template) => photos(template).length);
+    const base = options.fitPhotos === false ? before : before.map(clearAutomaticPhotos);
+    let fitted = base.map((template) => closeGapsBelowPhotos(growBody(template, bottom), article, sizes));
+    const lastPhotoPage = base.findLastIndex((template) => photos(template).length);
     const minimum = Math.max(1, lastPhotoPage + 1);
     let checked = false;
     for (let count = minimum; count <= before.length && !checked; count++) {
@@ -249,31 +323,49 @@ export async function reflowIssue(options) {
     const used = new Set(fitted.flatMap(selectedPhotoIndexes));
     const available = (article.photos ?? []).map((_, index) => index)
       .filter((index) => sizes.has(article.photos[index].path) && !used.has(index));
-    let added = 0, enlarged = false;
-    for (const [index, template] of fitted.entries()) {
+    let enlarged = false;
+    // Start with the end of an existing story chain. A short final page can
+    // carry the larger secondary images while the opening gains text space.
+    for (const index of [...fitted.keys()].reverse()) {
+      const template = fitted[index];
       if (options.fitPhotos === false) break;
       if (!available.length) break;
       let best = null, count = 0;
       for (let size = Math.min(available.length, 3); size >= 1; size--) {
-        for (const height of [150, 100]) {
-          best = photoRow(template, available.slice(0, size), article, sizes, gutter, height);
-          if (best && await fits(article, fitted.map((t, i) => i === index ? best : t))) {
-            count = size;
-            break;
+        const continuation = index === fitted.length - 1 && index > 0;
+        const arrangements = size > 1 ? [
+          ...(continuation ? [{ lanes: 2, stack: true }] : []),
+          { lanes: 2, stack: false }, { lanes: 3, stack: false },
+          { lanes: 1, stack: true },
+        ] : [{ lanes: 1, stack: false, extraWidth: 60 }, ...[1, 2, 3].map((lanes) => ({ lanes, stack: false }))];
+        for (const arrangement of arrangements) {
+          for (const scale of [1, 0.78, 0.6, 0.52]) {
+            best = dockPhotos(template, available.slice(0, size), article, sizes, gutter, { ...arrangement, scale });
+            if (best && await fits(article, fitted.map((t, i) => i === index ? best : t))) {
+              count = size;
+              break;
+            }
           }
+          if (count) break;
         }
         if (count) break;
       }
       if (count) {
         fitted[index] = best;
         available.splice(0, count);
-        added += count;
       }
     }
-    if (!added && options.fitPhotos !== false && fitted.length === pages.length &&
+    const fittedPhotoCount = fitted.reduce((sum, template) => sum + photos(template).length, 0);
+    const previousPhotoCount = before.reduce((sum, template) => sum + photos(template).length, 0);
+    if (fittedPhotoCount < previousPhotoCount) continue;
+    const added = Math.max(0, fittedPhotoCount - previousPhotoCount);
+    if (options.fitPhotos !== false && (fitted.length === pages.length || fitted.length > 1) &&
         (article.photos?.length ?? 0) === 1 && photos(fitted[0]).length === 1) {
-      for (const growth of [72, 36]) {
-        const lead = resizeLead(fitted[0], growth, bottom);
+      const isContinuation = fitted.length > 1 && !fitted.slice(1).some((template) => photos(template).length);
+      // A tall lead photo makes better use of portrait source pixels and
+      // gives a text-only continuation a deeper, more even set of columns.
+      for (const growth of isContinuation ? [144, 108, 72, 36] : [72, 36]) {
+        const lead = resizeLead(fitted[0], growth, bottom, { keepWidth: isContinuation });
         if (lead && await fits(article, [lead, ...fitted.slice(1)])) {
           fitted[0] = lead;
           enlarged = true;
