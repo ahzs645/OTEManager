@@ -1429,6 +1429,15 @@ export function IssueStudioEditor({
                     : `Composition: ${job.status}`}
                 </strong>
                 {job.diagnostics?.message && <p>{job.diagnostics.message}</p>}
+                {job.status === "completed" && job.artifacts?.some((artifact) => artifact.name === "issue.idml") && (
+                  <a
+                    className="btn btn-secondary"
+                    href={`/api/issue-studio/${encodeURIComponent(issueId)}/indesign-package?job=${encodeURIComponent(job.id)}`}
+                    download
+                  >
+                    Download InDesign handoff
+                  </a>
+                )}
                 {job.artifacts?.map((artifact) => (
                   <a
                     key={artifact.path}

@@ -53,3 +53,40 @@ A freely edited native document is a named fork with its source revision and art
 ## Historical artwork retention
 
 Stored files referenced by live layouts or immutable snapshots cannot be deleted or replaced with different bytes. Upload replacement media under a new path. Identical retries preserve the original storage identity. Snapshot metadata and hashes identify a source; retained bytes make that source reproducible. Backup/restore must include those retained paths as well as the plan records.
+
+## Future issue workflow
+
+| Task | Where editors can do it | What is retained |
+| --- | --- | --- |
+| Set the page budget, assign stories, choose photos, edit print captions and photo credits | Publications → Issue Studio | The issue plan and its saved revisions. Editorial source copy stays in the article record. |
+| Reserve the back page, a vertical half-page, a quarter-page or a custom area | Issue Studio reservations | Page, position, size, artwork or placeholder, and the lock. A moved ad needs another composition. |
+| Change the cover image, crop focus, cover text and featured stories | DesignCraft → Cover options | The cover settings and stored artwork with the saved page recipe. Exact source-specific frame changes are retained as part of that recipe. |
+| Use Contribute or President Answers, and define reusable text inputs | DesignCraft → Reusable sections | Built-in templates ship with the application. Custom shared templates are stored on the server. Each saved placement keeps its own input values and artwork. |
+| Apply newspaper typography and flow text around photos and reservations | DesignCraft planning and composition | The selected house style, frames and reading order. The current default article body is 10 pt. The composer applies print typography when it reads the article. |
+| Download the files for Adobe | Saved history → completed composition → Download InDesign handoff | A ZIP for that exact revision with the recorded IDML, proof, graphic files, fonts and identity hashes. The IDML is unchanged from the composition. |
+| Save a desktop edit centrally | Saved history → Attach saved manual document | The uploaded INDD is a versioned manual document linked to the source revision. Freeform Adobe edits stay in that document until an editor updates the recipe to match. |
+
+Issue Studio saves revisions and compositions in Convex. Composition artifacts and
+artwork are stored separately by file path and content hash. A Git release ships
+engine and UI code, built-in recipes and scripts. It does not publish a new issue
+revision or transfer the publication files in the server's storage.
+
+The browser handoff assembles the Adobe inputs from a recorded job. Adobe desktop
+still creates the native INDD, checks font availability and links, and exports the
+printer PDF. A file made locally is only on that workstation until it is attached
+to the issue. To automate the rest, finish the desktop bridge so it can open a
+downloaded handoff, resolve compatible fonts and artwork, package the INDD, and
+upload the package and validation report against the same revision. The existing
+report tool uses the recorded input and IDML hashes as the binding to that job.
+
+The March-style President portrait and cards used in Issue 4, specific cover
+frame offsets, and one-off photo orientation adjustments belong to their saved
+issue recipe and artwork. They are available to reproduce that revision. A
+future issue can use the built-in President Answers preset or define a shared
+section, but the March-style portrait treatment needs its own preset before it
+can be inserted with one click.
+
+Caption drafting has a separate Settings panel. A personal OpenRouter key uses
+an encrypted browser cookie, and the selected model and prompt use browser
+preferences. A configured server key is a deployment secret. These settings are
+separate from print captions and credits saved in the issue plan.

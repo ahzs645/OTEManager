@@ -3,7 +3,7 @@ import { beforeAll, expect, test } from 'vitest';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { createContext, runInContext } from 'node:vm';
+import { constants, createContext, runInContext } from 'node:vm';
 import JSZip from 'jszip';
 import markdownit from 'markdown-it';
 import { createNativeService } from '../server/designcraft-native';
@@ -23,8 +23,9 @@ beforeAll(async()=>{
   const executors = await load('executors.js'), base=pathToFileURL(join(root,'public/designcraft/headless')+'/').href;
   const {Engine}=await executors.loadHeadlessEngine(base,async(name:string)=>new Uint8Array(await readFile(new URL(name,base))));executor=executors.wasmExecutor(Engine);
   const dir=join(root,'public/designcraft/assets/fonts');fonts=await Promise.all((await readdir(dir)).map(async(name)=>({name,bytes:new Uint8Array(await readFile(join(dir,name)))})));
-  const app=await readFile(join(root,'public/designcraft/app.js'),'utf8');context=createContext({console});
-  runInContext(app.slice(0,app.indexOf('\nfunction draw(')),context);context.input=library();runInContext('library=input; blocks=[]; sharedFields={};',context);
+  const filename=join(root,'public/designcraft/app.js');
+  const app=await readFile(filename,'utf8');context=createContext({console});
+  runInContext(app.slice(0,app.indexOf('\nfunction draw(')),context,{filename,importModuleDynamically:constants.USE_MAIN_CONTEXT_DEFAULT_LOADER});context.input=library();runInContext('library=input; blocks=[]; sharedFields={};',context);
 },60000);
 function resolve(t:any,reserved:any[]=[reservation]){context.input=t;context.reserved=reserved;return JSON.parse(runInContext('blocks=reserved;JSON.stringify(resolved(input))',context));}
 
