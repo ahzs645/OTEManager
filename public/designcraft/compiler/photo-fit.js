@@ -17,6 +17,17 @@ export function imageSize(bytes) {
   const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
   if (data.length > 24 && view.getUint32(0) === 0x89504e47) return { width: view.getUint32(16), height: view.getUint32(20) };
+  const jpeg = jpegMetadata(data, view);
+  if (!jpeg) return null;
+  return jpeg.orientation >= 5 ? { width: jpeg.height, height: jpeg.width } : { width: jpeg.width, height: jpeg.height };
+}
+
+export function jpegOrientation(bytes) {
+  const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  return jpegMetadata(data, new DataView(data.buffer, data.byteOffset, data.byteLength))?.orientation ?? 1;
+}
+
+function jpegMetadata(data, view) {
   if (data.length < 4 || view.getUint16(0) !== 0xffd8) return null;
   let offset = 2, orientation = 1;
   while (offset + 9 < data.length) {
@@ -28,7 +39,7 @@ export function imageSize(bytes) {
     if (marker === 0xe1) orientation = exifOrientation(data, view, offset + 4, length - 2) ?? orientation;
     if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
       const height = view.getUint16(offset + 5), width = view.getUint16(offset + 7);
-      return orientation >= 5 ? { width: height, height: width } : { width, height };
+      return { width, height, orientation };
     }
     offset += 2 + length;
   }

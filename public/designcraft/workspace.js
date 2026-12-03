@@ -46,6 +46,7 @@ function setupCoverWorkspace() {
   };
   $("browser-variants").hidden = true;
   $("browser-suggest-issue").hidden = true;
+  $("browser-reflow-issue").hidden = true;
   choose("ote-2025-cover");
 }
 

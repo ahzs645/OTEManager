@@ -505,6 +505,10 @@ export async function composeSavedIssue(
         // A draft proofs what is placed. Unplaced stories still block final release.
         allowUnplaced: true,
         loadMedia: ({ root, path }: Json) => readResource(root, path),
+        orientJpeg: async (bytes: Uint8Array) => {
+          const { default: sharp } = await import("sharp");
+          return sharp(bytes).autoOrient().jpeg({ quality: 95 }).toBuffer();
+        },
         fitCoverTitles: false,
       });
     } catch (error: any) {

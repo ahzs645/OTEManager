@@ -25,11 +25,12 @@ async function setupBrowserCompose(){
  const pageButton=element('button',{id:'browser-generate-page',className:'outline',textContent:'Generate this page (native, PDF, IDML)'});
  const issueButton=element('button',{id:'browser-generate-issue',className:'outline',textContent:'Generate saved whole issue'});
  const planButton=element('button',{id:'browser-suggest-issue',className:'outline',textContent:'Suggest a whole-issue plan'});
- row.append(variantsButton,pageButton,issueButton,planButton);panel.append(row);
+ const reflowButton=element('button',{id:'browser-reflow-issue',className:'outline',textContent:'Refit saved pages'});
+ row.append(variantsButton, reflowButton, pageButton, issueButton, planButton);panel.append(row);
  const results=element('div',{id:'browser-compose-results',className:'browser-variants'});panel.append(results);
  const downloads=element('div',{id:'browser-compose-downloads'});panel.append(downloads);
  $('export-recipe').parentElement.append(panel);
- const buttons=[variantsButton,pageButton,issueButton,planButton];
+ const buttons=[variantsButton,pageButton,issueButton,planButton,reflowButton];
  const busy=on=>buttons.forEach(b=>b.disabled=on);
  const describe=p=>p.stage==='page'?`Composing page ${p.pageNumber} of ${p.total}…`:p.stage==='compose'?`Checking layout ${p.done}: ${p.template}…`:{assemble:'Assembling pages…',references:'Linking cover references…',preflight:'Running preflight…',export:'Exporting PDF and IDML…'}[p.stage]||'Working…';
  async function fontPayload(){const files=[...fontInput.files];return {fontProfile:files.length?'original2025':(issue.layoutPlan?.fontProfile||'portable'),fonts:await Promise.all(files.map(async f=>({name:f.name,bytes:await f.arrayBuffer()})))};}
@@ -54,6 +55,28 @@ async function setupBrowserCompose(){
  window.oteBrowserCompose={compose,available:true};
  pageButton.onclick=()=>compose('page').catch(()=>{});
  issueButton.onclick=()=>compose('issue').catch(()=>{});
+ reflowButton.onclick=async()=>{
+  busy(true);clearUrls();results.replaceChildren();downloads.replaceChildren();
+  try {
+   const config=window.oteIssueStudio?.config?.();
+   const protectedPageIds=[...(config?.pages||[]).filter(page=>page.locked).map(page=>page.id),
+    ...(config?.placements||[]).filter(placement=>placement.locked).flatMap(placement=>placement.pageIds||[])];
+   const saved=JSON.stringify(plannedPages);
+   status.textContent='Checking the saved story layouts…';
+   const recipe=await buildIssueZip();
+   const result=await call('reflow',{recipe:toBuffer(recipe),protectedPageIds,fitPhotos:photoFit.checked,...await fontPayload()},
+    progress=>{status.textContent='Checking fit for '+progress.title+'…';});
+   if(saved!==JSON.stringify(plannedPages))throw Error('Saved pages changed during the fit check. Run Refit saved pages again.');
+   if(!result.changes.length){status.textContent='No eligible story layouts changed.';return;}
+   const active=plannedPages.find(page=>page.pageNumber===Number($('page-number').value));
+   plannedPages.splice(0,plannedPages.length,...result.pages);
+   issue.layoutPlan.articleFlows=result.articleFlows;
+   renderIssuePlan();
+   if(active)editIssuePage(active.id);
+   const removed=result.changes.flatMap(change=>change.removed), added=result.changes.reduce((count, change)=>count+change.added,0);
+   status.textContent=`Refit ${result.changes.length} stories. ${removed.length} continuation pages freed and ${added} photos added. Review the issue plan, then save the issue.`;
+  } catch(error){status.textContent=error.message;}finally{busy(false);}
+ };
  variantsButton.onclick=async()=>{
   busy(true);clearUrls();results.replaceChildren();downloads.replaceChildren();
   try{

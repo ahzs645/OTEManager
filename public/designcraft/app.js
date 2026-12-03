@@ -84,7 +84,7 @@ function resolved(template){
  // Checked candidates are already resolved. Keep their exact checked geometry,
  // including headline fitting, through selection, save and reload.
  if(t.reservationLayout?.signature===signature)return t;
- if(t.kind==='story'&&t.reservationLayout?.reservationOnly){
+ if(t.reservationLayout?.reservationOnly&&(t.kind==='story'||t.reservationLayout.measured)){
   // Measured editorial regions already flow around the reservation. Replacing
   // the artwork must not run the automatic frame transformation over them.
   const {sourceSlots}=t.reservationLayout;

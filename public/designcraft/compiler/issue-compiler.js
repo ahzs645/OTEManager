@@ -476,6 +476,7 @@ export async function compileIssue(options) {
       const fitted = await fitCoverForOutput(t, candidate => buildPage({
         library: { ...library, templates: [candidate] }, template: candidate, issue: coverIssue, articleIds: p.articleIds ?? [],
         pageId: p.id, pageNumber: p.pageNumber, fontProfile, references, substituteFonts: options.substituteFonts, markdownit, loadMedia,
+        orientJpeg: options.orientJpeg,
       }), { executor, fonts: options.fonts, JSZip });
       if (fitted) { t = fitted.template; coverTitleFit.push(...fitted.changes); }
     }
@@ -486,9 +487,9 @@ export async function compileIssue(options) {
         articleIds: p.articleIds ?? [], pageId: p.id, pageNumber: p.pageNumber, fontProfile, references,
         stagedFlowIds: (p.articleIds ?? []).filter((aid) => aid in flows), substituteFonts: options.substituteFonts,
         continuationArticleIds: (p.articleIds ?? []).filter((aid) => aid in flows && flows[aid].pageIds[0] !== p.id),
-        markdownit, loadMedia,
+        markdownit, loadMedia, orientJpeg: options.orientJpeg,
       });
-      const { manifest, artifacts } = await compilePage(built, { executor, fonts: options.fonts, JSZip });
+      const { manifest, artifacts } = await compilePage(built, { executor, fonts: options.fonts, JSZip, layoutOnly: options.layoutOnly });
       pageResults.push(manifest);
       pageArtifacts.push({ pageNumber: p.pageNumber, pageId: p.id, artifacts });
       const namespaced = await namespaceStyles(artifacts.native, p.id, JSZip);
@@ -600,6 +601,7 @@ export async function compileIssue(options) {
   manifest.interchangeHyperlinks = { nativeAndPdf: true, stockIdml: false, sidecarCount: interchange.hyperlinks.length, reopenTool: 'reopen-idml.py' };
   const artifacts = { native, preflight, manifest, sourceIssue: issue, interchange, pages: pageArtifacts };
   if (preflight.errors) throw new CompileError(sourceReconstructionError ?? 'Issue preflight errors block final PDF/IDML export; native draft and source retained', artifacts);
+  if (options.layoutOnly) return { manifest, artifacts };
   await verifyCoverReferences(native, referenced.manifest, ctx);
   progress({ stage: 'export' });
   const exported = await executor.run([

@@ -140,3 +140,50 @@ test.skipIf(!python)("standalone Python and JavaScript preserve the same structu
   const expected = JSON.parse(execFileSync("python3", ["-c", "import json,sys;sys.path.insert(0,'tools/designcraft');from structured_content import structured_content;print(json.dumps([structured_content(*c) for c in json.load(sys.stdin)],ensure_ascii=False))"], { input: JSON.stringify(cases), encoding: "utf8" }));
   expect(cases.map(([slot, fields]) => content.structuredContent(slot, fields, markdownit))).toEqual(expected);
 });
+
+test("refitting pulls back copy, adds an upright selected photo and keeps the booked ad", async () => {
+  const { reflowIssue } = await load("issue-reflow.js");
+  const reserved = { id: "studio-reservation-ad", role: "ad", rect: [378, 65, 717, 756], text: "Booked ad" };
+  const image = await sharp({ create: { width: 600, height: 400, channels: 3, background: "#266555" } })
+    .withMetadata({ orientation: 6 }).jpeg().toBuffer();
+  const path = "media/refit-portrait.jpg";
+  const article = { id: "story", title: "Campus", author: "Editor", bodyFormat: "plain",
+    body: "There is more room for this article on its opening page. ".repeat(34), photos: [{ path }] };
+  const first = { id: "opening", name: "Opening", kind: "story", storyCount: 1, slots: [
+    { id: "headline", role: "headline", articleIndex: 0, rect: [50, 76, 707, 114] },
+    { id: "copy", role: "body", articleIndex: 0, rect: [50, 140, 707, 184], columns: 3 },
+  ] };
+  const last = { id: "tail", name: "Continuation", kind: "story", storyCount: 1, slots: [
+    { id: "continued-from", role: "text", rect: [50, 76, 350, 92], text: "Continued from page 1" },
+    { id: "copy", role: "body", articleIndex: 0, rect: [50, 94, 350, 740] },
+    reserved,
+  ] };
+  const options = {
+    library: { ...library, templates: [first, last] },
+    issue: { schemaVersion: "ote.designcraft.issue.v1", issue: { title: "Proof" }, articles: [article],
+      layoutPlan: { pages: [
+        { id: "p1", pageNumber: 1, templateId: first.id, articleIds: [article.id] },
+        { id: "p2", pageNumber: 2, templateId: last.id, articleIds: [article.id] },
+      ], articleFlows: { story: { pageIds: ["p1", "p2"] } } } },
+    loadMedia: async ({ path: name }: { path: string }) => name === path ? image : null,
+    orientJpeg: (bytes: Uint8Array) => sharp(bytes).autoOrient().jpeg().toBuffer(),
+    fonts, markdownit, JSZip, executor,
+  };
+  const original = JSON.stringify(options.issue);
+  expect((await reflowIssue({ ...options, protectedPageIds: ["p2"] })).changes).toEqual([]);
+  const result = await reflowIssue(options);
+  expect(result.changes).toEqual([expect.objectContaining({ removed: [2], added: 1 })]);
+  expect(result.issue.layoutPlan.articleFlows).toEqual({});
+  expect(result.issue.layoutPlan.pages.map((page: any) => page.articleIds)).toEqual([[article.id], []]);
+  expect(result.library.templates[1].slots).toEqual([reserved]);
+  const photoSlot = result.library.templates[0].slots.find((slot: any) => slot.id === "reflow-photo-0");
+  expect(photoSlot.rect[2]).toBe(707);
+  expect(photoSlot.rect[3]).toBe(744);
+  expect(JSON.stringify(options.issue)).toBe(original);
+  const { manifest, artifacts } = await issues.compileIssue({ ...options, ...result, layoutOnly: true });
+  expect(manifest.articleBodyChecks).toEqual({ story: true });
+  expect(manifest.preflight.errors).toBe(0);
+  const photo = (await documentOf(artifacts.pages[0].artifacts.native)).spreads.flatMap((spread: any) => spread.items)
+    .find((item: any) => item.name === "reflow-photo-0");
+  expect(photo.content.size).toEqual([400, 600]);
+}, 60000);
