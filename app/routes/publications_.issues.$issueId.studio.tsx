@@ -176,9 +176,6 @@ export function IssueStudioEditor({
   const [composing, setComposing] = useState(false);
   const compositionRetries = useRef(new Map<string, number>());
   const [lastJob, setLastJob] = useState<CompositionJob | null>(null);
-  const [adobeJobId, setAdobeJobId] = useState("");
-  const [adobeNativePath, setAdobeNativePath] = useState("");
-  const [adobeReport, setAdobeReport] = useState<File | null>(null);
   const [printProfile, setPrintProfile] = useState<File | null>(null);
   const [notice, setNotice] = useState("");
   const [search, setSearch] = useState("");
@@ -340,7 +337,7 @@ export function IssueStudioEditor({
       setLastJob(result.job);
       setNotice(
         result.job.status === "completed" || result.job.status === "succeeded"
-          ? "Saved revision composed. Inspect the preflight report before approving output. Adobe verification is separate."
+          ? "Saved revision composed in DesignCraft. Review the PDF proof and print checks before release."
           : `Composition ${result.job.status}: ${result.job.diagnostics?.message || "Inspect the recorded diagnostics."}`,
       );
       const next = await ensureIssueStudio({ data: { issueId } });
@@ -357,11 +354,11 @@ export function IssueStudioEditor({
   async function attachNativeFork(file?: File) {
     if (!file) return;
     if (
-      !/\.(designcraft|idml|indd|indt)$/i.test(file.name) ||
+      !/\.designcraft$/i.test(file.name) ||
       file.size > 64 * 1024 * 1024
     ) {
       setNotice(
-        "Choose a saved DesignCraft, IDML, INDD, or INDT document up to 64 MB.",
+        "Choose a saved .designcraft document up to 64 MB.",
       );
       return;
     }
@@ -452,58 +449,6 @@ export function IssueStudioEditor({
     } catch (error) {
       setNotice(
         error instanceof Error ? error.message : "Artwork upload failed",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function recordAdobeReport() {
-    if (dirty) {
-      setNotice("Save the issue before recording Adobe evidence.");
-      return;
-    }
-    if (!adobeJobId || !adobeNativePath || !adobeReport || !printProfile) {
-      setNotice(
-        "Choose the composition, saved Adobe document, report JSON, and print profile JSON.",
-      );
-      return;
-    }
-    if (adobeReport.size > 512 * 1024 || printProfile.size > 512 * 1024) {
-      setNotice(
-        "Adobe report and print profile must each be 512 KB or smaller.",
-      );
-      return;
-    }
-    setBusy(true);
-    try {
-      const response = await fetch(
-        `/api/issue-studio/${encodeURIComponent(issueId)}/adobe-report`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            jobId: adobeJobId,
-            nativePath: adobeNativePath,
-            report: JSON.parse(await adobeReport.text()),
-            printProfile: JSON.parse(await printProfile.text()),
-          }),
-        },
-      );
-      const result = await response.json();
-      if (!response.ok || !result.success)
-        throw new Error(result.error || "Adobe evidence could not be recorded");
-      const next = await ensureIssueStudio({ data: { issueId } });
-      setView(next);
-      setLastJob(null);
-      setNotice(
-        "Adobe evidence recorded against the composition. Review the recorded checks and release blockers before approval.",
-      );
-    } catch (error) {
-      setNotice(
-        error instanceof Error
-          ? error.message
-          : "Adobe evidence could not be recorded",
       );
     } finally {
       setBusy(false);
@@ -818,7 +763,7 @@ export function IssueStudioEditor({
       <details className="studio-release" hidden={coverOnly}>
         <summary>
           {!dirty && view.releaseReadiness.ready
-            ? "Saved revision passes release checks"
+            ? "DesignCraft checks passed for the saved revision"
             : `Release checks: ${view.releaseReadiness.blockers.length}${dirty ? "+" : ""} unresolved`}
         </summary>
         <p className="studio-muted">
@@ -1343,110 +1288,45 @@ export function IssueStudioEditor({
             <h3>Saved history</h3>
             <p className="studio-muted">
               {view.revisions.length} recorded revision
-              {view.revisions.length === 1 ? "" : "s"}. Generated output and
-              Adobe verification are separate checks.
+              {view.revisions.length === 1 ? "" : "s"}. Edit in DesignCraft and
+              review the saved PDF proof before release.
             </p>
             <label className="studio-artwork-upload">
-              Attach saved manual document
+              Attach edited DesignCraft document
               <input
                 type="file"
-                accept=".designcraft,.idml,.indd,.indt"
+                accept=".designcraft"
                 onChange={(event) => {
                   void attachNativeFork(event.target.files?.[0]);
                   event.target.value = "";
                 }}
               />
             </label>
-            <details className="studio-adobe">
-              <summary>Record Adobe validation</summary>
-              <p className="studio-muted">
-                Choose the report from Adobe and the printer’s profile. The
-                checks must identify the exact composition and uploaded native
-                document.
-              </p>
-              <label>
-                Completed composition
-                <Combobox
-                  value={adobeJobId}
-                  onChange={setAdobeJobId}
-                  options={[
-                    { value: "", label: "Choose composition…" },
-                    ...activeJobs
-                      .filter((job) => job.status === "completed")
-                      .map((job) => ({ value: job.id, label: job.id.slice(-24) })),
-                  ]}
-                />
-              </label>
-              <label>
-                Saved Adobe document
-                <Combobox
-                  value={adobeNativePath}
-                  onChange={setAdobeNativePath}
-                  options={[
-                    { value: "", label: "Attach an INDD / INDT document first…" },
-                    ...activeJobs.flatMap((job) => {
-                      const fork = job.fork;
-                      return job.kind === "native-fork" && fork && /\.(indd|indt)$/i.test(fork.path)
-                        ? [{ value: fork.path, label: fork.name ?? fork.path }]
-                        : [];
-                    }),
-                  ]}
-                />
-              </label>
-              <label>
-                Adobe report JSON
-                <input
-                  type="file"
-                  accept=".json,application/json"
-                  onChange={(event) =>
-                    setAdobeReport(event.target.files?.[0] || null)
-                  }
-                />
-              </label>
-              <label>
-                Print profile JSON
-                <input
-                  type="file"
-                  accept=".json,application/json"
-                  onChange={(event) =>
-                    setPrintProfile(event.target.files?.[0] || null)
-                  }
-                />
-              </label>
-              <button
-                className="btn btn-secondary"
-                disabled={busy || dirty}
-                onClick={() => void recordAdobeReport()}
-              >
-                Record validation
-              </button>
-            </details>
             {activeJobs.slice(0, 8).map((job) => (
               <div className="studio-job" key={job.id}>
                 <strong>
                   {job.kind === "native-fork"
                     ? `Manual document · ${job.fork?.status || job.status}`
-                    : `Composition: ${job.status}`}
+                    : job.kind === "adobe-report"
+                      ? "Archived desktop validation"
+                      : `DesignCraft composition: ${job.status}`}
                 </strong>
                 {job.diagnostics?.message && <p>{job.diagnostics.message}</p>}
-                {job.status === "completed" && job.artifacts?.some((artifact) => artifact.name === "issue.idml") && (
-                  <a
-                    className="btn btn-secondary"
-                    href={`/api/issue-studio/${encodeURIComponent(issueId)}/indesign-package?job=${encodeURIComponent(job.id)}`}
-                    download
-                  >
-                    Download InDesign handoff
-                  </a>
-                )}
-                {job.artifacts?.map((artifact) => (
-                  <a
-                    key={artifact.path}
-                    href={`/api/files/${artifact.path.split("/").map(encodeURIComponent).join("/")}`}
-                    download={artifact.name}
-                  >
-                    {artifact.name}
-                  </a>
-                ))}
+                {job.artifacts
+                  ?.filter((artifact) => artifact.name !== "issue.idml")
+                  .map((artifact) => (
+                    <a
+                      key={artifact.path}
+                      href={`/api/files/${artifact.path.split("/").map(encodeURIComponent).join("/")}`}
+                      download={artifact.name}
+                    >
+                      {artifact.name === "issue.designcraft"
+                        ? "Download DesignCraft document"
+                        : artifact.name === "proof.pdf"
+                          ? "Download PDF proof"
+                          : artifact.name}
+                    </a>
+                  ))}
                 {job.fork && (
                   <>
                     <a
@@ -1488,7 +1368,7 @@ export function IssueStudioEditor({
             <p className="studio-muted">Selected: {printProfile.name}</p>
           )}
           <p className="studio-muted">
-            Generate recorded output from the saved source and plan revision.
+            Generate the editable DesignCraft document, PDF proof and preflight report for this revision.
           </p>
         </div>
         <button

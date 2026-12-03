@@ -546,8 +546,9 @@ export async function compileIssue(options) {
   const referenced = await attachCoverReferences(native, featured, articles, ctx, plan.cover?.frontCover === true);
   native = referenced.bytes;
   progress({ stage: 'preflight' });
+  const minImagePpi = options.minImagePpi ?? 150;
   const checked = await executor.run([
-    { command: 'file.open', params: { path: '@doc' } }, { command: 'preflight.run', params: { minPpi: 150 } },
+    { command: 'file.open', params: { path: '@doc' } }, { command: 'preflight.run', params: { minPpi: minImagePpi } },
     { command: 'xref.list', params: {} }, { command: 'anchor.list', params: {} }, { command: 'document.inspect', params: {} },
   ], { ...session, doc: native });
   const [preflight, nativeXrefs, nativeAnchors] = checked.results.slice(-4);
@@ -577,6 +578,7 @@ export async function compileIssue(options) {
   }
   if (!Object.values(bodyCopy).every(Boolean)) throw new Error('Issue assembly lost a composed article body');
   const physical = document.spreads.flatMap((spread) => spread.pages);
+  const dimension = key => physical.length && physical.every(page => page[key] === physical[0][key]) ? physical[0][key] : null;
   pages.forEach((p, index) => { p.nativePageId = physical[index].id; });
   const sourceIssueText = JSON.stringify(issue, null, 2) + '\n';
   const sourceMedia = {};
@@ -594,6 +596,11 @@ export async function compileIssue(options) {
     fontProfile, ...(coverTitleFit.length ? { coverTitleFit } : {}), ...(options.substituteFonts?.length ? { substitutedFonts: options.substituteFonts } : {}), restoredHyperlinks: links.restored, removedReplacedStories: 0, checkedNativeCrossReferences: nativeXrefs.length,
     coverFields, coverReferences: references, preservedNativePages: {}, pageBuilds: pageResults,
     preflight, sourceMarkdownPreserved: true, adobeInDesignTested: false,
+    printChecks: {
+      pageCount: physical.length, pageWidthPoints: dimension('width'), pageHeightPoints: dimension('height'),
+      bleedPoints: document.settings?.bleed ?? [], minImagePpi,
+      lowResolutionImages: preflight.issues.filter(issue => issue.kind === 'lowResolution').length,
+    },
     ...(sourceReconstruction ? { sourceReconstruction } : {}),
     status: preflight.errors ? 'needs-layout-adjustment' : 'exported',
   };

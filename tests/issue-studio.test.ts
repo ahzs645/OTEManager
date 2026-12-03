@@ -550,8 +550,9 @@ test("synthetic Adobe evidence is immutable, checks native bytes and profile ide
     printProfile: profile,
     nativePath,
   });
-  expect(current.releaseReadiness.ready).toBe(true);
-  expect(current.releaseReadiness.level).toBe("Adobe verified");
+  expect(current.releaseReadiness.ready).toBe(false);
+  expect(current.releaseReadiness.level).toBe("DesignCraft checked");
+  expect(current.jobs.some((job: any) => job.kind === "adobe-report" && job.adobe.nativeSha256 === nativeSha)).toBe(true);
   current = await write("archiveNativeFork", {
     issueId: i.id,
     forkId: fork.id,

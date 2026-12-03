@@ -247,23 +247,16 @@ async function view(s: Store, issueId: string) {
       ),
     ).values(),
   ];
-  const composition =
-    jobs
-      .map((j) => parse<any>(j.data).result?.composition)
-      .find(
-        (c) => c?.status === "completed" && c?.revision === plan?.revision,
-      ) ??
-    completedRows
-      .map((j) => parse<any>(j.data).result?.composition)
-      .find((c) => c?.status === "completed") ??
-    null;
-  const evidence = adobeRows
+  const completed = jobs
     .map((j) => parse<any>(j.data))
-    .find(
-      (r) =>
-        r.adobe?.inputSha256 === composition?.inputSha256 &&
-        r.adobe?.artifactSha256 === composition?.artifactSha256,
-    );
+    .find((job) => job.result?.composition?.status === "completed" &&
+      job.result.composition.revision === plan?.revision) ??
+    (completedRows[0] ? parse<any>(completedRows[0].data) : null);
+  const recorded = completed?.result?.composition as CheckedComposition | undefined;
+  const proof = completed?.result?.artifacts?.find((artifact: any) => artifact.name === "proof.pdf");
+  const composition = recorded?.printChecks && recorded.printChecks.pdfSha256 !== proof?.sha256
+    ? { ...recorded, printChecks: undefined }
+    : recorded;
 
   return {
     success: true as const,
@@ -276,8 +269,7 @@ async function view(s: Store, issueId: string) {
       revision: plan?.revision ?? 0,
       nativeForks: activeForks.map((j) => parse<any>(j.data).fork),
       composition,
-      adobe: evidence?.adobe,
-      printProfile: evidence?.printProfile,
+      printProfile: completed?.input?.profile,
     }),
     revisions: revisions.map(({ snapshot, _id, _creationTime, ...r }) => r),
     jobs: jobs.map(({ _id, _creationTime, data, ...j }) => ({
@@ -286,7 +278,7 @@ async function view(s: Store, issueId: string) {
       kind: parse<any>(data).kind ?? "composition",
       fork: parse<any>(data).fork ?? null,
       adobe: parse<any>(data).adobe ?? null,
-      printProfile: parse<any>(data).printProfile ?? null,
+      printProfile: parse<any>(data).input?.profile ?? parse<any>(data).printProfile ?? null,
     })),
   };
 }
@@ -1155,14 +1147,6 @@ export const issueStudioMutations = {
       throw new Error("A bounded idempotency key is required");
     const id = `composition-${plan.id}-${data.idempotencyKey}`,
       existing = await s.get("compositionJobs", id);
-    if (existing) {
-      if (existing.inputRevision !== plan.revision)
-        throw new Error(
-          "Composition idempotency key already belongs to another revision",
-        );
-      return { success: true as const, job: existing };
-    }
-    const state = await stateFor(s, plan);
     if (data.finalRelease) {
       const approved = await view(s, data.issueId),
         readiness = approved.releaseReadiness;
@@ -1175,21 +1159,23 @@ export const issueStudioMutations = {
         (j) =>
           j.result?.composition?.revision === plan.revision &&
           j.result?.composition?.status === "completed",
-      )?.result?.composition;
-      const evidence = approved.jobs.find(
-        (j) =>
-          j.kind === "adobe-report" &&
-          j.adobe?.inputSha256 === completed?.inputSha256 &&
-          j.adobe?.artifactSha256 === completed?.artifactSha256,
       );
       if (
-        !evidence ||
-        canonical(evidence.printProfile) !== canonical(data.profile ?? null)
+        !completed ||
+        canonical(completed.printProfile) !== canonical(data.profile ?? null)
       )
         throw new Error(
-          "Final release must use the Adobe-verified print profile",
+          "Final release must use the print profile checked by DesignCraft",
         );
     }
+    if (existing) {
+      if (existing.inputRevision !== plan.revision)
+        throw new Error(
+          "Composition idempotency key already belongs to another revision",
+        );
+      return { success: true as const, job: existing };
+    }
+    const state = await stateFor(s, plan);
     const issue = await s.require("issues", data.issueId);
     const volume = await s.require("volumes", issue.volumeId);
     const input = {

@@ -417,25 +417,6 @@
   margin-top: 6px;
 }
 
-.studio-adobe {
-  border-top: 1px solid var(--border-default);
-  margin-top: 12px;
-  padding-top: 12px;
-  font-size: 12px;
-}
-.studio-adobe summary {
-  cursor: pointer;
-  font-weight: 500;
-}
-.studio-adobe label {
-  margin: 10px 0;
-}
-.studio-adobe .app-combobox {
-  width: 100%;
-  margin-top: 4px;
-  font-size: 11px;
-}
-
 .studio-house-style {
   display: flex !important;
   align-items: center;

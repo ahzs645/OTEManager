@@ -8,7 +8,7 @@ import { getStorage } from "../storage";
 import { designcraftStaticDir, wasmCompiler } from "./designcraft-wasm";
 import { validateFilePath } from "../shared/file-path";
 import type { IssueStudioState } from "../shared/issue-studio";
-import type { CheckedComposition } from "../shared/issue-studio-production";
+import { isIssuePrintProfile, type CheckedComposition } from "../shared/issue-studio-production";
 import type { StorageProvider } from "../storage/types";
 import { designCraftPhotoFields } from "../shared/designcraft-photo";
 
@@ -494,6 +494,8 @@ export async function composeSavedIssue(
     );
     let built: Json;
     try {
+      if (input.profile != null && !isIssuePrintProfile(input.profile))
+        throw Error("The print profile needs valid page dimensions, bleed, page multiple and image resolution.");
       built = await compiler.issues.compileIssue({
         library,
         issue,
@@ -502,6 +504,7 @@ export async function composeSavedIssue(
         JSZip,
         fonts,
         fontProfile,
+        minImagePpi: input.profile?.minImagePpi,
         // A draft proofs what is placed. Unplaced stories still block final release.
         allowUnplaced: true,
         loadMedia: ({ root, path }: Json) => readResource(root, path),
@@ -578,6 +581,9 @@ export async function composeSavedIssue(
       artifactSha256: hash(result.idml),
       errors: 0,
       copyPreserved: true,
+      ...(manifest.printChecks ? {
+        printChecks: { ...manifest.printChecks, pdfSha256: hash(result.pdf) },
+      } : {}),
     };
     const completed = await backend.write("transitionIssueComposition", {
       issueId: request.issueId,
@@ -591,7 +597,7 @@ export async function composeSavedIssue(
         diagnostics: diagnosticSummary(
           manifest,
           result.preflight,
-          "DesignCraft checked. PDF is a proof; Adobe and printer validation remain required. Full diagnostics are stored as immutable artifacts.",
+          "DesignCraft checked. Review the PDF and the printer’s requirements before release. Full diagnostics are saved with this revision.",
         ),
       },
     });

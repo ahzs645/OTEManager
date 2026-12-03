@@ -17,6 +17,15 @@ export interface CheckedComposition {
   artifactSha256?: string;
   errors?: number;
   copyPreserved?: boolean;
+  printChecks?: {
+    pdfSha256: string;
+    pageCount: number;
+    pageWidthPoints: number | null;
+    pageHeightPoints: number | null;
+    bleedPoints: number[];
+    minImagePpi: number;
+    lowResolutionImages: number;
+  };
 }
 export interface AdobeValidationReport {
   schemaVersion: "ote.adobe-validation.v1";
@@ -46,8 +55,8 @@ export interface IssuePrintProfile {
   pageHeightPoints: number;
   bleedPoints: [number, number, number, number];
   pageMultiple: number;
-  preflightProfile: string;
-  colorProfile: string;
+  preflightProfile?: string;
+  colorProfile?: string;
   minImagePpi: number;
 }
 export interface NativeDocumentFork {
@@ -70,6 +79,14 @@ const boundedText = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= 4096;
 const strings = (value: unknown): value is string[] =>
   Array.isArray(value) && value.length <= 10000 && value.every(boundedText);
+
+export function isIssuePrintProfile(value: unknown): value is IssuePrintProfile {
+  const profile = value as IssuePrintProfile | undefined;
+  return !!profile && Number.isSafeInteger(profile.pageMultiple) && profile.pageMultiple > 0 &&
+    [profile.pageWidthPoints, profile.pageHeightPoints, profile.minImagePpi].every((n) => finite(n) && n > 0) &&
+    profile.minImagePpi <= 2400 && Array.isArray(profile.bleedPoints) &&
+    profile.bleedPoints.length === 4 && profile.bleedPoints.every((n) => finite(n) && n >= 0);
+}
 
 /** Imported reports are operator evidence. This validates structure and byte identity, not a signature. */
 export function validateAdobeReport(value: unknown): AdobeValidationReport {
@@ -175,7 +192,6 @@ export function evaluateIssueRelease(input: {
   state: IssueStudioState;
   revision: number;
   composition?: CheckedComposition | null;
-  adobe?: unknown;
   nativeForks?: NativeDocumentFork[];
   printProfile?: IssuePrintProfile | null;
 }): {
@@ -229,50 +245,7 @@ export function evaluateIssueRelease(input: {
       "composition",
       "A successful composition with complete provenance is required for this exact revision.",
     );
-  let report: AdobeValidationReport | undefined;
-  try {
-    if (input.adobe) report = validateAdobeReport(input.adobe);
-  } catch {
-    block("adobe-report", "The imported Adobe report is invalid.");
-  }
-  if (
-    !report ||
-    !c ||
-    report.inputSha256 !== c.inputSha256 ||
-    report.artifactSha256 !== c.artifactSha256
-  )
-    block(
-      "adobe-identity",
-      "Adobe validation must identify the exact composed input and IDML bytes.",
-    );
-  if (
-    report &&
-    (report.checks.preflightErrors ||
-      report.checks.missingFonts.length ||
-      report.checks.invalidLinks.length ||
-      report.checks.oversetStories.length ||
-      report.checks.lowResolutionImages.length)
-  )
-    block(
-      "adobe-preflight",
-      "Adobe reports font, link, overset, image-resolution or preflight problems.",
-    );
-  if (
-    !profile ||
-    !Number.isSafeInteger(profile.pageMultiple) ||
-    profile.pageMultiple < 1 ||
-    !finite(profile.minImagePpi) ||
-    profile.minImagePpi <= 0 ||
-    !finite(profile.pageWidthPoints) ||
-    profile.pageWidthPoints <= 0 ||
-    !finite(profile.pageHeightPoints) ||
-    profile.pageHeightPoints <= 0 ||
-    !Array.isArray(profile.bleedPoints) ||
-    profile.bleedPoints.length !== 4 ||
-    !profile.bleedPoints.every((n) => finite(n) && n >= 0) ||
-    !boundedText(profile.preflightProfile) ||
-    !boundedText(profile.colorProfile)
-  ) {
+  if (!isIssuePrintProfile(profile)) {
     block(
       "print-profile",
       "A complete publisher-approved print profile is required.",
@@ -283,38 +256,35 @@ export function evaluateIssueRelease(input: {
         "print-page-multiple",
         "The page budget does not satisfy the printer's page multiple.",
       );
-    if (
-      report &&
-      (report.checks.pageCount !== state.pageBudget ||
-        Math.abs(report.checks.pageWidthPoints - profile.pageWidthPoints) >
-          0.01 ||
-        Math.abs(report.checks.pageHeightPoints - profile.pageHeightPoints) >
-          0.01 ||
-        report.checks.bleedPoints.some(
-          (n, i) => Math.abs(n - profile.bleedPoints[i]) > 0.01,
-        ) ||
-        report.checks.preflightProfile !== profile.preflightProfile ||
-        report.checks.colorProfile !== profile.colorProfile ||
-        report.checks.minImagePpi !== profile.minImagePpi)
-    )
+    const checks = c?.printChecks;
+    if (!checks || !digest(checks.pdfSha256) ||
+        !Array.isArray(checks.bleedPoints) || checks.bleedPoints.length !== 4 ||
+        !nonnegativeInteger(checks.lowResolutionImages)) {
+      block("designcraft-print-checks", "Compose a new DesignCraft proof with the approved print profile.");
+    } else if (
+      checks.pageCount !== state.pageBudget ||
+      !finite(checks.pageWidthPoints) || Math.abs(checks.pageWidthPoints - profile.pageWidthPoints) > 0.01 ||
+      !finite(checks.pageHeightPoints) || Math.abs(checks.pageHeightPoints - profile.pageHeightPoints) > 0.01 ||
+      checks.bleedPoints.some((n, i) => !finite(n) || Math.abs(n - profile.bleedPoints[i]) > 0.01) ||
+      checks.minImagePpi !== profile.minImagePpi
+    ) {
       block(
         "print-profile-mismatch",
-        "Adobe dimensions, bleed, page count or profiles differ from the approved print profile.",
+        "DesignCraft page dimensions, bleed, page count or image-resolution checks differ from the approved print profile.",
       );
+    } else if (checks.lowResolutionImages > 0) {
+      block("print-image-resolution", "One or more images are below the approved effective print resolution.");
+    }
   }
   for (const fork of input.nativeForks ?? [])
-    if (
-      fork.status === "active" &&
-      (fork.sourceRevision !== input.revision ||
-        fork.artifactSha256 !== report?.nativeSha256)
-    )
+    if (fork.status === "active")
       block(
         "native-fork",
         `Manual document fork ${fork.id} must be reconciled or archived before regenerating final output.`,
       );
   return {
     ready: blockers.length === 0,
-    level: issueVerificationLevel(input),
+    level: issueVerificationLevel({ revision: input.revision, composition: c }),
     blockers,
   };
 }

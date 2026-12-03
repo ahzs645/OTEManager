@@ -288,10 +288,26 @@ test("real saved composition integrates transactional claims, immutable Convex s
   );
   const view = await backend.read("getIssueStudio", { issueId: issue.id });
   expect(view.releaseReadiness.level).toBe("DesignCraft checked");
-  expect(view.releaseReadiness.ready).toBe(false);
-  expect(view.releaseReadiness.blockers.map((b: any) => b.code)).toContain(
-    "adobe-identity",
-  );
+  expect(view.releaseReadiness.ready, JSON.stringify(view.releaseReadiness.blockers)).toBe(true);
+  expect(response.job.composition.printChecks).toMatchObject({
+    pageCount: 1,
+    pageWidthPoints: 756,
+    pageHeightPoints: 792,
+    minImagePpi: 300,
+    lowResolutionImages: 0,
+  });
+  const releaseRequest = {
+    issueId: issue.id,
+    expectedRevision: saved.plan.revision,
+    idempotencyKey: "release",
+    finalRelease: true,
+    profile: view.jobs.find((job: any) => job.id === response.job.id).printProfile,
+  };
+  await expect(backend.write("requestIssueComposition", {
+    ...releaseRequest,
+    profile: { ...releaseRequest.profile, pageMultiple: 4 },
+  })).rejects.toThrow("print profile checked by DesignCraft");
+  expect((await backend.write("requestIssueComposition", releaseRequest)).job.status).toBe("queued");
   // Synthetic operator evidence tests import integrity, not an Adobe runtime.
   const native = Buffer.from("synthetic-native-indd"),
     nativeSha = createHash("sha256").update(native).digest("hex");
@@ -356,8 +372,9 @@ test("real saved composition integrates transactional claims, immutable Convex s
     nativePath,
     printProfile,
   });
-  expect(imported.releaseReadiness.ready).toBe(true);
-  expect(imported.releaseReadiness.level).toBe("Adobe verified");
+  expect(imported.releaseReadiness.ready).toBe(false);
+  expect(imported.releaseReadiness.level).toBe("DesignCraft checked");
+  expect(imported.releaseReadiness.blockers.map((b: any) => b.code)).toContain("native-fork");
   await backend.write("updateArticleContent", {
     articleId,
     content: "Updated after composition.",

@@ -26,6 +26,15 @@ const composition = (): CheckedComposition => ({
   status: "completed",
   errors: 0,
   copyPreserved: true,
+  printChecks: {
+    pdfSha256: hash("d"),
+    pageCount: 4,
+    pageWidthPoints: 756,
+    pageHeightPoints: 792,
+    bleedPoints: [9, 9, 9, 9],
+    minImagePpi: 300,
+    lowResolutionImages: 0,
+  },
   provenance: {
     sourceSha256: hash(),
     mediaSha256: hash(),
@@ -131,7 +140,6 @@ test("final release blocks pending booked artwork, stale sources and unplaced co
     state: s,
     revision: 4,
     composition: composition(),
-    adobe: adobe(),
     printProfile: profile,
   });
   expect(result.ready).toBe(false);
@@ -145,17 +153,16 @@ test("final release blocks pending booked artwork, stale sources and unplaced co
   expect(s.reservations[0].artworkStatus).toBe("pending");
 });
 
-test("a complete current revision can release only against its approved print profile", () => {
+test("a complete current revision releases against its DesignCraft proof and approved print profile", () => {
   const input = {
     state: state(),
     revision: 4,
     composition: composition(),
-    adobe: adobe(),
     printProfile: profile,
   };
   expect(evaluateIssueRelease(input)).toEqual({
     ready: true,
-    level: "Adobe verified",
+    level: "DesignCraft checked",
     blockers: [],
   });
   expect(
@@ -167,21 +174,19 @@ test("a complete current revision can release only against its approved print pr
   expect(
     evaluateIssueRelease({
       ...input,
-      adobe: {
-        ...adobe(),
-        checks: { ...adobe().checks, bleedPoints: [0, 0, 0, 0] },
-      },
+      composition: { ...composition(), printChecks: { ...composition().printChecks!, bleedPoints: [0, 0, 0, 0] } },
     }).ready,
   ).toBe(false);
   expect(
     evaluateIssueRelease({
       ...input,
-      adobe: {
-        ...adobe(),
-        checks: { ...adobe().checks, oversetStories: ["story-3"] },
-      },
+      composition: { ...composition(), printChecks: { ...composition().printChecks!, lowResolutionImages: 1 } },
     }).blockers.map((b) => b.code),
-  ).toContain("adobe-preflight");
+  ).toContain("print-image-resolution");
+  expect(
+    evaluateIssueRelease({ ...input, composition: { ...composition(), printChecks: undefined } })
+      .blockers.map((b) => b.code),
+  ).toContain("designcraft-print-checks");
   expect(
     evaluateIssueRelease({ ...input, printProfile: undefined }).ready,
   ).toBe(false);
@@ -222,7 +227,6 @@ test("regeneration preserves active manual document forks", () => {
     state: state(),
     revision: 4,
     composition: composition(),
-    adobe: adobe(),
     printProfile: profile,
     nativeForks: [fork],
   });
@@ -232,10 +236,9 @@ test("regeneration preserves active manual document forks", () => {
       state: state(),
       revision: 4,
       composition: composition(),
-      adobe: adobe(),
-      printProfile: profile,
+        printProfile: profile,
       nativeForks: [
-        { ...fork, sourceRevision: 4, artifactSha256: adobe().nativeSha256 },
+        { ...fork, status: "archived" },
       ],
     }).ready,
   ).toBe(true);
