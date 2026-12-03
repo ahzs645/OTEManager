@@ -9,7 +9,7 @@ import { composeSource, utf8Length } from './markdown-story.js';
 import { resolveCover, resolveFields } from './cover-fields.js';
 import { IDENTITY, clone, deepEqual, interchangeMetadata, readNative, sha256Hex, textFrames, writeNative } from './native-doc.js';
 import { pageBindings, structuredContent } from './structured-content.js';
-import { imageSize } from './photo-fit.js';
+import { imageSize, jpegOrientation } from './photo-fit.js';
 import { closePhotoText } from './photo-caption.js';
 
 export const LIBRARY_SCHEMA = 'ote.designcraft.templates.v1';
@@ -470,8 +470,12 @@ export async function buildPage(options) {
       if (mediaRecord && mediaRecord.path) {
         const suffix = suffixOf(mediaRecord.path);
         if (!MEDIA_SUFFIXES.includes(suffix)) throw new Error('Unsupported media format: ' + suffix);
-        const bytes = await loadMedia({ root, path: mediaRecord.path });
-        if (!bytes) throw new Error(`Missing image file: ${mediaRecord.path}`);
+        const source = await loadMedia({ root, path: mediaRecord.path });
+        if (!source) throw new Error(`Missing image file: ${mediaRecord.path}`);
+        // Orient newly composed photos at placement time, preserving the
+        // original media in the recipe and leaving archived artwork intact.
+        const bytes = role === 'photo' && !template.source && !template.sourceCover &&
+          options.orientJpeg && jpegOrientation(source) > 1 ? await options.orientJpeg(source) : source;
         const name = (await sha256Hex(bytes)).slice(0, 16) + suffix;
         media.set(name, bytes);
         const index = add('frame.create', { rect, content: 'graphic' });
@@ -609,7 +613,7 @@ async function threadPageBodyRegions(native, built, JSZip) {
  * preflight/input errors. artifacts: native, pdf?, idml?, preflight, manifest,
  * inspect, sourceRecord, composedRecord, interchange, focalCrop?
  */
-export async function compilePage(built, { executor, fonts, JSZip }) {
+export async function compilePage(built, { executor, fonts, JSZip, layoutOnly = false }) {
   const docFonts = documentFonts(fonts, built.fontProfile, usesDesigns({ templates: [built.template] }));
   const session = { fonts: docFonts, media: built.media };
   const first = await executor.run(built.steps, session);
@@ -724,6 +728,7 @@ export async function compilePage(built, { executor, fonts, JSZip }) {
     manifest.deferredBodyOverset = deferred;
     return { manifest, artifacts };
   }
+  if (layoutOnly) return { manifest, artifacts };
   const exported = await executor.run([
     { command: 'file.open', params: { path: '@doc' } },
     { command: 'file.exportPdf', params: { path: '@out:page.pdf', standard: 'x4' } },

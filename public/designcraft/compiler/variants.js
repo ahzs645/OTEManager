@@ -199,7 +199,7 @@ export async function generatePageVariants(options) {
     progress({ stage: 'compose', template: template.id, done: composed });
     const built = await buildPage({
       library: { ...library, templates: [template] }, template, issue, articleIds: order.map((a) => a.id),
-      pageId: options.pageId ?? 'variant', pageNumber: options.pageNumber ?? 2, fontProfile: options.fontProfile ?? 'portable', markdownit, loadMedia, substituteFonts: options.substituteFonts,
+      pageId: options.pageId ?? 'variant', pageNumber: options.pageNumber ?? 2, fontProfile: options.fontProfile ?? 'portable', markdownit, loadMedia, substituteFonts: options.substituteFonts, orientJpeg: options.orientJpeg,
     });
     const variant = { template, articleIds: order.map((a) => a.id), headlineSize, unusedPhotos, headlineFit, ...(sizes ? { photos: photos ?? photoReport(template, order, sizes), photoFit: template.photoFit ?? null } : {}) };
     try {
