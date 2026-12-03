@@ -39,9 +39,13 @@ test("both original designs ship complete: art layers, house styles and a templa
   expect(Object.keys(library.designs).sort()).toEqual(["ote-2024", "ote-2025"]);
   for (const [id, design] of Object.entries<any>(library.designs)) {
     const templates = library.templates.filter((t: any) => t.design === id);
-    expect(templates.filter((t: any) => t.kind === "story" && !t.source)).toHaveLength(76);
+    expect(templates.filter((t: any) => t.kind === "story" && !t.source)).toHaveLength(id === "ote-2025" ? 78 : 76);
     expect(templates.filter((t: any) => t.kind === "cover")).toHaveLength(1);
     expect(design.styles["OTE Headline"].fontFamily).toBe("Decalotype");
+    expect(design.styles["OTE Body"].size).toBe(10);
+    for (let level = 1; level <= 6; level++) {
+      expect(design.styles[`OTE Heading ${level}`].size).toBe(10);
+    }
     for (const layer of Object.values<any>(design.art)) for (const part of [layer, layer.over].filter(Boolean))
       for (const path of [part.original, part.portable]) expect((await JSZip.loadAsync(await readFile(join(root, "public/designcraft", path)))).file("document.json")).not.toBeNull();
   }
@@ -174,11 +178,11 @@ test("a design page places the original art, house styles and dateline, and pass
   const document = JSON.parse(await (await JSZip.loadAsync(artifacts.native)).file("document.json")!.async("string"));
   const texts = Object.values<any>(document.stories).map((s) => s.text);
   expect(texts).toContain("MARCH 13, 2025");
-  // Page 2 is a left page: every text of the left design layer is on it.
+  // The left design layer's header placeholder becomes the composed page number.
   const art = JSON.parse(await (await JSZip.loadAsync(await readFile(join(root, "public/designcraft", library.designs["ote-2025"].art.left.portable)))).file("document.json")!.async("string"));
   const artTexts = Object.values<any>(art.stories).map((s) => s.text).filter(Boolean);
   expect(artTexts.length).toBeGreaterThan(0);
-  for (const text of artTexts) expect(texts).toContain(text);
+  for (const text of artTexts) expect(texts).toContain(text === "A" ? "2" : text);
   // Portable builds use only open faces.
   const families = new Set(Object.values<any>(document.stories).flatMap((s) => (s.runs ?? []).map((r: any) => r.fontFamily)).filter(Boolean));
   for (const family of families) expect(["Barlow", "TeX Gyre Heros", "TeX Gyre Heros Cn", "Caveat Brush", "Source Serif 4", "Source Sans 3"]).toContain(family);

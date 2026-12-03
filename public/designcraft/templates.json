@@ -32,7 +32,7 @@
         "OTE Heading 4": { "fontFamily": "Barlow", "fontStyle": "Black" },
         "OTE Heading 5": { "fontFamily": "Barlow", "fontStyle": "Black" },
         "OTE Heading 6": { "fontFamily": "Barlow", "fontStyle": "Black" },
-        "OTE Quote": { "fontFamily": "Source Serif 4", "fontStyle": "Italic", "size": 12, "leading": 14 }
+        "OTE Quote": { "fontFamily": "Source Serif 4", "fontStyle": "Italic", "size": 10, "leading": 12 }
       },
       "name": "OTE 2025–26 · One story, two photos across the page",
       "kind": "story",
@@ -227,8 +227,8 @@
           "style": {
             "fontFamily": "Minion Pro",
             "fontStyle": "Regular",
-            "size": 12,
-            "leading": 14,
+            "size": 10,
+            "leading": 12,
             "para": {
               "spaceAfter": 4,
               "hyphenate": true
@@ -246,7 +246,7 @@
         "OTE Heading 4": { "fontFamily": "Barlow", "fontStyle": "Black" },
         "OTE Heading 5": { "fontFamily": "Barlow", "fontStyle": "Black" },
         "OTE Heading 6": { "fontFamily": "Barlow", "fontStyle": "Black" },
-        "OTE Quote": { "fontFamily": "Source Serif 4", "fontStyle": "Italic", "size": 12, "leading": 14 }
+        "OTE Quote": { "fontFamily": "Source Serif 4", "fontStyle": "Italic", "size": 10, "leading": 12 }
       },
       "name": "OTE 2025–26 · One story, four photos along the side",
       "kind": "story",
@@ -531,8 +531,8 @@
           "style": {
             "fontFamily": "Minion Pro",
             "fontStyle": "Regular",
-            "size": 12,
-            "leading": 14,
+            "size": 10,
+            "leading": 12,
             "para": {
               "spaceAfter": 4,
               "hyphenate": true
@@ -40228,32 +40228,32 @@
         "OTE Heading 1": {
           "fontFamily": "Helvetica Neue",
           "fontStyle": "Bold",
-          "size": 18,
-          "leading": 21.599999999999998
+          "size": 10,
+          "leading": 12
         },
         "OTE Heading 2": {
           "fontFamily": "Helvetica Neue",
           "fontStyle": "Bold",
-          "size": 16,
-          "leading": 19.2
+          "size": 10,
+          "leading": 12
         },
         "OTE Heading 3": {
           "fontFamily": "Helvetica Neue",
           "fontStyle": "Bold",
-          "size": 14,
-          "leading": 16.8
+          "size": 10,
+          "leading": 12
         },
         "OTE Heading 4": {
           "fontFamily": "Helvetica Neue",
           "fontStyle": "Bold",
-          "size": 12,
-          "leading": 14.399999999999999
+          "size": 10,
+          "leading": 12
         },
         "OTE Heading 5": {
           "fontFamily": "Helvetica Neue",
           "fontStyle": "Bold",
-          "size": 11,
-          "leading": 13.2
+          "size": 10,
+          "leading": 12
         },
         "OTE Heading 6": {
           "fontFamily": "Helvetica Neue",
@@ -40552,10 +40552,10 @@
           "leading": 25
         },
         "OTE Body": {
-          "fontFamily": "Helvetica Neue",
-          "fontStyle": "Medium",
-          "size": 9.5,
-          "leading": 14.5
+          "fontFamily": "Source Serif 4",
+          "fontStyle": "Regular",
+          "size": 10,
+          "leading": 12
         },
         "OTE Byline": {
           "fontFamily": "Salted",
@@ -40579,40 +40579,40 @@
           "leading": 15
         },
         "OTE Quote": {
-          "fontFamily": "Helvetica Neue",
-          "fontStyle": "Medium Italic",
+          "fontFamily": "Source Serif 4",
+          "fontStyle": "Italic",
           "size": 10,
-          "leading": 15
+          "leading": 12
         },
         "OTE Heading 1": {
           "fontFamily": "Helvetica Neue",
           "fontStyle": "Bold",
-          "size": 18,
-          "leading": 21.599999999999998
+          "size": 10,
+          "leading": 12
         },
         "OTE Heading 2": {
           "fontFamily": "Helvetica Neue",
           "fontStyle": "Bold",
-          "size": 16,
-          "leading": 19.2
+          "size": 10,
+          "leading": 12
         },
         "OTE Heading 3": {
           "fontFamily": "Helvetica Neue",
           "fontStyle": "Bold",
-          "size": 14,
-          "leading": 16.8
+          "size": 10,
+          "leading": 12
         },
         "OTE Heading 4": {
           "fontFamily": "Helvetica Neue",
           "fontStyle": "Bold",
-          "size": 12,
-          "leading": 14.399999999999999
+          "size": 10,
+          "leading": 12
         },
         "OTE Heading 5": {
           "fontFamily": "Helvetica Neue",
           "fontStyle": "Bold",
-          "size": 11,
-          "leading": 13.2
+          "size": 10,
+          "leading": 12
         },
         "OTE Heading 6": {
           "fontFamily": "Helvetica Neue",
@@ -40830,6 +40830,14 @@
           "Minion Pro|Regular": [
             "Source Serif 4",
             "Regular"
+          ],
+          "Source Serif 4|Regular": [
+            "Source Serif 4",
+            "Regular"
+          ],
+          "Source Serif 4|Italic": [
+            "Source Serif 4",
+            "Italic"
           ]
         }
       },

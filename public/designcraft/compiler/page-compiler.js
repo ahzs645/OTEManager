@@ -324,8 +324,7 @@ export async function buildPage(options) {
     'OTE Code': ['JetBrains Mono', 'Regular', 9, 12],
   };
   for (let level = 1; level <= 6; level++) {
-    const size = { 1: 18, 2: 16, 3: 14, 4: 12, 5: 11, 6: 10 }[level];
-    styles['OTE Heading ' + level] = ['Source Sans 3', 'Bold', size, size * 1.2];
+    styles['OTE Heading ' + level] = ['Source Sans 3', 'Bold', 10, 12];
   }
   // A family's house styles: {fontFamily, fontStyle, size, leading, chars?: extra character
   // attributes (tracking, fill, capitalization…), para?: paragraph attributes}.
@@ -634,8 +633,6 @@ export async function compilePage(built, { executor, fonts, JSZip }) {
       const center = (Math.min(...x) + Math.max(...x)) / 2;
       for (const anchor of anchors) anchor.p[0] = center + (anchor.p[0] - center) * value.length;
     }
-    if (numberedHeader && Number.isFinite(built.template.headerNumberOffsetX))
-      headerFrame.xf[4] += built.template.headerNumberOffsetX;
     header.rev = (header.rev ?? 0) + 1;
     native = await writeNative(entries, document, JSZip);
   }

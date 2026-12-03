@@ -75,7 +75,7 @@ const reservationFootprints = {
   quarter: [384, 420, 336, 324],
   bottom: [36, 600, 684, 144],
   side: [552, 100, 168, 644],
-  "vertical-half": [378, 0, 378, 792],
+  "vertical-half": [378, 100, 342, 644],
   full: [36, 100, 684, 644],
   "back-page": [0, 0, 756, 792],
 } as const;
