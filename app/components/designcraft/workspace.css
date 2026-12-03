@@ -223,6 +223,20 @@
   }
 }
 @media (max-width: 520px) {
+  .dc-tabs {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dc-tabs button {
+    justify-content: center;
+    min-height: 40px;
+    text-align: center;
+    white-space: normal;
+  }
+  .dc-tabs button svg {
+    flex-shrink: 0;
+  }
   .dc-heading-actions .btn {
     font-size: 11px;
     padding: 5px 7px;

@@ -7,16 +7,30 @@ type ArticleWithDocuments = Pick<Articles, "title" | "content" | "articleFilePat
 };
 type FileReader = Pick<ReturnType<typeof getStorage>, "getFile">;
 
+type WordElement = { type: string; children?: WordElement[] };
+
+function withoutInlineImages(element: WordElement): WordElement[] {
+  if (element.type === "image") return [];
+  if (!element.children) return [element];
+
+  const children = element.children.flatMap(withoutInlineImages);
+  if (!children.length && (element.type === "run" || element.type === "hyperlink"))
+    return [];
+  return [{ ...element, children }];
+}
+
 export async function convertWordDocument(buffer: Buffer, format: "markdown" | "html" = "markdown") {
   // Use the browser bundle for Nitro's mammoth dependency.
   const mammoth = await import("mammoth/mammoth.browser");
   const arrayBuffer = buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
-  const options = { convertImage: mammoth.images.imgElement(async () => ({ src: "" })) };
+  const options = {
+    transformDocument: (document: WordElement) => withoutInlineImages(document)[0],
+  };
   const result = format === "html"
     ? await mammoth.convertToHtml({ arrayBuffer }, options)
     : await mammoth.convertToMarkdown({ arrayBuffer }, options);
   const content = format === "html"
-    ? result.value.replace(/<img[^>]*src=""[^>]*>/g, "")
+    ? result.value
     : cleanConvertedMarkdown(result.value);
   return { content, messages: result.messages };
 }

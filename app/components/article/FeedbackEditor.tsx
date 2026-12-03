@@ -94,7 +94,7 @@ export function FeedbackEditor({ articleId, initialContent }: FeedbackEditorProp
     <Section
       title="Feedback Letter"
       action={
-        <div className="flex items-center gap-2">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
           <span className="text-xs" style={{ color: 'var(--fg-muted)' }}>
             {wordCount} words
           </span>

@@ -159,7 +159,7 @@ export function IssueExportModal({
           boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
           width: '100%',
           maxWidth: '760px',
-          maxHeight: '90vh',
+          maxHeight: 'min(90vh, calc(100dvh - 2rem))',
           display: 'flex',
           flexDirection: 'column',
         }}
@@ -467,7 +467,7 @@ export function IssueExportModal({
               ? `${isDesignCraft ? `${exportArticles.length} of ` : ''}${articles.length} article${articles.length !== 1 ? 's' : ''} · ${selectedCount} of ${allPhotos.length} ${isDesignCraft ? 'images' : 'photos'} selected${isSaving ? ' · Saving…' : ''}`
               : ' '}
           </span>
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
+          <div className="flex min-w-0 flex-wrap gap-2">
             <button className="btn btn-ghost btn-sm" onClick={onClose} disabled={isSaving || isExporting}>
               Cancel
             </button>

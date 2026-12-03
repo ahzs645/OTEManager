@@ -1,6 +1,7 @@
+import { Combobox } from "~/components/Combobox";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, useMemo } from "react";
-import { Users, Search, Mail, FileText, DollarSign, User, ChevronDown, ArrowUpDown } from "lucide-react";
+import { Users, Search, Mail, FileText, DollarSign, User, ArrowUpDown } from "lucide-react";
 import { EmptyState, Input } from "~/components/Layout";
 import { getAuthors } from "~/lib/queries";
 
@@ -88,21 +89,12 @@ function AuthorsPage() {
 
         {/* Sort */}
         <div className="relative">
-          <select
+          <Combobox
+            aria-label="Sort authors"
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as SortOption)}
-            className="select-trigger pr-8"
+            onChange={(value) => setSortBy(value as SortOption)}
+            options={SORT_OPTIONS}
             style={{ minWidth: "140px" }}
-          >
-            {SORT_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-          <ChevronDown
-            className="absolute right-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 pointer-events-none"
-            style={{ color: "var(--fg-faint)" }}
           />
         </div>
       </div>

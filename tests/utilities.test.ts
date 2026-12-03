@@ -2,6 +2,9 @@
 import { beforeEach, afterEach, expect, test, vi } from "vitest";
 import { convexTest } from "convex-test";
 import JSZip from "jszip";
+import { Document, Packer, Paragraph } from "docx";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { mkdtemp, readFile, writeFile, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,8 +17,10 @@ import {
 } from "../server/sharepoint-json";
 import { query, mutate } from "../server/convex";
 import { exportPayables } from "../server/payables-export";
+import { handleArticleDocumentsMcp } from "../server/article-documents-mcp";
 import * as records from "../server/records";
 import { Route as SharePointRoute } from "../app/routes/api/sharepoint/import";
+import { Route as FileRoute } from "../app/routes/api/files.$";
 import { Route as WPRoute } from "../app/routes/api/exportBundle";
 import { Route as IssueExportRoute } from "../app/routes/api/exportIssue.$issueId";
 const state = vi.hoisted(() => ({ t: null as any }));
@@ -457,7 +462,7 @@ test("legacy JSON import reuses authors case-insensitively and skips source IDs 
 test("SharePoint folder preview, merge, and repeat replacement preserve file counts and captions", async () => {
   const dir = await sourceFolder();
   const preview = await importSP(dir, "merge", true);
-  expect(preview.stats.files).toEqual({ documents: 1, photos: 1 });
+  expect(preview.stats.files).toEqual({ documents: 1, photos: 1, graphics: 0 });
   expect(await records.list("articles")).toHaveLength(0);
   const initial = await importSP(dir);
   expect(initial.stats).toMatchObject({
@@ -501,6 +506,77 @@ test("SharePoint ZIP uploads restore document and photo contents", async () => {
       (await new ConvexStorageProvider().getFile(a.filePath))!.length,
     ).toBe(a.fileSize);
 });
+test("M365 Tools ZIPs import blank issue fields and files grouped by SharePoint ID", async () => {
+  const zip = new JSZip();
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>';
+  zip.file(
+    "export/OTE Articles-full.json",
+    JSON.stringify([
+      {
+        ...sp(),
+        FileLeafRef: "Import? test",
+        Volume: "",
+        Issue: "  ",
+        Multimedia_x0020_Types: ["Photo", "Graphic"],
+        _files: [{ name: "cover.SVG", metadata: { Caption: "Illustration" } }],
+      },
+    ]),
+  );
+  zip.file("export/Import_ test (123)/article.docx", "test-document");
+  zip.file("export/Import_ test (123)/photo.png", "photo-bytes");
+  zip.file("export/Import_ test (123)/cover.SVG", svg);
+  zip.file("export/Unrelated article (456)/unrelated.png", "unrelated");
+  zip.file("__MACOSX/export/Import_ test (123)/._photo.png", "mac metadata");
+  const source = new File(
+    [await zip.generateAsync({ type: "uint8array" })],
+    "m365-tools.zip",
+  );
+
+  expect((await importSP(source, "merge", true)).stats.files).toEqual({
+    documents: 1,
+    photos: 1,
+    graphics: 1,
+  });
+  expect((await importSP(source)).stats).toMatchObject({
+    articles: { imported: 1 },
+    attachments: { imported: 3 },
+    errors: [],
+  });
+  const [importedArticle] = await records.list("articles");
+  expect(importedArticle).toMatchObject({ volume: null, issue: null });
+  const attachments = await records.list("attachments");
+  expect(attachments.map((row) => row.originalFileName).sort()).toEqual([
+    "article.docx",
+    "cover.SVG",
+    "photo.png",
+  ]);
+  expect(
+    attachments.find((row) => row.attachmentType === "photo")?.caption,
+  ).toBe("Original caption");
+  const graphic = attachments.find((row) => row.attachmentType === "graphic")!;
+  expect(graphic).toMatchObject({
+    mimeType: "image/svg+xml",
+    caption: "Illustration",
+  });
+  const response = await (FileRoute.options as any).server.handlers.GET({
+    request: new Request(`http://test/api/files/${graphic.filePath}?w=480`),
+    params: { _splat: graphic.filePath },
+  });
+  expect(response.status).toBe(200);
+  expect(response.headers.get("content-type")).toBe("image/svg+xml");
+  expect(response.headers.get("content-security-policy")).toContain("sandbox");
+  expect(await response.text()).toBe(svg);
+  expect((await importSP(source)).stats).toMatchObject({
+    articles: { imported: 0, skipped: 1 },
+    attachments: { imported: 0, skipped: 3 },
+    errors: [],
+  });
+  expect(
+    (await records.list("articleMultimediaTypes"))
+      .map((row) => row.multimediaType)
+      .sort(),
+  ).toEqual(["Graphic", "Photo"]);
+});
 test("SharePoint file failures are reported and merge retries the missing file", async () => {
   const dir = await sourceFolder();
   vi.mocked(ConvexStorageProvider.prototype.store).mockRejectedValueOnce(
@@ -510,6 +586,68 @@ test("SharePoint file failures are reported and merge retries the missing file",
   expect(first.stats.errors.join(" ")).toContain("Upload unavailable");
   await importSP(dir);
   expect(await records.list("attachments")).toHaveLength(2);
+});
+test("SharePoint imports copy draft text from Word and retain the original file", async () => {
+  const manuscript = await Packer.toBuffer(new Document({
+    sections: [{ children: [new Paragraph("The original story copy.")] }],
+  }));
+  const zip = new JSZip();
+  zip.file("articles.json", JSON.stringify([{ ...sp(), Internal_x0020_Status: "Draft" }]));
+  zip.file("Import test (123)/manuscript.docx", manuscript);
+  const source = new File([await zip.generateAsync({ type: "uint8array" })], "draft.zip");
+
+  expect((await importSP(source)).stats.documentText).toEqual({ imported: 1, warnings: [] });
+  const [draft] = await records.list("articles");
+  expect(draft.content).toBe("The original story copy.");
+  const [document] = await records.list("attachments");
+  expect(await new ConvexStorageProvider().getFile(document.filePath)).toEqual(manuscript);
+  await records.patch("articles", draft.id, { content: "An editor revised the story." });
+  expect((await importSP(source)).stats.documentText.imported).toBe(0);
+  expect((await records.get("articles", draft.id))?.content).toBe("An editor revised the story.");
+});
+
+test("article documents MCP checks authorization and can preview and import a draft safely", async () => {
+  const token = "isolated-mcp-test-token";
+  vi.stubEnv("OTE_ARTICLE_MCP_TOKEN", token);
+  const endpoint = new URL("https://ote.example.test/api/mcp/article-documents");
+  expect((await handleArticleDocumentsMcp(new Request(endpoint))).status).toBe(401);
+  const draftId = await article("Manuscript fixture");
+  const path = "documents/manuscript.docx";
+  const manuscript = await Packer.toBuffer(new Document({
+    sections: [{ children: [new Paragraph("Copy ready for the issue.")] }],
+  }));
+  await new ConvexStorageProvider().saveFile(path, manuscript);
+  await records.insert("attachments", {
+    articleId: draftId,
+    attachmentType: "word_document",
+    filePath: path,
+    fileName: "manuscript.docx",
+    originalFileName: "manuscript.docx",
+  });
+
+  const client = new Client({ name: "utility-test", version: "1.0.0" });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(endpoint, {
+      requestInit: { headers: { Authorization: `Bearer ${token}` } },
+      fetch: (url, init) => handleArticleDocumentsMcp(new Request(url, init)),
+    }));
+    expect((await client.listTools()).tools.map(({ name }) => name)).toEqual([
+      "list_word_drafts", "import_word_draft",
+    ]);
+    const listed = await client.callTool({ name: "list_word_drafts", arguments: {} });
+    expect(listed.structuredContent).toMatchObject({ drafts: [{ articleId: draftId }] });
+    const run = (preview: boolean) => client.callTool({
+      name: "import_word_draft", arguments: { articleId: draftId, preview },
+    });
+    expect((await run(true)).structuredContent).toMatchObject({ status: "ready" });
+    expect((await records.get("articles", draftId))?.content).toBeNull();
+    expect((await run(false)).structuredContent).toMatchObject({ status: "imported" });
+    expect((await records.get("articles", draftId))?.content).toBe("Copy ready for the issue.");
+    expect((await run(false)).structuredContent).toMatchObject({ status: "skipped" });
+  } finally {
+    await client.close();
+    vi.stubEnv("OTE_ARTICLE_MCP_TOKEN", "");
+  }
 });
 test("WordPress export contains article JSON and photos and rejects issues from another volume", async () => {
   const id = await article();

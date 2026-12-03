@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, expect, test, vi } from "vitest";
-import { Document, HeadingLevel, Packer, Paragraph, TextRun } from "docx";
+import { Document, HeadingLevel, ImageRun, Packer, Paragraph, TextRun } from "docx";
 import sharp from "sharp";
 import { handleArticleCaption } from "../server/article-caption";
 import { resolveArticleDocumentContent } from "../server/document-content";
@@ -40,7 +40,7 @@ const word = (id: string, name: string, day: number): Attachments => ({
   createdAt: new Date(Date.UTC(2025, 10, day)),
 });
 
-test("blank articles read the original Word submission and keep its formatting", async () => {
+test("Word submissions keep body text and captions without importing inline images", async () => {
   const original = word("original", "manuscript.docx", 1);
   const revised = word("revision", "revision.docx", 3);
   const feedback = word("feedback", "Author Feedback Letter.docx", 4);
@@ -48,14 +48,26 @@ test("blank articles read the original Word submission and keep its formatting",
     title: "Fixture article", content: " ", articleFilePath: original.filePath,
     attachments: [feedback, revised, original],
   };
+  const image = await sharp({ create: { width: 2, height: 2, channels: 3, background: "#346266" } }).png().toBuffer();
   const buffer = await Packer.toBuffer(new Document({ sections: [{ children: [
     new Paragraph({ text: "Fixture article", heading: HeadingLevel.HEADING_1 }),
     new Paragraph({ children: [new TextRun({ text: "A bold example", bold: true })] }),
+    new Paragraph({ children: [new ImageRun({
+      type: "png",
+      data: image,
+      transformation: { width: 12, height: 12 },
+      altText: { title: "Fixture photo", description: "Image description", name: "photo" },
+    })] }),
+    new Paragraph({ children: [new TextRun({ text: "The original caption.", italics: true })] }),
   ] }] }));
   const reader = { getFile: vi.fn().mockResolvedValue(buffer) };
   const result = await resolveArticleDocumentContent(article, reader);
   expect(reader.getFile).toHaveBeenCalledWith(original.filePath);
-  expect(result).toMatchObject({ content: "**A bold example**", document: original, documentError: null });
+  expect(result).toMatchObject({
+    content: "**A bold example**\n\n*The original caption.*",
+    document: original,
+    documentError: null,
+  });
 
   reader.getFile.mockClear();
   expect(await resolveArticleDocumentContent({ ...article, content: "Existing edit." }, reader))

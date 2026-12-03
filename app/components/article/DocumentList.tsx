@@ -16,7 +16,7 @@ interface Document {
 interface DocumentListProps {
   documents: Document[]
   articleId: string
-  onConvertToMarkdown: (content: string) => void
+  onConvertToMarkdown: (content: string) => void | Promise<void>
   onConvertToFeedback?: (content: string) => void
 }
 
@@ -35,9 +35,17 @@ export function DocumentList({
       const btn = menuButtonRefs.current[attachmentId]
       if (!btn) return {}
       const rect = btn.getBoundingClientRect()
+      const viewport = document.documentElement
+      const width = Math.min(224, viewport.clientWidth - 16)
+      const left = Math.max(8, Math.min(rect.right - width, viewport.clientWidth - width - 8))
+      const below = viewport.clientHeight - rect.bottom - 12
+      const above = rect.top - 12
+      const openAbove = below < 102 && above > below
       return {
-        top: rect.bottom + 4,
-        right: window.innerWidth - rect.right,
+        width,
+        left,
+        maxHeight: Math.max(40, openAbove ? above : below),
+        ...(openAbove ? { bottom: viewport.clientHeight - rect.top + 4 } : { top: rect.bottom + 4 }),
       }
     },
     [],
@@ -170,7 +178,7 @@ export function DocumentList({
     try {
       const result = await convertDocument(attachmentId, 'markdown')
       if (result.success && result.content) {
-        onConvertToMarkdown(result.content)
+        await onConvertToMarkdown(result.content)
       } else {
         alert('Failed to convert document: ' + (result.error || 'Unknown error'))
       }
@@ -343,7 +351,7 @@ export function DocumentList({
           {localDocuments.map((attachment, index) => (
             <div
               key={attachment.id}
-              className="flex items-center justify-between px-4 py-3"
+              className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
               style={{
                 borderBottom:
                   index < localDocuments.length - 1 || previewAttachmentId
@@ -351,12 +359,12 @@ export function DocumentList({
                     : 'none',
               }}
             >
-              <div className="flex items-center gap-3">
-                <div className="icon-container">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="icon-container shrink-0">
                   <FileText className="w-4 h-4" />
                 </div>
-                <div>
-                  <p className="text-sm font-medium" style={{ color: 'var(--fg-default)' }}>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium [overflow-wrap:anywhere]" style={{ color: 'var(--fg-default)' }}>
                     {attachment.originalFileName}
                   </p>
                   <p className="text-xs" style={{ color: 'var(--fg-muted)' }}>
@@ -364,7 +372,7 @@ export function DocumentList({
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-1 relative">
+              <div className="relative flex shrink-0 items-center gap-1 self-end sm:self-auto">
                 {isConverting === attachment.id ? (
                   <div className="btn btn-ghost !p-2">
                     <LoadingSpinner size="sm" />
@@ -391,6 +399,7 @@ export function DocumentList({
                         }
                         className="btn btn-ghost !p-2"
                         title="Insert to content"
+                        aria-expanded={showMenu === attachment.id}
                       >
                         <Wand2 className="w-4 h-4" />
                       </button>
@@ -402,7 +411,7 @@ export function DocumentList({
                               onClick={() => setShowMenu(null)}
                             />
                             <div
-                              className="fixed z-[10000] min-w-[200px] py-1 rounded-md shadow-lg"
+                              className="fixed z-[10000] overflow-auto overscroll-contain rounded-md py-1 shadow-lg"
                               style={{
                                 background: 'var(--bg-surface)',
                                 border: '1px solid var(--border-default)',
@@ -473,9 +482,9 @@ export function DocumentList({
                   borderBottom: '0.5px solid var(--border-subtle)',
                 }}
               >
-                <div className="flex items-center gap-2">
-                  <Eye className="w-3.5 h-3.5" style={{ color: 'var(--fg-muted)' }} />
-                  <span className="text-xs font-medium" style={{ color: 'var(--fg-muted)' }}>
+                <div className="flex min-w-0 items-center gap-2">
+                  <Eye className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--fg-muted)' }} />
+                  <span className="text-xs font-medium [overflow-wrap:anywhere]" style={{ color: 'var(--fg-muted)' }}>
                     {previewFileName}
                   </span>
                 </div>

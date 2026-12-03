@@ -1,3 +1,4 @@
+import { Combobox } from "~/components/Combobox";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState, useEffect, useRef } from "react";
 import {
@@ -688,8 +689,11 @@ function ArticlesPage() {
           onClick={handleCloseAddModal}
         >
           <div
-            className="w-full max-w-lg rounded-lg shadow-xl"
-            style={{ background: "var(--bg-surface)" }}
+            className="w-full max-w-lg overflow-y-auto overscroll-contain rounded-lg shadow-xl"
+            style={{ background: "var(--bg-surface)", maxHeight: "calc(100dvh - 2rem)" }}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="add-article-title"
             onClick={(e) => e.stopPropagation()}
           >
             <div
@@ -697,14 +701,17 @@ function ArticlesPage() {
               style={{ borderBottom: "1px solid var(--border-default)" }}
             >
               <h2
+                id="add-article-title"
                 className="font-semibold"
                 style={{ color: "var(--fg-default)" }}
               >
                 Add New Article
               </h2>
               <button
+                type="button"
                 onClick={handleCloseAddModal}
                 className="btn btn-ghost !p-2"
+                aria-label="Close add article"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -752,7 +759,7 @@ function ArticlesPage() {
                   Author <span style={{ color: "var(--status-error)" }}>*</span>
                 </label>
 
-                <div className="flex items-center gap-4 mb-2">
+                <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
                   <label className="flex items-center gap-2 text-sm cursor-pointer">
                     <input
                       type="radio"
@@ -787,23 +794,19 @@ function ArticlesPage() {
                       </span>
                     </div>
                   ) : (
-                    <select
+                    <Combobox
+                      aria-label="Existing author"
                       value={newArticle.authorId}
-                      onChange={(e) =>
-                        setNewArticle({
-                          ...newArticle,
-                          authorId: e.target.value,
-                        })
-                      }
-                      className="select-trigger w-full"
-                    >
-                      <option value="">Select an author...</option>
-                      {authors.map((author) => (
-                        <option key={author.id} value={author.id}>
-                          {author.givenName} {author.surname} ({author.email})
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(authorId) => setNewArticle((article) => ({ ...article, authorId }))}
+                      className="w-full"
+                      options={[
+                        { value: "", label: "Select an author..." },
+                        ...authors.map((author) => ({
+                          value: author.id,
+                          label: `${author.givenName} ${author.surname} (${author.email})`,
+                        })),
+                      ]}
+                    />
                   )
                 ) : (
                   <div className="space-y-2">
@@ -857,20 +860,15 @@ function ArticlesPage() {
                 >
                   Article Tier
                 </label>
-                <select
+                <Combobox
+                  aria-label="Article Tier"
                   value={newArticle.articleTier}
-                  onChange={(e) =>
-                    setNewArticle({
-                      ...newArticle,
-                      articleTier: e.target.value,
-                    })
-                  }
-                  className="select-trigger w-full"
-                >
-                  <option value="Tier 1 (Basic)">Tier 1 (Basic)</option>
-                  <option value="Tier 2 (Standard)">Tier 2 (Standard)</option>
-                  <option value="Tier 3 (Advanced)">Tier 3 (Advanced)</option>
-                </select>
+                  onChange={(articleTier) => setNewArticle((article) => ({ ...article, articleTier }))}
+                  className="w-full"
+                  options={["Tier 1 (Basic)", "Tier 2 (Standard)", "Tier 3 (Advanced)"].map(
+                    (tier) => ({ value: tier, label: tier }),
+                  )}
+                />
               </div>
 
               {/* Anonymity */}
@@ -896,7 +894,7 @@ function ArticlesPage() {
               </div>
 
               {/* Actions */}
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex flex-wrap justify-end gap-2 pt-2">
                 <Button
                   type="button"
                   variant="secondary"

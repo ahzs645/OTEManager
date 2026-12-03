@@ -239,7 +239,7 @@ export function PhotoGallery({ photos, articleId, getArticleText }: PhotoGallery
       />
 
       <Section
-        title={`Photos (${localPhotos.length})`}
+        title={`Photos and graphics (${localPhotos.length})`}
         action={
           <button
             onClick={handleUploadClick}

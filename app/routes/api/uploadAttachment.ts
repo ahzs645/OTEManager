@@ -125,10 +125,16 @@ export const Route = createFileRoute("/api/uploadAttachment")({
             throw error;
           }
 
+          const documentText = attachmentType === "word_document" && /\.docx$/i.test(file.name)
+            ? await import("../../../server/import-article-documents")
+                .then(({ copyIncomingWordText }) => copyIncomingWordText(articleId))
+            : undefined;
+
           return new Response(
             JSON.stringify({
               success: true,
               attachment: newAttachment,
+              documentText,
             }),
             { status: 200, headers: { "Content-Type": "application/json" } },
           );

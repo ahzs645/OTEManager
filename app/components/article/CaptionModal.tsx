@@ -1,3 +1,4 @@
+import { Combobox } from '~/components/Combobox'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Sparkles, X } from 'lucide-react'
 import { LoadingSpinner } from '~/components/Layout'
@@ -236,9 +237,12 @@ export function CaptionModal({
             </p>
             <label className="mt-3 block text-xs font-medium">
               Caption prompt
-              <select className="input mt-1 w-full" value={selectedPrompt.name} onChange={(event) => setPromptName(event.target.value)}>
-                {prompts.map((prompt) => <option key={prompt.name}>{prompt.name}</option>)}
-              </select>
+              <Combobox
+                className="mt-1 w-full"
+                value={selectedPrompt.name}
+                onChange={setPromptName}
+                options={prompts.map((prompt) => ({ value: prompt.name, label: prompt.name }))}
+              />
             </label>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <button type="button" className="btn btn-primary btn-sm" disabled={!setup?.available || generating || isSaving} onClick={generate}>

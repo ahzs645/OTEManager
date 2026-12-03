@@ -32,6 +32,12 @@ export const Route = createFileRoute('/api/files/$')({
 
           // Determine content type from the name; stored types can be generic
           const contentType = mimeType(filePath);
+          const svgHeaders: HeadersInit = contentType === "image/svg+xml"
+            ? {
+                "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:",
+                "X-Content-Type-Options": "nosniff",
+              }
+            : {};
           const etag = info.sha256 ? `"${info.sha256}"` : null;
 
           // ?w=480 serves a downscaled WebP preview of an image
@@ -62,7 +68,10 @@ export const Route = createFileRoute('/api/files/$')({
           }
 
           if (etag && request.headers.get("If-None-Match") === etag) {
-            return new Response(null, { status: 304, headers: { ETag: etag } });
+            return new Response(null, {
+              status: 304,
+              headers: { ...svgHeaders, ETag: etag },
+            });
           }
 
           // Get file content
@@ -76,6 +85,7 @@ export const Route = createFileRoute('/api/files/$')({
               "Content-Type": contentType,
               "Content-Length": content.length.toString(),
               "Cache-Control": "private, max-age=3600",
+              ...svgHeaders,
               ...(etag ? { ETag: etag } : {}),
             },
           });

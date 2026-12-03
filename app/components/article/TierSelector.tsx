@@ -1,3 +1,4 @@
+import { Combobox } from '~/components/Combobox'
 import { useState } from 'react'
 import { LoadingSpinner } from '~/components/Layout'
 import { updateArticleTier } from '~/lib/mutations'
@@ -65,25 +66,13 @@ export function TierSelector({
         </p>
       </div>
       <div className="relative">
-        <select
+        <Combobox
+          aria-label="Article Tier"
           value={localTier}
-          onChange={(e) => handleTierChange(e.target.value)}
+          onChange={handleTierChange}
           disabled={disabled || isUpdating}
-          className="text-xs px-2 py-1 rounded appearance-none pr-6"
-          style={{
-            background: 'var(--bg-surface)',
-            border: '1px solid var(--border-default)',
-            color: 'var(--fg-default)',
-            cursor: disabled ? 'not-allowed' : 'pointer',
-          }}
-        >
-          <option value="" disabled>Tier not recorded</option>
-          {TIER_OPTIONS.map((tier) => (
-            <option key={tier.value} value={tier.value}>
-              {tier.label}
-            </option>
-          ))}
-        </select>
+          options={[{ value: '', label: 'Tier not recorded', disabled: true }, ...TIER_OPTIONS]}
+        />
         {isUpdating && (
           <div className="absolute inset-0 flex items-center justify-center">
             <LoadingSpinner size="sm" />

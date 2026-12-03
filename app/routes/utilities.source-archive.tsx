@@ -2,7 +2,6 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
-  ArrowLeft,
   CheckCircle,
   ExternalLink,
   FileArchive,
@@ -10,6 +9,7 @@ import {
   Upload,
 } from "lucide-react";
 import { LoadingSpinner } from "~/components/Layout";
+import { PageHeading } from "~/components/PageHeading";
 import {
   sourceRecoveryLabel,
   sourceVisibilityLabel,
@@ -291,18 +291,11 @@ function SourceArchivePage() {
   return (
     <div className="page-container space-y-5">
       <div>
-        <Link
-          to="/utilities"
-          className="inline-flex items-center gap-1 text-sm mb-3"
-          style={muted}
-        >
-          <ArrowLeft className="w-4 h-4" /> Utilities
-        </Link>
-        <h1 className="page-title">Original issue archive</h1>
-        <p className="page-subtitle">
-          Review original articles and publication metadata from the nine source
-          archives. Missing text, bylines, and release dates remain explicit.
-        </p>
+        <PageHeading
+          back={{ to: "/utilities", label: "Utilities" }}
+          title="Original issue archive"
+          description="Review original articles and publication metadata from the nine source archives. Missing text, bylines, and release dates remain explicit."
+        />
         <div
           className="flex flex-wrap gap-3 mt-3 text-sm"
           style={{ color: "var(--accent)" }}

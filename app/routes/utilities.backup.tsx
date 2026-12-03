@@ -1,9 +1,8 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useState, useRef } from "react";
 import {
   Download,
   Upload,
-  ChevronLeft,
   Database,
   CheckCircle,
   AlertCircle,
@@ -11,6 +10,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { LoadingSpinner } from "~/components/Layout";
+import { PageHeading } from "~/components/PageHeading";
 
 export const Route = createFileRoute("/utilities/backup")({
   component: BackupPage,
@@ -107,64 +107,11 @@ function BackupPage() {
 
   return (
     <div className="page-container">
-      {/* Header with back button */}
-      <div style={{ marginBottom: "1.5rem" }}>
-        <Link
-          to="/utilities"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "0.25rem",
-            fontSize: "0.8125rem",
-            color: "var(--fg-muted)",
-            textDecoration: "none",
-            marginBottom: "0.75rem",
-          }}
-        >
-          <ChevronLeft className="w-4 h-4" />
-          Back to Utilities
-        </Link>
-        <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-          <div
-            style={{
-              width: "40px",
-              height: "40px",
-              borderRadius: "10px",
-              background: "var(--bg-subtle)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Database
-              className="w-5 h-5"
-              style={{ color: "var(--fg-muted)" }}
-            />
-          </div>
-          <div>
-            <h1
-              style={{
-                fontSize: "1.25rem",
-                fontWeight: 600,
-                color: "var(--fg-default)",
-                margin: 0,
-                letterSpacing: "-0.02em",
-              }}
-            >
-              Backup & Restore
-            </h1>
-            <p
-              style={{
-                fontSize: "0.875rem",
-                color: "var(--fg-muted)",
-                margin: "0.25rem 0 0 0",
-              }}
-            >
-              Export or restore your entire database including all files
-            </p>
-          </div>
-        </div>
-      </div>
+      <PageHeading
+        back={{ to: "/utilities", label: "Utilities" }}
+        title="Backup & Restore"
+        description="Export or restore your entire database including all files"
+      />
 
       <div style={{ display: "flex", flexDirection: "column", gap: "1.5rem" }}>
         {/* Export Section */}

@@ -1,3 +1,4 @@
+import { Combobox } from "~/components/Combobox";
 import { useEffect, useRef, useState } from "react";
 import {
   CheckCircle2,
@@ -248,19 +249,20 @@ export function PaymentExportPanel({
             >
               Transfer grouping
             </label>
-            <select
+            <Combobox
               id="payment-export-grouping"
-              className="input w-full"
+              className="w-full"
               value={grouping}
               disabled={busy}
-              onChange={(e) => {
-                setGrouping(e.target.value as PaymentGrouping);
+              onChange={(value) => {
+                setGrouping(value as PaymentGrouping);
                 setBatch(null);
               }}
-            >
-              <option value="article">Separate transfer per article</option>
-              <option value="author">Combine articles per author</option>
-            </select>
+              options={[
+                { value: "article", label: "Separate transfer per article" },
+                { value: "author", label: "Combine articles per author" },
+              ]}
+            />
           </div>
           <button
             className="btn btn-secondary w-full shrink-0 sm:w-auto"

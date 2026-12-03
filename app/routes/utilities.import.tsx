@@ -1,8 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Upload,
-  ChevronLeft,
   CheckCircle,
   AlertCircle,
   FileJson,
@@ -12,6 +11,7 @@ import {
 } from "lucide-react";
 import { createServerFn } from "@tanstack/react-start";
 import { LoadingSpinner } from "~/components/Layout";
+import { PageHeading } from "~/components/PageHeading";
 
 // Server function to import data (legacy JSON-only import)
 const importSharePointData = createServerFn({ method: "POST" })
@@ -30,13 +30,14 @@ type ImportStats = {
   authors: { imported: number; skipped: number };
   articles: { imported: number; skipped: number; updated: number };
   attachments: { imported: number; skipped: number };
+  documentText?: { imported: number; warnings: string[] };
   errors: string[];
 };
 
 type PreviewStats = {
   articles: { new: number; update: number; skip: number };
   authors: { new: number; existing: number };
-  files: { documents: number; photos: number };
+  files: { documents: number; photos: number; graphics: number };
   articlePreviews: Array<{
     title: string;
     author: string;
@@ -44,10 +45,13 @@ type PreviewStats = {
     status: "new" | "update" | "skip";
     documents: number;
     photos: number;
+    graphics: number;
   }>;
 };
 
 function ImportPage() {
+  const duplicateDialog = useRef<HTMLDialogElement>(null);
+  const duplicateDialogTrigger = useRef<HTMLButtonElement>(null);
   const [importMethod, setImportMethod] = useState<"json" | "zip" | "folder">(
     "zip",
   );
@@ -274,61 +278,11 @@ function ImportPage() {
 
   return (
     <div className="page-container">
-      {/* Header with back button */}
-      <div style={{ marginBottom: "1.5rem" }}>
-        <Link
-          to="/utilities"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "0.25rem",
-            fontSize: "0.8125rem",
-            color: "var(--fg-muted)",
-            textDecoration: "none",
-            marginBottom: "0.75rem",
-          }}
-        >
-          <ChevronLeft className="w-4 h-4" />
-          Back to Utilities
-        </Link>
-        <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-          <div
-            style={{
-              width: "40px",
-              height: "40px",
-              borderRadius: "10px",
-              background: "var(--bg-subtle)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Upload className="w-5 h-5" style={{ color: "var(--fg-muted)" }} />
-          </div>
-          <div>
-            <h1
-              style={{
-                fontSize: "1.25rem",
-                fontWeight: 600,
-                color: "var(--fg-default)",
-                margin: 0,
-                letterSpacing: "-0.02em",
-              }}
-            >
-              Import from SharePoint
-            </h1>
-            <p
-              style={{
-                fontSize: "0.875rem",
-                color: "var(--fg-muted)",
-                margin: "0.25rem 0 0 0",
-              }}
-            >
-              Migrate existing article data from SharePoint export
-            </p>
-          </div>
-        </div>
-      </div>
+      <PageHeading
+        back={{ to: "/utilities", label: "Utilities" }}
+        title="Import from SharePoint"
+        description="Migrate existing article data from SharePoint export"
+      />
 
       <div className="mb-6 rounded-lg p-4" style={{ background: "var(--bg-surface)", border: "1px solid var(--border-default)" }}>
         <Link to="/utilities/source-archive" className="font-medium" style={{ color: "var(--accent)" }}>
@@ -337,48 +291,6 @@ function ImportPage() {
         <p className="mt-1 text-sm" style={{ color: "var(--fg-muted)" }}>
           Review the nine source issue archives, original article text and bylines, and missing publication metadata.
         </p>
-      </div>
-
-      {/* Duplicate Detection Info */}
-      <div
-        style={{
-          padding: "1rem 1.25rem",
-          background: "rgba(37, 99, 235, 0.05)",
-          border: "0.5px solid rgba(37, 99, 235, 0.15)",
-          borderRadius: "8px",
-          marginBottom: "1.5rem",
-          display: "flex",
-          gap: "0.75rem",
-        }}
-      >
-        <Info
-          className="w-4 h-4"
-          style={{ color: "rgb(37, 99, 235)", flexShrink: 0, marginTop: "2px" }}
-        />
-        <div>
-          <div
-            style={{
-              fontSize: "0.875rem",
-              fontWeight: 500,
-              color: "var(--fg-default)",
-              marginBottom: "0.25rem",
-            }}
-          >
-            Duplicate Detection
-          </div>
-          <p
-            style={{
-              fontSize: "0.8125rem",
-              color: "var(--fg-muted)",
-              margin: 0,
-            }}
-          >
-            Articles are identified by their SharePoint ID. Existing articles
-            will be <strong>skipped</strong> in merge mode or{" "}
-            <strong>updated</strong> in replace mode. Authors are matched by
-            email address.
-          </p>
-        </div>
       </div>
 
       {/* Import Method Selection */}
@@ -440,7 +352,7 @@ function ImportPage() {
           }}
         >
           {importMethod === "zip" &&
-            "Upload a ZIP containing JSON + documents/ and photos/ folders"}
+            "Upload a SharePoint export ZIP with article JSON and attachments"}
           {importMethod === "folder" &&
             "Enter the path to an unzipped SharePoint export folder"}
           {importMethod === "json" &&
@@ -459,17 +371,52 @@ function ImportPage() {
             marginBottom: "1.5rem",
           }}
         >
-          <label
-            style={{
-              display: "block",
-              fontSize: "0.8125rem",
-              fontWeight: 500,
-              color: "var(--fg-default)",
-              marginBottom: "0.5rem",
-            }}
-          >
-            Import Mode
-          </label>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h2 className="section-title">Import Mode</h2>
+            <button
+              ref={duplicateDialogTrigger}
+              type="button"
+              className="btn btn-ghost btn-sm"
+              aria-haspopup="dialog"
+              onClick={() => duplicateDialog.current?.showModal()}
+            >
+              <Info className="w-4 h-4" aria-hidden="true" />
+              Duplicate detection
+            </button>
+            <dialog
+              ref={duplicateDialog}
+              onClose={() => duplicateDialogTrigger.current?.focus()}
+              className="app-dialog"
+              aria-labelledby="duplicate-detection-title"
+              aria-describedby="duplicate-detection-description"
+            >
+              <h2 className="page-title mb-2" id="duplicate-detection-title">
+                Duplicate detection
+              </h2>
+              <div
+                className="space-y-2 text-sm"
+                id="duplicate-detection-description"
+              >
+                <p>
+                  OTEManager matches articles by SharePoint ID or matching title and
+                  author. It matches authors by email.
+                </p>
+                <p>
+                  <strong>Merge</strong> keeps existing article details and adds
+                  missing files.
+                </p>
+                <p>
+                  <strong>Replace</strong> updates existing article details and
+                  matching files.
+                </p>
+              </div>
+              <form method="dialog" className="mt-4 flex justify-end">
+                <button type="submit" className="btn btn-secondary" autoFocus>
+                  Close
+                </button>
+              </form>
+            </dialog>
+          </div>
           <div
             style={{
               display: "flex",
@@ -558,38 +505,8 @@ function ImportPage() {
                   marginBottom: "0.75rem",
                 }}
               >
-                ZIP should contain:{" "}
-                <code
-                  style={{
-                    background: "var(--bg-subtle)",
-                    padding: "0.125rem 0.375rem",
-                    borderRadius: "3px",
-                  }}
-                >
-                  *.json
-                </code>
-                ,
-                <code
-                  style={{
-                    background: "var(--bg-subtle)",
-                    padding: "0.125rem 0.375rem",
-                    borderRadius: "3px",
-                    marginLeft: "0.25rem",
-                  }}
-                >
-                  documents/
-                </code>
-                , and
-                <code
-                  style={{
-                    background: "var(--bg-subtle)",
-                    padding: "0.125rem 0.375rem",
-                    borderRadius: "3px",
-                    marginLeft: "0.25rem",
-                  }}
-                >
-                  photos/
-                </code>
+                ZIP the M365 Tools export folder, including its article JSON
+                and per-article attachment folders.
               </p>
               <label
                 className="btn btn-secondary"
@@ -828,14 +745,19 @@ function ImportPage() {
                   <div
                     style={{ fontSize: "0.875rem", color: "var(--fg-default)" }}
                   >
-                    {previewStats.files.documents + previewStats.files.photos}{" "}
+                    {previewStats.files.documents +
+                      previewStats.files.photos +
+                      previewStats.files.graphics}{" "}
                     total
                     <span
                       style={{ color: "var(--fg-muted)", fontSize: "0.75rem" }}
                     >
                       {" "}
                       ({previewStats.files.documents} docs,{" "}
-                      {previewStats.files.photos} photos)
+                      {previewStats.files.photos} photos
+                      {previewStats.files.graphics > 0
+                        ? `, ${previewStats.files.graphics} graphics`
+                        : ""})
                     </span>
                   </div>
                 </div>
@@ -940,8 +862,8 @@ function ImportPage() {
                             color: "var(--fg-muted)",
                           }}
                         >
-                          {article.documents + article.photos > 0 ? (
-                            <span>{article.documents + article.photos}</span>
+                          {article.documents + article.photos + article.graphics > 0 ? (
+                            <span>{article.documents + article.photos + article.graphics}</span>
                           ) : (
                             <span style={{ color: "var(--fg-subtle)" }}>-</span>
                           )}
@@ -1021,6 +943,7 @@ function ImportPage() {
           <>
             <div style={{ marginBottom: "1.5rem" }}>
               <label
+                htmlFor="sharepoint-json-upload"
                 style={{
                   display: "block",
                   fontSize: "0.8125rem",
@@ -1032,8 +955,10 @@ function ImportPage() {
                 Upload JSON file
               </label>
               <input
+                id="sharepoint-json-upload"
                 type="file"
                 accept=".json"
+                className="block w-full min-w-0"
                 onChange={handleFileUpload}
                 style={{
                   fontSize: "0.875rem",
@@ -1150,7 +1075,23 @@ function ImportPage() {
                     <strong>Files:</strong> {results.stats.attachments.imported}{" "}
                     imported
                   </div>
+                  {results.stats.documentText && results.stats.documentText.imported > 0 && (
+                    <div className="text-sm" style={{ color: "var(--fg-muted)" }}>
+                      <strong>Word manuscripts copied:</strong>{" "}
+                      {results.stats.documentText.imported}
+                    </div>
+                  )}
                 </div>
+                {results.stats.documentText?.warnings.length ? (
+                  <ul className="mt-2 space-y-1 text-sm" style={{ color: "var(--status-warning)" }}>
+                    {results.stats.documentText.warnings.slice(0, 10).map((warning, index) => (
+                      <li key={index}>{warning}</li>
+                    ))}
+                    {results.stats.documentText.warnings.length > 10 && (
+                      <li>{results.stats.documentText.warnings.length - 10} more Word manuscripts need review.</li>
+                    )}
+                  </ul>
+                ) : null}
               </div>
             )}
 
@@ -1329,7 +1270,7 @@ function ImportPage() {
                 color: "var(--fg-default)",
               }}
             >
-              Expected Folder Structure
+              Supported Folder Layouts
             </span>
           </div>
           <pre
@@ -1344,7 +1285,14 @@ function ImportPage() {
               fontFamily: "var(--font-mono)",
             }}
           >
-            {`ote-export-2026-01-29/
+            {`M365 Tools export/
+├── OTE Articles-full.json
+└── Article Title (123)/
+    ├── article.docx
+    ├── cover.jpg
+    └── illustration.svg
+
+Legacy export/
 ├── ote-articles.json        # Required: Article data
 ├── documents/               # Optional: Word documents
 │   ├── Article Title 1/

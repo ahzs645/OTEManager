@@ -131,11 +131,17 @@ export const Route = createFileRoute("/api/submissions")({
 
           // Process the submission
           const result = await processSubmission(submission);
+          const documentText = submission.attachments.some((file) =>
+            file.type === "word_document" && /\.docx$/i.test(file.name))
+            ? await import("../../../server/import-article-documents")
+                .then(({ copyIncomingWordText }) => copyIncomingWordText(result.articleId))
+            : undefined;
 
           return Response.json({
             success: true,
             message: "Article submission received",
             articleId: result.articleId,
+            documentText,
           });
         } catch (error) {
           console.error("Webhook error:", error);

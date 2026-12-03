@@ -12,6 +12,7 @@ import {
   Wand2,
 } from "lucide-react";
 import { takeDesignCraftIssue } from "~/lib/designcraft-handoff";
+import { PageBack } from "~/components/PageHeading";
 import type { IssueStudioState } from "../../shared/issue-studio";
 import workspaceCss from "../components/designcraft/workspace.css?url";
 
@@ -470,19 +471,22 @@ export function DesignCraftWorkspace({
   return (
     <div className={`designcraft-utility ${expanded ? "dc-expanded" : ""}`}>
       <div className="dc-heading">
-        <div>
-          <h1 className="page-title">
-            {coverOnly
-              ? "Cover layout"
-              : studio
-                ? "Page design"
-                : "DesignCraft"}
-          </h1>
-          <p className="page-subtitle">
-            {coverOnly
-              ? "Save the cover settings to reuse them when composing the issue."
-              : "Plan your pages, compose the issue, and edit the finished document."}
-          </p>
+        <div className="page-heading-row">
+          {!studio && <PageBack to="/utilities" label="Utilities" />}
+          <div>
+            <h1 className="page-title">
+              {coverOnly
+                ? "Cover layout"
+                : studio
+                  ? "Page design"
+                  : "DesignCraft"}
+            </h1>
+            <p className="page-subtitle">
+              {coverOnly
+                ? "Save the cover settings to reuse them when composing the issue."
+                : "Plan your pages, compose the issue, and edit the finished document."}
+            </p>
+          </div>
         </div>
         <div className="dc-heading-actions">
           {!studio && (

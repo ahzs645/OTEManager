@@ -1,5 +1,6 @@
+import { Combobox } from "~/components/Combobox";
 import { useState } from "react";
-import { ChevronDown, Plus, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { ARTICLE_LABEL_MAX_LENGTH, articleLabelKey } from "../../../shared/article-labels";
 import { setArticleLabel } from "~/lib/mutations";
 
@@ -72,20 +73,14 @@ export function ArticleLabelsEditor({
       )}
       <div className="flex items-center gap-2">
         <div className="relative min-w-0 flex-1">
-          <select
+          <Combobox
             aria-label="Add existing label"
-            className="select-trigger w-full !pr-7 truncate text-sm"
+            className="w-full"
             value=""
+            placeholder="Add existing label…"
             disabled={isSaving || choices.length === 0}
-            onChange={(event) => saveLabel(event.target.value, true)}
-          >
-            <option value="" disabled>Add existing label…</option>
-            {choices.map((label) => <option key={label} value={label}>{label}</option>)}
-          </select>
-          <ChevronDown
-            className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
-            style={{ color: "var(--fg-faint)" }}
-            aria-hidden="true"
+            onChange={(label) => saveLabel(label, true)}
+            options={choices.map((label) => ({ value: label, label }))}
           />
         </div>
         <button

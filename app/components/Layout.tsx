@@ -1,3 +1,4 @@
+import { Combobox } from "./Combobox";
 import { Link } from "@tanstack/react-router";
 import type { CSSProperties, ReactNode } from "react";
 
@@ -180,16 +181,18 @@ export function Section({
   children,
   noPadding,
   highlight,
+  className,
 }: {
   title?: string;
   action?: ReactNode;
   children: ReactNode;
   noPadding?: boolean;
   highlight?: boolean;
+  className?: string;
 }) {
   return (
     <div
-      className="section"
+      className={className ? `section ${className}` : "section"}
       style={highlight ? {
         borderColor: "var(--accent)",
         boxShadow: "0 0 0 1px var(--accent)",
@@ -332,19 +335,12 @@ export function Select({
   placeholder?: string;
 }) {
   return (
-    <select
+    <Combobox
+      aria-label={placeholder ?? "Choose an option"}
       value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className="select-trigger"
-      style={{ appearance: "none", paddingRight: "28px" }}
-    >
-      {placeholder && <option value="">{placeholder}</option>}
-      {options.map((opt) => (
-        <option key={opt.value} value={opt.value}>
-          {opt.label}
-        </option>
-      ))}
-    </select>
+      onChange={onChange}
+      options={placeholder ? [{ value: "", label: placeholder }, ...options] : options}
+    />
   );
 }
 

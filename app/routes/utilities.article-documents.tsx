@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { Button, LoadingSpinner, Section } from "~/components/Layout";
+import { PageHeading } from "~/components/PageHeading";
 
 const importPage = createServerFn({ method: "POST" })
   .inputValidator((cursor: string | null) => {
@@ -51,34 +52,35 @@ function ArticleDocumentsPage() {
 
   return (
     <div className="page-container">
-      <Link className="text-sm" to="/utilities">← Utilities</Link>
-      <div className="mt-4">
-        <Section title="Import article text from Word">
-          <p className="text-sm mb-4" style={{ color: "var(--fg-muted)" }}>
-            Fill empty article bodies from their .docx attachments. OTEManager uses the original submission when it can identify it and otherwise uses the most recent manuscript.
+      <PageHeading
+        back={{ to: "/utilities", label: "Utilities" }}
+        title="Import article text from Word"
+      />
+      <Section>
+        <p className="text-sm mb-4" style={{ color: "var(--fg-muted)" }}>
+          Fill empty article bodies from their .docx attachments. OTEManager uses the original submission when it can identify it and otherwise uses the most recent manuscript.
+        </p>
+        <Button onClick={runImport} disabled={running} variant="primary">
+          {running && <LoadingSpinner size="sm" />}
+          {running ? "Importing…" : "Import missing article text"}
+        </Button>
+        {result && (
+          <p className="text-sm mt-4" role="status">
+            {result.scanned} articles checked · {result.imported} imported · {result.failures.length} need review
           </p>
-          <Button onClick={runImport} disabled={running} variant="primary">
-            {running && <LoadingSpinner size="sm" />}
-            {running ? "Importing…" : "Import missing article text"}
-          </Button>
-          {result && (
-            <p className="text-sm mt-4" role="status">
-              {result.scanned} articles checked · {result.imported} imported · {result.failures.length} need review
-            </p>
-          )}
-          {error && <p className="text-sm mt-4" role="alert">{error}</p>}
-          {result?.failures.length ? (
-            <ul className="mt-4 space-y-2 text-sm">
-              {result.failures.map((failure) => (
-                <li key={failure.articleId}>
-                  <Link to="/article/$articleId" params={{ articleId: failure.articleId }} className="underline">{failure.title}</Link>
-                  <span style={{ color: "var(--fg-muted)" }}> — {failure.error}</span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </Section>
-      </div>
+        )}
+        {error && <p className="text-sm mt-4" role="alert">{error}</p>}
+        {result?.failures.length ? (
+          <ul className="mt-4 space-y-2 text-sm">
+            {result.failures.map((failure) => (
+              <li key={failure.articleId}>
+                <Link to="/article/$articleId" params={{ articleId: failure.articleId }} className="underline">{failure.title}</Link>
+                <span style={{ color: "var(--fg-muted)" }}> — {failure.error}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </Section>
     </div>
   );
 }

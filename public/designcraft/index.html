@@ -7,6 +7,7 @@
   <script>if(new URLSearchParams(location.search).get("workspace")==="1")document.documentElement.dataset.workspace="true";</script>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="workspace.css">
+  <link rel="stylesheet" href="searchable-select.css">
 </head>
 <body>
   <header class="header"><a href="#" class="brand"><img src="assets/ote-horizontal-logo.png" alt="Over the Edge, UNBC’s student newspaper"></a><nav aria-label="Main"><a href="#archive">PDF archive</a><a href="#templates">Templates</a><a href="#planner">Page planner</a><a href="#web-editor">Web editor</a><a href="#implementation">Build notes</a></nav><a class="button small" href="template-kit.zip" download>Download kit ↗</a></header>
@@ -31,5 +32,6 @@
   <dialog id="pdf-dialog"><div class="dialog-heading"><strong id="pdf-title"></strong><a id="pdf-download" class="text-link" download>Download PDF ↗</a><button id="close-pdf" aria-label="Close PDF">✕</button></div><iframe id="pdf-frame" title="PDF document preview"></iframe><p class="muted">If your browser cannot display a PDF, use the download link.</p></dialog>
   <script src="assets/jszip.min.js"></script><script src="app.js"></script><script src="cover-form.js"></script><script src="page-editor.js"></script><script src="source-options.js"></script><script src="section-templates.js"></script><script src="issue-plan.js"></script><script src="source-issue-options.js"></script><script src="native-export.js"></script><script src="browser-compose.js"></script><script src="pretext-fit.js"></script><script src="web-editor.js"></script><script src="workspace.js"></script>
   <script src="studio-bridge.js"></script>
+  <script src="searchable-select.js"></script>
 </body>
 </html>

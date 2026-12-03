@@ -18,13 +18,13 @@ function boardColumns(statusFilter?: string) {
 
 export function BoardView({ articlesByStatus, statusFilter }: BoardViewProps) {
   return (
-    <div className="flex gap-4 overflow-x-auto pb-4">
+    <div className="article-board flex gap-4 overflow-x-auto pb-4">
       {boardColumns(statusFilter).map((statusOpt) => {
         const statusArticles = articlesByStatus[statusOpt.value] || []
         return (
           <div
             key={statusOpt.value}
-            className="flex-shrink-0 w-72 rounded-lg"
+            className="article-board-column w-72 shrink-0 rounded-lg"
             style={{
               background: 'var(--bg-surface)',
               border: '0.5px solid var(--border-default)',
@@ -44,7 +44,7 @@ export function BoardView({ articlesByStatus, statusFilter }: BoardViewProps) {
                 {statusArticles.length}
               </span>
             </div>
-            <div className="p-2 space-y-2 max-h-[calc(100vh-280px)] overflow-y-auto">
+            <div className="article-board-cards space-y-2 overflow-y-auto p-2">
               {statusArticles.length === 0 ? (
                 <p className="text-xs text-center py-4" style={{ color: 'var(--fg-faint)' }}>
                   No articles

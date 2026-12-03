@@ -1,7 +1,7 @@
+import { Combobox } from "~/components/Combobox";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createFileRoute, Link, useBlocker } from "@tanstack/react-router";
 import {
-  ArrowLeft,
   LockKeyhole,
   Plus,
   RefreshCw,
@@ -16,6 +16,7 @@ import {
 } from "~/lib/issue-studio";
 import { getArticles } from "~/lib/queries";
 import { updateArticleIssue } from "~/lib/mutations";
+import { PageBack } from "~/components/PageHeading";
 import {
   mergePlannerRecipe,
   reconcileDepartedStories,
@@ -95,13 +96,14 @@ function AdPageChoices({state, reservation, onMove}: {
     <div>
       <label className="studio-field">
         Find room for this ad
-        <select value={selected.pageNumber} onChange={event => setSelection(Number(event.target.value))}>
-          {choices.map(choice => (
-            <option key={choice.pageNumber} value={choice.pageNumber}>
-              Page {choice.pageNumber} · {Math.round(choice.retained * 100)}% of text-frame area kept
-            </option>
-          ))}
-        </select>
+        <Combobox
+          value={String(selected.pageNumber)}
+          onChange={(pageNumber) => setSelection(Number(pageNumber))}
+          options={choices.map((choice) => ({
+            value: String(choice.pageNumber),
+            label: `Page ${choice.pageNumber} · ${Math.round(choice.retained * 100)}% of text-frame area kept`,
+          }))}
+        />
       </label>
       <button className="btn btn-secondary" onClick={() => onMove(selected.pageNumber)}>
         Move to page {selected.pageNumber}
@@ -687,19 +689,19 @@ export function IssueStudioEditor({
         </div>
       )}
       <header className="studio-header">
-        <div>
-          <Link to="/publications" className="studio-back">
-            <ArrowLeft size={14} /> Publications
-          </Link>
-          <h1>
-            {view.issue.title || `Issue ${view.issue.issueNumber}`}{" "}
-            <span>{coverOnly ? "Front cover" : "Issue Studio"}</span>
-          </h1>
-          <p>
-            {coverOnly
-              ? "Choose a layout and artwork for page 1."
-              : "Plan the issue, reserve space, and keep design decisions with your articles."}
-          </p>
+        <div className="page-heading-row">
+          <PageBack to="/publications" label="Publications" />
+          <div>
+            <h1>
+              {view.issue.title || `Issue ${view.issue.issueNumber}`}{" "}
+              <span>{coverOnly ? "Front cover" : "Issue Studio"}</span>
+            </h1>
+            <p>
+              {coverOnly
+                ? "Choose a layout and artwork for page 1."
+                : "Plan the issue, reserve space, and keep design decisions with your articles."}
+            </p>
+          </div>
         </div>
         <div className="studio-actions">
           <Link
@@ -918,19 +920,15 @@ export function IssueStudioEditor({
           </div>
           <label className="studio-house-style">
             House style
-            <select
+            <Combobox
               value={state.houseStyle}
-              onChange={(event) =>
-                change((value) => ({
-                  ...value,
-                  houseStyle: event.target.value,
-                }))
-              }
-            >
-              <option value="ote-2025">OTE 2025–26</option>
-              <option value="ote-2024">OTE 2024–25</option>
-              <option value="classic">Classic</option>
-            </select>
+              onChange={(houseStyle) => change((value) => ({ ...value, houseStyle }))}
+              options={[
+                { value: "ote-2025", label: "OTE 2025–26" },
+                { value: "ote-2024", label: "OTE 2024–25" },
+                { value: "classic", label: "Classic" },
+              ]}
+            />
           </label>
           <div className="studio-page-map">
             {Array.from({ length: state.pageBudget }, (_, index) => {
@@ -1190,23 +1188,16 @@ export function IssueStudioEditor({
               </label>
               <label className="studio-story-rule">
                 Planning priority
-                <select
+                <Combobox
                   disabled={!!placement.locked}
-                  value={
-                    typeof placement.priority === "number"
-                      ? placement.priority
-                      : 0
-                  }
-                  onChange={(event) =>
-                    updatePlacement(article.id, {
-                      priority: Number(event.target.value),
-                    })
-                  }
-                >
-                  <option value={-1}>Low</option>
-                  <option value={0}>Normal</option>
-                  <option value={1}>High</option>
-                </select>
+                  value={String(placement.priority ?? 0)}
+                  onChange={(priority) => updatePlacement(article.id, { priority: Number(priority) })}
+                  options={[
+                    { value: "-1", label: "Low" },
+                    { value: "0", label: "Normal" },
+                    { value: "1", label: "High" },
+                  ]}
+                />
               </label>
               <label className="studio-story-rule">
                 Allowed page numbers
@@ -1375,41 +1366,32 @@ export function IssueStudioEditor({
               </p>
               <label>
                 Completed composition
-                <select
+                <Combobox
                   value={adobeJobId}
-                  onChange={(event) => setAdobeJobId(event.target.value)}
-                >
-                  <option value="">Choose composition…</option>
-                  {activeJobs
-                    .filter((job) => job.status === "completed")
-                    .map((job) => (
-                      <option key={job.id} value={job.id}>
-                        {job.id.slice(-24)}
-                      </option>
-                    ))}
-                </select>
+                  onChange={setAdobeJobId}
+                  options={[
+                    { value: "", label: "Choose composition…" },
+                    ...activeJobs
+                      .filter((job) => job.status === "completed")
+                      .map((job) => ({ value: job.id, label: job.id.slice(-24) })),
+                  ]}
+                />
               </label>
               <label>
                 Saved Adobe document
-                <select
+                <Combobox
                   value={adobeNativePath}
-                  onChange={(event) => setAdobeNativePath(event.target.value)}
-                >
-                  <option value="">
-                    Attach an INDD / INDT document first…
-                  </option>
-                  {activeJobs
-                    .filter(
-                      (job) =>
-                        job.kind === "native-fork" &&
-                        /\.(indd|indt)$/i.test(job.fork?.path || ""),
-                    )
-                    .map((job) => (
-                      <option key={job.id} value={job.fork?.path}>
-                        {job.fork?.name}
-                      </option>
-                    ))}
-                </select>
+                  onChange={setAdobeNativePath}
+                  options={[
+                    { value: "", label: "Attach an INDD / INDT document first…" },
+                    ...activeJobs.flatMap((job) => {
+                      const fork = job.fork;
+                      return job.kind === "native-fork" && fork && /\.(indd|indt)$/i.test(fork.path)
+                        ? [{ value: fork.path, label: fork.name ?? fork.path }]
+                        : [];
+                    }),
+                  ]}
+                />
               </label>
               <label>
                 Adobe report JSON

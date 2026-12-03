@@ -1,16 +1,16 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { Combobox } from '~/components/Combobox'
+import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import {
   Download,
-  ChevronLeft,
   FileJson,
   CheckCircle,
   AlertCircle,
   ImageIcon,
-  FolderArchive,
 } from 'lucide-react'
 import { getVolumes } from '../lib/queries'
 import { LoadingSpinner } from '~/components/Layout'
+import { PageHeading } from '~/components/PageHeading'
 
 interface Volume {
   id: string
@@ -124,58 +124,11 @@ function WPExportPage() {
 
   return (
     <div className="page-container">
-      {/* Header with back button */}
-      <div style={{ marginBottom: '1.5rem' }}>
-        <Link
-          to="/utilities"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.25rem',
-            fontSize: '0.8125rem',
-            color: 'var(--fg-muted)',
-            textDecoration: 'none',
-            marginBottom: '0.75rem',
-          }}
-        >
-          <ChevronLeft className="w-4 h-4" />
-          Back to Utilities
-        </Link>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <div
-            style={{
-              width: '40px',
-              height: '40px',
-              borderRadius: '10px',
-              background: 'var(--bg-subtle)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <FolderArchive className="w-5 h-5" style={{ color: 'var(--fg-muted)' }} />
-          </div>
-          <div>
-            <h1
-              style={{
-                fontSize: '1.25rem',
-                fontWeight: 600,
-                color: 'var(--fg-default)',
-                margin: 0,
-                letterSpacing: '-0.02em',
-              }}
-            >
-              WP Export Bundler
-            </h1>
-            <p
-              style={{ fontSize: '0.875rem', color: 'var(--fg-muted)', margin: '0.25rem 0 0 0' }}
-            >
-              Export articles as JSON with optional photos for WordPress import.
-              To send approved articles straight to WordPress as drafts, use the WordPress button on an issue in Publications.
-            </p>
-          </div>
-        </div>
-      </div>
+      <PageHeading
+        back={{ to: "/utilities", label: "Utilities" }}
+        title="WP Export Bundler"
+        description="Export articles as JSON with optional photos for WordPress import. To send approved articles straight to WordPress as drafts, use the WordPress button on an issue in Publications."
+      />
 
       {/* Main Content */}
       <div
@@ -199,20 +152,19 @@ function WPExportPage() {
           >
             Select Volume
           </label>
-          <select
+          <Combobox
+            aria-label="Volume"
             value={selectedVolume}
-            onChange={(e) => handleVolumeChange(e.target.value)}
-            className="input"
+            onChange={handleVolumeChange}
             style={{ width: '100%', maxWidth: '400px' }}
-          >
-            <option value="">Choose a volume...</option>
-            {volumes.map((volume) => (
-              <option key={volume.id} value={volume.id}>
-                Volume {volume.volumeNumber}
-                {volume.year ? ` (${volume.year})` : ''} - {volume.issues.length} issues
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: '', label: 'Choose a volume...' },
+              ...volumes.map((volume) => ({
+                value: volume.id,
+                label: `Volume ${volume.volumeNumber}${volume.year ? ` (${volume.year})` : ''} - ${volume.issues.length} issues`,
+              })),
+            ]}
+          />
         </div>
 
         {/* Issue Selection */}

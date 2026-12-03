@@ -84,8 +84,8 @@ function Header({ isLoading }: { isLoading: boolean }) {
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         <div className="flex items-center justify-between h-14">
           {/* Logo / Brand */}
-          <div className="flex items-center gap-3 sm:gap-6">
-            <Link to="/" className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2 min-[960px]:flex-none min-[960px]:gap-6">
+            <Link to="/" className="flex shrink-0 items-center gap-2">
               <div
                 className="w-7 h-7 rounded-md flex items-center justify-center text-white font-semibold text-xs"
                 style={{ background: "var(--fg-default)" }}
@@ -93,7 +93,7 @@ function Header({ isLoading }: { isLoading: boolean }) {
                 OTE
               </div>
               <span
-                className="font-semibold text-sm hidden sm:block"
+                className="font-semibold text-sm hidden min-[960px]:block"
                 style={{ color: "var(--fg-default)", letterSpacing: "-0.01em" }}
               >
                 Over the Edge
@@ -102,12 +102,12 @@ function Header({ isLoading }: { isLoading: boolean }) {
 
             {/* Separator */}
             <div
-              className="hidden sm:block h-5 w-px"
+              className="hidden min-[960px]:block h-5 w-px"
               style={{ background: "var(--border-default)" }}
             />
 
             {/* Navigation */}
-            <nav className="flex items-center gap-1">
+            <nav className="app-nav" aria-label="Main navigation">
               {navItems.map(({ path, label, icon: Icon }) => {
                 const isActive =
                   path === "/"
@@ -123,7 +123,7 @@ function Header({ isLoading }: { isLoading: boolean }) {
                     aria-label={label}
                   >
                     <Icon className="w-4 h-4" />
-                    <span className="hidden sm:inline">{label}</span>
+                    <span className="hidden min-[960px]:inline">{label}</span>
                   </Link>
                 );
               })}
@@ -131,7 +131,7 @@ function Header({ isLoading }: { isLoading: boolean }) {
           </div>
 
           {/* Right side */}
-          <div className="flex items-center gap-3">
+          <div className="hidden items-center gap-3 min-[960px]:flex">
             {/* Loading indicator */}
             {isLoading && (
               <Loader2
@@ -154,14 +154,15 @@ function Header({ isLoading }: { isLoading: boolean }) {
 
       {/* Loading bar */}
       {isLoading && (
-        <div
-          className="absolute bottom-0 left-0 h-0.5 animate-pulse"
-          style={{
-            background: "var(--accent)",
-            width: "100%",
-            animation: "loading-bar 1s ease-in-out infinite",
-          }}
-        />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 overflow-hidden" aria-hidden="true">
+          <div
+            className="h-full w-full"
+            style={{
+              background: "var(--accent)",
+              animation: "loading-bar 1s ease-in-out infinite",
+            }}
+          />
+        </div>
       )}
     </header>
   );

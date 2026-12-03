@@ -1,3 +1,4 @@
+import { Combobox } from "~/components/Combobox";
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { useState } from "react";
@@ -23,6 +24,7 @@ import {
   LoadingSpinner,
 } from "~/components/Layout";
 import { updateAuthorPaymentInfo } from "~/lib/mutations";
+import { PageBack } from "~/components/PageHeading";
 import type { AuthorType, StudentType } from "../../shared/model";
 
 // Server function to fetch author data - ensures db code only runs on server
@@ -136,16 +138,6 @@ function AuthorDetailPage() {
 
   return (
     <div className="space-y-6">
-      {/* Back Link */}
-      <Link
-        to="/authors"
-        className="inline-flex items-center gap-1.5 text-sm"
-        style={{ color: "var(--fg-muted)" }}
-      >
-        <ArrowLeft className="w-4 h-4" />
-        Authors
-      </Link>
-
       {/* Header */}
       <div
         className="p-4 rounded-lg"
@@ -154,10 +146,11 @@ function AuthorDetailPage() {
           border: "0.5px solid var(--border-default)",
         }}
       >
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <Avatar name={authorName} size="lg" />
-            <div>
+        <div className="flex flex-col items-start gap-3 sm:flex-row sm:justify-between sm:gap-4">
+          <div className="page-heading-row">
+            <PageBack to="/authors" label="Authors" />
+            <div className="shrink-0"><Avatar name={authorName} size="lg" /></div>
+            <div className="min-w-0 [overflow-wrap:anywhere]">
               <h1
                 className="text-lg font-semibold"
                 style={{ color: "var(--fg-default)", letterSpacing: "-0.02em" }}
@@ -172,8 +165,8 @@ function AuthorDetailPage() {
                 className="text-sm flex items-center gap-1 mt-1"
                 style={{ color: "var(--accent)" }}
               >
-                <Mail className="w-3 h-3" />
-                {author.email}
+                <Mail className="w-3 h-3 shrink-0" />
+                <span className="min-w-0">{author.email}</span>
               </a>
             </div>
           </div>
@@ -408,24 +401,19 @@ function AuthorDetailPage() {
                   >
                     Author Type
                   </label>
-                  <select
+                  <Combobox
+                    aria-label="Author Type"
                     value={editData.authorType}
-                    onChange={(e) =>
+                    onChange={(authorType) =>
                       setEditData((d) => ({
                         ...d,
-                        authorType: e.target.value as AuthorType,
-                        studentType:
-                          e.target.value === "Student" ? d.studentType : "",
+                        authorType: authorType as AuthorType,
+                        studentType: authorType === "Student" ? d.studentType : "",
                       }))
                     }
-                    className="input w-full"
-                  >
-                    {AUTHOR_TYPE_OPTIONS.map((type) => (
-                      <option key={type} value={type}>
-                        {type}
-                      </option>
-                    ))}
-                  </select>
+                    options={AUTHOR_TYPE_OPTIONS.map((type) => ({ value: type, label: type }))}
+                    className="w-full"
+                  />
                 </div>
 
                 {editData.authorType === "Student" && (
@@ -436,23 +424,16 @@ function AuthorDetailPage() {
                     >
                       Student Type
                     </label>
-                    <select
+                    <Combobox
+                      aria-label="Student Type"
                       value={editData.studentType}
-                      onChange={(e) =>
-                        setEditData((d) => ({
-                          ...d,
-                          studentType: e.target.value,
-                        }))
-                      }
-                      className="input w-full"
-                    >
-                      <option value="">Select type...</option>
-                      {STUDENT_TYPE_OPTIONS.map((type) => (
-                        <option key={type} value={type}>
-                          {type}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(studentType) => setEditData((d) => ({ ...d, studentType }))}
+                      options={[
+                        { value: "", label: "Select type..." },
+                        ...STUDENT_TYPE_OPTIONS.map((type) => ({ value: type, label: type })),
+                      ]}
+                      className="w-full"
+                    />
                   </div>
                 )}
 

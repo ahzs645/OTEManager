@@ -75,6 +75,17 @@ Full instructions, the first-time bootstrap, restoring a backup into the cluster
 
 ## Implementation and checks
 
+New Draft and Pending Review articles fill their empty article text from a Word
+manuscript after a SharePoint import, Power Automate submission, or document
+upload. The original file remains attached and inline images stay in the Word file.
+
+For agent access, set a dedicated random `OTE_ARTICLE_MCP_TOKEN` on the app server
+and connect a Streamable HTTP MCP client to `/api/mcp/article-documents` with
+that bearer token. The tools list drafts with manuscripts and preview or copy one
+manuscript into its empty article body. The local Codex bridge in
+`scripts/article-documents-mcp.mjs` reads the token from the environment or
+`~/.config/otemanager/article-documents-mcp-token`.
+
 - `convex/schema.ts`: Convex tables, indexes, and file path mappings.
 - `convex/operations/`: application queries, transactional edits, reports, and utilities.
 - `shared/`: application record types, timestamp conversion, and backup validation.

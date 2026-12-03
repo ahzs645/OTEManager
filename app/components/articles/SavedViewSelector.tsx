@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useId, useRef } from 'react'
 import { Bookmark, ChevronDown, Star, Trash2, Plus, Check } from 'lucide-react'
 import { Button } from '~/components/Layout'
 import {
@@ -25,12 +25,15 @@ export function SavedViewSelector({
   onActiveViewChange,
 }: SavedViewSelectorProps) {
   const [views, setViews] = useState<SavedView[]>([])
+  const [viewSearch, setViewSearch] = useState('')
   const [isOpen, setIsOpen] = useState(false)
   const [isCreating, setIsCreating] = useState(false)
   const [newViewName, setNewViewName] = useState('')
   const [setAsDefault, setSetAsDefault] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
   const menuRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const menuId = useId()
 
   // Fetch saved views on mount
   useEffect(() => {
@@ -117,12 +120,27 @@ export function SavedViewSelector({
   }
 
   const activeView = views.find((v) => v.id === activeViewId)
+  const matchingViews = views.filter((view) =>
+    view.name.toLocaleLowerCase().includes(viewSearch.trim().toLocaleLowerCase())
+  )
 
   return (
-    <div className="relative" ref={menuRef}>
+    <div className="relative" ref={menuRef} onKeyDown={(event) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || !isOpen) return
+      setIsOpen(false)
+      setIsCreating(false)
+      triggerRef.current?.focus()
+    }}>
       {/* Trigger Button */}
       <button
-        onClick={() => setIsOpen(!isOpen)}
+        type="button"
+        ref={triggerRef}
+        aria-expanded={isOpen}
+        aria-controls={isOpen ? menuId : undefined}
+        onClick={() => {
+          if (!isOpen) setViewSearch('')
+          setIsOpen(!isOpen)
+        }}
         className="flex items-center gap-2 px-3 py-1.5 rounded-md text-sm transition-colors hover:opacity-80"
         style={{
           background: activeView ? 'var(--accent-subtle)' : 'var(--bg-subtle)',
@@ -138,46 +156,58 @@ export function SavedViewSelector({
       {/* Dropdown */}
       {isOpen && (
         <div
+          id={menuId}
           className="absolute top-full left-0 mt-1 z-50 min-w-64 rounded-lg shadow-lg overflow-hidden"
           style={{
             background: 'var(--bg-surface)',
             border: '0.5px solid var(--border-default)',
           }}
         >
+          {views.length > 0 && (
+            <div className="px-2 pt-2">
+              <input
+                type="search"
+                className="input"
+                aria-label="Search saved views"
+                placeholder="Search saved views"
+                value={viewSearch}
+                onChange={(event) => setViewSearch(event.target.value)}
+              />
+            </div>
+          )}
           {/* Saved Views List */}
           {isLoading ? (
             <div className="py-4 text-center text-sm" style={{ color: 'var(--fg-muted)' }}>
               Loading...
             </div>
           ) : views.length > 0 ? (
-            <div className="py-1">
-              {views.map((view) => (
-                <button
+            <div className="max-h-64 overflow-y-auto py-1" style={{ scrollbarGutter: 'stable' }}>
+              {matchingViews.length === 0 && (
+                <p role="status" className="px-3 py-2 text-xs" style={{ color: 'var(--fg-muted)' }}>
+                  No matching views.
+                </p>
+              )}
+              {matchingViews.map((view) => (
+                <div
                   key={view.id}
-                  onClick={() => handleSelectView(view)}
-                  className="w-full flex items-center justify-between px-3 py-2 text-sm transition-colors"
+                  className="flex items-center gap-1 px-2 text-sm"
                   style={{
                     color: 'var(--fg-default)',
                     background: activeViewId === view.id ? 'var(--bg-subtle)' : 'transparent',
                   }}
-                  onMouseEnter={(e) => {
-                    if (activeViewId !== view.id) {
-                      e.currentTarget.style.background = 'var(--bg-subtle)'
-                    }
-                  }}
-                  onMouseLeave={(e) => {
-                    if (activeViewId !== view.id) {
-                      e.currentTarget.style.background = 'transparent'
-                    }
-                  }}
                 >
-                  <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={activeViewId === view.id}
+                    onClick={() => handleSelectView(view)}
+                    className="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-2 text-left hover:bg-[var(--bg-subtle)]"
+                  >
                     {activeViewId === view.id ? (
                       <Check className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
                     ) : (
                       <div className="w-3.5" />
                     )}
-                    <span>{view.name}</span>
+                    <span className="truncate" title={view.name}>{view.name}</span>
                     {view.isDefault && (
                       <span
                         className="text-xs px-1.5 py-0.5 rounded"
@@ -186,9 +216,10 @@ export function SavedViewSelector({
                         default
                       </span>
                     )}
-                  </div>
+                  </button>
                   <div className="flex items-center gap-1">
                     <button
+                      type="button"
                       onClick={(e) => handleToggleDefault(e, view)}
                       className="p-1 rounded transition-colors"
                       title={view.isDefault ? 'Remove default' : 'Set as default'}
@@ -205,6 +236,7 @@ export function SavedViewSelector({
                       />
                     </button>
                     <button
+                      type="button"
                       onClick={(e) => handleDeleteView(e, view.id)}
                       className="p-1 rounded transition-colors"
                       title="Delete view"
@@ -215,7 +247,7 @@ export function SavedViewSelector({
                       <Trash2 className="w-3.5 h-3.5" style={{ color: 'var(--fg-faint)' }} />
                     </button>
                   </div>
-                </button>
+                </div>
               ))}
             </div>
           ) : null}
@@ -239,6 +271,7 @@ export function SavedViewSelector({
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleSaveView()
                     if (e.key === 'Escape') {
+                      e.preventDefault()
                       setIsCreating(false)
                       setNewViewName('')
                     }

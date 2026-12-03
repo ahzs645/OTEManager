@@ -1,3 +1,7 @@
+.section.article-content-section {
+  overflow: visible;
+}
+
 .article-writing {
   border: 1px solid var(--border-default);
   border-radius: 8px;
@@ -25,9 +29,35 @@
   padding: 1rem 1.25rem 2rem;
 }
 
-.article-writing .milkdown .top-bar-inner {
-  flex-wrap: wrap;
-  row-gap: 0.25rem;
+.article-writing .milkdown .milkdown-top-bar {
+  /* Keep the editor controls just below the main navigation. */
+  top: calc(3.5rem + 1px);
+  padding-inline: 0.375rem;
+  border-radius: 7px 7px 0 0;
+}
+
+.article-writing .milkdown .milkdown-top-bar .top-bar-inner {
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.article-writing .milkdown .milkdown-top-bar .top-bar-item {
+  margin: 0.375rem 0.125rem;
+}
+
+.article-writing .milkdown .milkdown-top-bar .top-bar-divider {
+  margin-inline: 0.375rem;
+}
+
+.article-writing .milkdown .milkdown-top-bar .top-bar-heading-selector {
+  position: static;
+  padding-inline: 0;
+}
+
+.article-writing .milkdown .milkdown-top-bar .top-bar-heading-dropdown {
+  left: 0.375rem;
 }
 
 .article-writing[data-preview="true"] .milkdown-top-bar {

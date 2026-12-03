@@ -11,7 +11,7 @@ interface SharePointArticle {
   Surname?: string;
   Payment_x0020_Status?: boolean;
   Article_x0020_Tier?: string;
-  Multimedia_x0020_Types?: string | null;
+  Multimedia_x0020_Types?: string | string[] | null;
   Prefers_x0020_Anonymity?: boolean;
   Contact_x0020_Email?: string;
   Autodeposit?: boolean;
@@ -73,6 +73,27 @@ const STUDENT_TYPE_MAP: Record<string, string> = {
   Other: "Other",
 };
 
+const attachmentKinds = ["documents", "photos", "graphics"] as const;
+type AttachmentKind = (typeof attachmentKinds)[number];
+const attachmentTypes = {
+  documents: "word_document",
+  photos: "photo",
+  graphics: "graphic",
+} as const;
+const multimediaTypes = ["Photo", "Graphic", "Video", "Audio"] as const;
+
+function parseIssueNumber(value: SharePointArticle["Volume"], field: string) {
+  const input = typeof value === "string" ? value.trim() : value;
+  if (input == null || input === "") return null;
+  const number =
+    typeof input === "string" && /^[+-]?\d+(?:\.0+)?$/.test(input)
+      ? Number(input)
+      : input;
+  if (typeof number !== "number" || !Number.isSafeInteger(number))
+    throw new Error(`${field} must be a whole number or blank`);
+  return number;
+}
+
 function sanitizeFilename(filename: string): string {
   return filename
     .replace(/[^a-zA-Z0-9._-]/g, "_")
@@ -94,24 +115,21 @@ function getMimeType(filename: string, pathMod: typeof import("path")): string {
     ".gif": "image/gif",
     ".webp": "image/webp",
     ".heic": "image/heic",
+    ".svg": "image/svg+xml",
   };
   return mimeTypes[ext] || "application/octet-stream";
 }
 
-function isImageFile(
+function getAttachmentKind(
   filename: string,
   pathMod: typeof import("path"),
-): boolean {
+): AttachmentKind | null {
   const ext = pathMod.extname(filename).toLowerCase();
-  return [".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic"].includes(ext);
-}
-
-function isDocumentFile(
-  filename: string,
-  pathMod: typeof import("path"),
-): boolean {
-  const ext = pathMod.extname(filename).toLowerCase();
-  return [".docx", ".doc", ".pdf", ".txt"].includes(ext);
+  if (ext === ".svg") return "graphics";
+  if ([".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic"].includes(ext))
+    return "photos";
+  if ([".docx", ".doc", ".pdf", ".txt"].includes(ext)) return "documents";
+  return null;
 }
 
 // Normalize folder name for matching (handle encoding issues with special chars)
@@ -132,7 +150,9 @@ async function findMatchingFolder(
   pathMod: typeof import("path"),
 ): Promise<string | null> {
   try {
-    const folders = await fs.readdir(baseDir);
+    const folders = (await fs.readdir(baseDir, { withFileTypes: true }))
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
     const normalizedTarget = normalizeFolderName(targetName);
 
     // First try exact match
@@ -162,6 +182,46 @@ async function findMatchingFolder(
   }
 }
 
+async function findArticleFiles(
+  exportDir: string,
+  bundleFolders: Map<string, string>,
+  article: SharePointArticle,
+  fs: typeof import("fs").promises,
+  pathMod: typeof import("path"),
+) {
+  const files = {
+    documents: new Map<string, string>(),
+    photos: new Map<string, string>(),
+    graphics: new Map<string, string>(),
+  };
+  async function addFiles(folder: string, kinds: readonly AttachmentKind[]) {
+    const entries = await fs.readdir(folder, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isFile() || entry.name.startsWith(".")) continue;
+      const kind = getAttachmentKind(entry.name, pathMod);
+      if (kind && kinds.includes(kind))
+        files[kind].set(entry.name, pathMod.join(folder, entry.name));
+    }
+  }
+
+  const bundleFolder = bundleFolders.get(String(article.Id));
+  if (bundleFolder) await addFiles(bundleFolder, attachmentKinds);
+  for (const kind of attachmentKinds) {
+    const folder = await findMatchingFolder(
+      pathMod.join(exportDir, kind),
+      article.FileLeafRef || article.Title,
+      fs,
+      pathMod,
+    );
+    if (folder)
+      await addFiles(
+        folder,
+        kind === "photos" ? ["photos", "graphics"] : [kind],
+      );
+  }
+  return files;
+}
+
 export const Route = createFileRoute("/api/sharepoint/import")({
   server: {
     handlers: {
@@ -170,6 +230,9 @@ export const Route = createFileRoute("/api/sharepoint/import")({
         let tempDir: string | null = null;
         try {
           const records = await import("../../../../server/records");
+          const { copyIncomingWordText } = await import(
+            "../../../../server/import-article-documents"
+          );
 
           const { promises: fs } = await import("fs");
           const pathMod = await import("path");
@@ -189,6 +252,7 @@ export const Route = createFileRoute("/api/sharepoint/import")({
             authors: { imported: 0, skipped: 0 },
             articles: { imported: 0, skipped: 0, updated: 0 },
             attachments: { imported: 0, skipped: 0 },
+            documentText: { imported: 0, warnings: [] as string[] },
             errors: [] as string[],
           };
 
@@ -197,8 +261,7 @@ export const Route = createFileRoute("/api/sharepoint/import")({
           const storage = getStorage();
 
           let articlesData: SharePointArticle[] = [];
-          let documentsDir: string | null = null;
-          let photosDir: string | null = null;
+          let exportDir: string;
 
           // Handle ZIP file upload
           if (file && file.size > 0) {
@@ -224,48 +287,24 @@ export const Route = createFileRoute("/api/sharepoint/import")({
             const jsonDir = pathMod.dirname(jsonFile);
             const rootPrefix = jsonDir && jsonDir !== "." ? jsonDir + "/" : "";
 
-            // Check for documents and photos folders in ZIP (with or without root prefix)
-            const hasDocuments = Object.keys(zip.files).some((name) => {
-              const lowerName = name.toLowerCase();
-              return (
-                lowerName.startsWith("documents/") ||
-                lowerName.startsWith(rootPrefix.toLowerCase() + "documents/")
-              );
-            });
-            const hasPhotos = Object.keys(zip.files).some((name) => {
-              const lowerName = name.toLowerCase();
-              return (
-                lowerName.startsWith("photos/") ||
-                lowerName.startsWith(rootPrefix.toLowerCase() + "photos/")
-              );
-            });
-
-            if (hasDocuments || hasPhotos) {
-              // Extract to temp directory for file processing
-              tempDir = `/tmp/sharepoint-import-${Date.now()}`;
-              await fs.mkdir(tempDir, { recursive: true });
-
-              for (const [filename, zipEntry] of Object.entries(zip.files)) {
-                if (zipEntry.dir || filename.startsWith("__MACOSX")) continue;
-                // Strip the root prefix when extracting so paths are normalized
-                const normalizedFilename =
-                  rootPrefix && filename.startsWith(rootPrefix)
-                    ? filename.slice(rootPrefix.length)
-                    : filename;
-                // Guard against zip-slip: resolve the entry path and make sure
-                // it stays inside the temp directory
-                const filePath = pathMod.resolve(tempDir, normalizedFilename);
-                if (!filePath.startsWith(tempDir + pathMod.sep)) {
-                  console.warn(`Skipping unsafe ZIP entry: ${filename}`);
-                  continue;
-                }
-                const content = await zipEntry.async("nodebuffer");
-                await fs.mkdir(pathMod.dirname(filePath), { recursive: true });
-                await fs.writeFile(filePath, content);
+            const { tmpdir } = await import("node:os");
+            tempDir = await fs.mkdtemp(
+              pathMod.join(tmpdir(), "sharepoint-import-"),
+            );
+            exportDir = tempDir;
+            for (const [filename, zipEntry] of Object.entries(zip.files)) {
+              if (zipEntry.dir || filename.startsWith("__MACOSX/")) continue;
+              if (!getAttachmentKind(filename, pathMod)) continue;
+              const normalizedFilename = filename.startsWith(rootPrefix)
+                ? filename.slice(rootPrefix.length)
+                : filename;
+              const filePath = pathMod.resolve(exportDir, normalizedFilename);
+              if (!filePath.startsWith(exportDir + pathMod.sep)) {
+                console.warn(`Skipping unsafe ZIP entry: ${filename}`);
+                continue;
               }
-
-              documentsDir = pathMod.join(tempDir, "documents");
-              photosDir = pathMod.join(tempDir, "photos");
+              await fs.mkdir(pathMod.dirname(filePath), { recursive: true });
+              await fs.writeFile(filePath, await zipEntry.async("nodebuffer"));
             }
           }
           // Handle folder path
@@ -296,21 +335,7 @@ export const Route = createFileRoute("/api/sharepoint/import")({
             );
             articlesData = JSON.parse(jsonContent);
 
-            // Check for documents and photos folders
-            documentsDir = pathMod.join(folderPath, "documents");
-            photosDir = pathMod.join(folderPath, "photos");
-
-            try {
-              await fs.access(documentsDir);
-            } catch {
-              documentsDir = null;
-            }
-
-            try {
-              await fs.access(photosDir);
-            } catch {
-              photosDir = null;
-            }
+            exportDir = folderPath;
           } else {
             return Response.json(
               { error: "No file or folder path provided" },
@@ -319,17 +344,22 @@ export const Route = createFileRoute("/api/sharepoint/import")({
           }
 
           if (!Array.isArray(articlesData)) {
-            if (tempDir) {
-              try {
-                await fs.rm(tempDir, { recursive: true, force: true });
-              } catch {
-                // Ignore cleanup errors
-              }
-            }
             return Response.json(
               { error: "Invalid JSON format - expected array of articles" },
               { status: 400 },
             );
+          }
+
+          // M365 Tools places each article's files in a folder ending with its
+          // SharePoint ID. The ID still matches if the export sanitized the title.
+          const bundleFolders = new Map<string, string>();
+          for (const entry of await fs.readdir(exportDir, {
+            withFileTypes: true,
+          })) {
+            const id =
+              entry.isDirectory() && entry.name.match(/ \((\d+)\)$/)?.[1];
+            if (id && !bundleFolders.has(id))
+              bundleFolders.set(id, pathMod.join(exportDir, entry.name));
           }
 
           // Preview mode - calculate what will happen without importing
@@ -337,7 +367,7 @@ export const Route = createFileRoute("/api/sharepoint/import")({
             const previewStats = {
               articles: { new: 0, update: 0, skip: 0 },
               authors: { new: 0, existing: 0 },
-              files: { documents: 0, photos: 0 },
+              files: { documents: 0, photos: 0, graphics: 0 },
               articlePreviews: [] as Array<{
                 title: string;
                 author: string;
@@ -345,6 +375,7 @@ export const Route = createFileRoute("/api/sharepoint/import")({
                 status: "new" | "update" | "skip";
                 documents: number;
                 photos: number;
+                graphics: number;
               }>,
             };
 
@@ -430,50 +461,16 @@ export const Route = createFileRoute("/api/sharepoint/import")({
                 previewStats.articles.new++;
               }
 
-              // Count files
-              let docCount = 0;
-              let photoCount = 0;
-              const articleFolderName = article.FileLeafRef;
-
-              if (documentsDir) {
-                const docFolder = await findMatchingFolder(
-                  documentsDir,
-                  articleFolderName,
-                  fs,
-                  pathMod,
-                );
-                if (docFolder) {
-                  try {
-                    const docFiles = await fs.readdir(docFolder);
-                    docCount = docFiles.filter(
-                      (f) => !f.startsWith(".") && isDocumentFile(f, pathMod),
-                    ).length;
-                    previewStats.files.documents += docCount;
-                  } catch {
-                    // No documents folder
-                  }
-                }
-              }
-
-              if (photosDir) {
-                const photoFolder = await findMatchingFolder(
-                  photosDir,
-                  articleFolderName,
-                  fs,
-                  pathMod,
-                );
-                if (photoFolder) {
-                  try {
-                    const photoFiles = await fs.readdir(photoFolder);
-                    photoCount = photoFiles.filter(
-                      (f) => !f.startsWith(".") && isImageFile(f, pathMod),
-                    ).length;
-                    previewStats.files.photos += photoCount;
-                  } catch {
-                    // No photos folder
-                  }
-                }
-              }
+              const files = await findArticleFiles(
+                exportDir,
+                bundleFolders,
+                article,
+                fs,
+                pathMod,
+              );
+              previewStats.files.documents += files.documents.size;
+              previewStats.files.photos += files.photos.size;
+              previewStats.files.graphics += files.graphics.size;
 
               previewStats.articlePreviews.push({
                 title: article.Title || article.FileLeafRef,
@@ -482,18 +479,10 @@ export const Route = createFileRoute("/api/sharepoint/import")({
                   "Unknown",
                 email,
                 status: articleStatus,
-                documents: docCount,
-                photos: photoCount,
+                documents: files.documents.size,
+                photos: files.photos.size,
+                graphics: files.graphics.size,
               });
-            }
-
-            // Cleanup temp directory if we created one
-            if (tempDir) {
-              try {
-                await fs.rm(tempDir, { recursive: true, force: true });
-              } catch {
-                // Ignore cleanup errors
-              }
             }
 
             return Response.json({
@@ -565,6 +554,12 @@ export const Route = createFileRoute("/api/sharepoint/import")({
 
               const skipArticle = !!existingArticle && mode === "merge";
               if (skipArticle) stats.articles.skipped++;
+              const volume = skipArticle
+                ? null
+                : parseIssueNumber(article.Volume, "Volume");
+              const issue = skipArticle
+                ? null
+                : parseIssueNumber(article.Issue, "Issue");
 
               // Get or create author
               let authorId = skipArticle
@@ -631,14 +626,8 @@ export const Route = createFileRoute("/api/sharepoint/import")({
                   : null,
                 paymentIsManual: hasExistingPayment,
                 submittedAt: article.Created ? new Date(article.Created) : null,
-                volume:
-                  article.Volume != null
-                    ? parseInt(String(article.Volume), 10)
-                    : null,
-                issue:
-                  article.Issue != null
-                    ? parseInt(String(article.Issue), 10)
-                    : null,
+                volume,
+                issue,
                 content: article.Article_x0020_Content1 || null,
                 formResponseId: [
                   ...new Set([
@@ -685,36 +674,18 @@ export const Route = createFileRoute("/api/sharepoint/import")({
               const existingAttachments = (
                 await records.list("attachments")
               ).filter((a) => a.articleId === newArticleId);
-              for (const [baseDir, kind] of [
-                [documentsDir, "documents"],
-                [photosDir, "photos"],
-              ] as const) {
-                if (!baseDir) continue;
-                const folder = await findMatchingFolder(
-                  baseDir,
-                  article.FileLeafRef,
-                  fs,
-                  pathMod,
-                );
-                if (!folder) continue;
-                let names: string[];
-                try {
-                  names = await fs.readdir(folder);
-                } catch (error) {
-                  stats.errors.push(
-                    `Cannot read ${kind} for "${article.Title}": ${error instanceof Error ? error.message : String(error)}`,
-                  );
-                  continue;
-                }
-                let photoNumber = 1;
-                for (const fileName of names) {
-                  if (
-                    fileName.startsWith(".") ||
-                    !(kind === "photos"
-                      ? isImageFile(fileName, pathMod)
-                      : isDocumentFile(fileName, pathMod))
-                  )
-                    continue;
+              const files = await findArticleFiles(
+                exportDir,
+                bundleFolders,
+                article,
+                fs,
+                pathMod,
+              );
+              let photoNumber = 1;
+              for (const kind of attachmentKinds) {
+                for (const [fileName, filePath] of files[kind]) {
+                  const imageNumber =
+                    kind === "documents" ? null : photoNumber++;
                   try {
                     const sanitizedName = sanitizeFilename(fileName);
                     const destPath = `${kind}/${newArticleId}/${sanitizedName}`;
@@ -727,31 +698,27 @@ export const Route = createFileRoute("/api/sharepoint/import")({
                       (await storage.exists(destPath))
                     ) {
                       stats.attachments.skipped++;
-                      if (kind === "photos") photoNumber++;
                       continue;
                     }
-                    const fileBuffer = await fs.readFile(
-                      pathMod.join(folder, fileName),
-                    );
+                    const fileBuffer = await fs.readFile(filePath);
                     await storage.saveFile(destPath, fileBuffer);
                     const values = {
                       articleId: newArticleId,
-                      attachmentType:
-                        kind === "photos"
-                          ? ("photo" as const)
-                          : ("word_document" as const),
+                      attachmentType: attachmentTypes[kind],
                       fileName: sanitizedName,
                       originalFileName: fileName,
                       filePath: destPath,
                       fileSize: fileBuffer.length,
                       mimeType: getMimeType(fileName, pathMod),
-                      ...(kind === "photos"
+                      ...(imageNumber !== null
                         ? {
                             caption:
-                              article._images?.find(
-                                (img) => img.name === fileName,
-                              )?.metadata?.Caption || null,
-                            photoNumber: photoNumber++,
+                              (kind === "graphics"
+                                ? article._files
+                                : article._images
+                              )?.find((img) => img.name === fileName)?.metadata
+                                ?.Caption || null,
+                            photoNumber: imageNumber,
                           }
                         : {}),
                     };
@@ -770,32 +737,36 @@ export const Route = createFileRoute("/api/sharepoint/import")({
                 }
               }
 
+              if (existingAttachments.some((attachment) =>
+                attachment.attachmentType === "word_document" &&
+                /\.docx$/i.test(attachment.originalFileName))) {
+                const result = await copyIncomingWordText(newArticleId);
+                if (result.status === "imported") stats.documentText.imported++;
+                if (result.status === "failed")
+                  stats.documentText.warnings.push(`${article.Title}: ${result.error}`);
+              }
+
               // Add multimedia types if present
               if (article.Multimedia_x0020_Types) {
-                const types =
-                  typeof article.Multimedia_x0020_Types === "string"
-                    ? article.Multimedia_x0020_Types.split(",").map((t) =>
-                        t.trim(),
-                      )
-                    : [];
-
+                const types = Array.isArray(article.Multimedia_x0020_Types)
+                  ? article.Multimedia_x0020_Types
+                  : article.Multimedia_x0020_Types.split(",");
+                const existingTypes = new Set(
+                  (await records.list("articleMultimediaTypes"))
+                    .filter((row) => row.articleId === newArticleId)
+                    .map((row) => row.multimediaType),
+                );
                 for (const type of types) {
-                  const mappedType = {
-                    Photo: "Photo",
-                    Graphic: "Graphic",
-                    Video: "Video",
-                    Audio: "Audio",
-                  }[type];
+                  const mappedType = multimediaTypes.find(
+                    (supportedType) => supportedType === type.trim(),
+                  );
 
-                  if (mappedType) {
-                    try {
-                      await records.insert("articleMultimediaTypes", {
-                        articleId: newArticleId,
-                        multimediaType: mappedType as any,
-                      });
-                    } catch {
-                      // Ignore duplicate multimedia type entries
-                    }
+                  if (mappedType && !existingTypes.has(mappedType)) {
+                    await records.insert("articleMultimediaTypes", {
+                      articleId: newArticleId,
+                      multimediaType: mappedType,
+                    });
+                    existingTypes.add(mappedType);
                   }
                 }
               }
@@ -806,15 +777,6 @@ export const Route = createFileRoute("/api/sharepoint/import")({
             }
           }
 
-          // Cleanup temp directory if we created one
-          if (tempDir) {
-            try {
-              await fs.rm(tempDir, { recursive: true, force: true });
-            } catch {
-              // Ignore cleanup errors
-            }
-          }
-
           return Response.json({
             success: true,
             stats,
@@ -822,21 +784,19 @@ export const Route = createFileRoute("/api/sharepoint/import")({
           });
         } catch (error) {
           console.error("SharePoint import error:", error);
-          // Clean up the extracted temp directory even when the import fails
-          if (tempDir) {
-            try {
-              const { promises: fs } = await import("fs");
-              await fs.rm(tempDir, { recursive: true, force: true });
-            } catch {
-              // Ignore cleanup errors
-            }
-          }
           return Response.json(
             {
               error: error instanceof Error ? error.message : "Import failed",
             },
             { status: 500 },
           );
+        } finally {
+          if (tempDir) {
+            const { promises: fs } = await import("fs");
+            await fs
+              .rm(tempDir, { recursive: true, force: true })
+              .catch(() => {});
+          }
         }
       },
     },

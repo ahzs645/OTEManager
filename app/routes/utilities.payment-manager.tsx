@@ -1,3 +1,4 @@
+import { Combobox } from "~/components/Combobox";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { z } from "zod";
@@ -22,6 +23,7 @@ import {
 } from "lucide-react";
 import { createServerFn } from "@tanstack/react-start";
 import { LoadingSpinner, Button, formatDate } from "~/components/Layout";
+import { PageHeading } from "~/components/PageHeading";
 import {
   formatCents,
   isAuthorEligibleForPayment,
@@ -368,89 +370,17 @@ function PaymentManagerPage() {
 
   return (
     <div className="page-container">
-      {/* Header */}
-      <div style={{ marginBottom: "1.5rem" }}>
-        {reviewMode ? (
-          <button
-            onClick={handleExitReview}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "0.25rem",
-              fontSize: "0.8125rem",
-              color: "var(--fg-muted)",
-              background: "none",
-              border: "none",
-              cursor: "pointer",
-              padding: 0,
-              marginBottom: "0.75rem",
-            }}
-          >
-            <ChevronLeft className="w-4 h-4" />
-            Back to Overview
-          </button>
-        ) : (
-          <Link
-            to="/utilities"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "0.25rem",
-              fontSize: "0.8125rem",
-              color: "var(--fg-muted)",
-              textDecoration: "none",
-              marginBottom: "0.75rem",
-            }}
-          >
-            <ChevronLeft className="w-4 h-4" />
-            Back to Utilities
-          </Link>
-        )}
-        <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-          <div
-            style={{
-              width: "40px",
-              height: "40px",
-              borderRadius: "10px",
-              background: "var(--bg-subtle)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Banknote
-              className="w-5 h-5"
-              style={{ color: "var(--fg-muted)" }}
-            />
-          </div>
-          <div>
-            <h1
-              style={{
-                fontSize: "1.25rem",
-                fontWeight: 600,
-                color: "var(--fg-default)",
-                margin: 0,
-                letterSpacing: "-0.02em",
-              }}
-            >
-              Payment Manager
-            </h1>
-            <p
-              style={{
-                fontSize: "0.875rem",
-                color: "var(--fg-muted)",
-                margin: "0.25rem 0 0 0",
-              }}
-            >
-              {reviewMode
-                ? filteredArticles.length
-                  ? `Reviewing article ${currentIndex + 1} of ${filteredArticles.length}`
-                  : "Review complete"
-                : "Review unpaid articles from approval through publication"}
-            </p>
-          </div>
-        </div>
-      </div>
+      <PageHeading
+        back={reviewMode
+          ? { onClick: handleExitReview, label: "Back to Overview" }
+          : { to: "/utilities", label: "Utilities" }}
+        title="Payment Manager"
+        description={reviewMode
+          ? filteredArticles.length
+            ? `Reviewing article ${currentIndex + 1} of ${filteredArticles.length}`
+            : "Review complete"
+          : "Review unpaid articles from approval through publication"}
+      />
 
       <div
         className="rounded-lg p-4 mb-4"
@@ -469,48 +399,39 @@ function PaymentManagerPage() {
               <label htmlFor="payment-volume" className="block text-sm mb-1">
                 Volume
               </label>
-              <select
+              <Combobox
                 id="payment-volume"
-                className="select-trigger"
                 value={selectedVolume?.id || search.volumeId || ""}
                 disabled={isLoadingPublications}
-                onChange={(e) =>
-                  handleScopeChange({ volumeId: e.target.value || undefined })
-                }
-              >
-                <option value="">All volumes</option>
-                {volumes.map((volume) => (
-                  <option key={volume.id} value={volume.id}>
-                    Volume {volume.volumeNumber}
-                    {volume.year ? ` (${volume.year})` : ""}
-                  </option>
-                ))}
-              </select>
+                onChange={(volumeId) => handleScopeChange({ volumeId: volumeId || undefined })}
+                options={[
+                  { value: "", label: "All volumes" },
+                  ...volumes.map((volume) => ({
+                    value: volume.id,
+                    label: `Volume ${volume.volumeNumber}${volume.year ? ` (${volume.year})` : ""}`,
+                  })),
+                ]}
+              />
             </div>
             <div>
               <label htmlFor="payment-issue" className="block text-sm mb-1">
                 Issue
               </label>
-              <select
+              <Combobox
                 id="payment-issue"
-                className="select-trigger"
                 value={search.issueId || ""}
                 disabled={isLoadingPublications || !selectedVolume}
-                onChange={(e) =>
-                  handleScopeChange({
-                    volumeId: selectedVolume?.id,
-                    issueId: e.target.value || undefined,
-                  })
+                onChange={(issueId) =>
+                  handleScopeChange({ volumeId: selectedVolume?.id, issueId: issueId || undefined })
                 }
-              >
-                <option value="">All issues</option>
-                {selectedVolume?.issues.map((issue) => (
-                  <option key={issue.id} value={issue.id}>
-                    Issue {issue.issueNumber}
-                    {issue.title ? ` — ${issue.title}` : ""}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: "", label: "All issues" },
+                  ...(selectedVolume?.issues ?? []).map((issue) => ({
+                    value: issue.id,
+                    label: `Issue ${issue.issueNumber}${issue.title ? ` — ${issue.title}` : ""}`,
+                  })),
+                ]}
+              />
             </div>
             {(search.volumeId || search.issueId) && (
               <button
@@ -1310,11 +1231,11 @@ function ArticleReviewCard({
                   Base rate: {formatCents(getTierBaseRate())}
                 </p>
               </div>
-              <select
+              <Combobox
+                aria-label="Article Tier"
                 value={localTier ?? "Tier 1 (Basic)"}
-                onChange={async (e) => {
+                onChange={async (newTier) => {
                   const previousTier = localTier;
-                  const newTier = e.target.value;
                   setLocalTier(newTier);
                   try {
                     setActionError(null);
@@ -1332,18 +1253,10 @@ function ArticleReviewCard({
                     setLocalTier(previousTier);
                   }
                 }}
-                className="text-xs px-2 py-1 rounded appearance-none pr-6"
-                style={{
-                  background: "var(--bg-surface)",
-                  border: "1px solid var(--border-default)",
-                  color: "var(--fg-default)",
-                  cursor: "pointer",
-                }}
-              >
-                <option value="Tier 1 (Basic)">Tier 1 (Basic)</option>
-                <option value="Tier 2 (Standard)">Tier 2 (Standard)</option>
-                <option value="Tier 3 (Advanced)">Tier 3 (Advanced)</option>
-              </select>
+                options={["Tier 1 (Basic)", "Tier 2 (Standard)", "Tier 3 (Advanced)"].map(
+                  (tier) => ({ value: tier, label: tier }),
+                )}
+              />
             </div>
 
             <InlineBonusToggle

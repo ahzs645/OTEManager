@@ -1,3 +1,4 @@
+import { Combobox } from '~/components/Combobox'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Button, Section } from '~/components/Layout'
 import { captionEndpoint, readCaptionPreferences, saveCaptionPreferences, standardCaptionPrompts } from '~/lib/caption-preferences'
@@ -105,26 +106,38 @@ export function OpenRouterCaptionSettings() {
         <div className="grid gap-2">
           <label className="grid gap-1 text-sm">
             Caption model
-            <select className="input" value={preferences.model} onChange={(event) => saveOptions({ ...preferences, model: event.target.value }, 'Caption model saved.')}>
-              <option value="">Server default{setup?.model ? ` (${setup.model})` : ''}</option>
-              {preferences.model && !models.some((model) => model.id === preferences.model) && <option value={preferences.model}>{preferences.model}</option>}
-              {models.map((model) => <option key={model.id} value={model.id}>{model.name} ({model.id})</option>)}
-            </select>
+            <Combobox
+              className="w-full"
+              value={preferences.model}
+              onChange={(model) => saveOptions({ ...preferences, model }, 'Caption model saved.')}
+              options={[
+                { value: '', label: setup?.model ? `Server default (${setup.model})` : 'Server default' },
+                ...(preferences.model && !models.some((model) => model.id === preferences.model)
+                  ? [{ value: preferences.model, label: preferences.model }]
+                  : []),
+                ...models.map((model) => ({ value: model.id, label: `${model.name} (${model.id})` })),
+              ]}
+            />
           </label>
           <div><Button type="button" size="sm" variant="secondary" disabled={modelsBusy} onClick={() => { setError(''); void loadModels() }}>{modelsBusy ? 'Loading models…' : 'Refresh model list'}</Button></div>
         </div>
         <form className="grid gap-2" onSubmit={savePrompt}>
           <label className="grid gap-1 text-sm">
             Default caption prompt
-            <select className="input" value={preferences.promptName} onChange={(event) => {
-              const name = event.target.value
-              const prompt = preferences.prompts.find((item) => item.name === name)
-              setPromptName(prompt?.name ?? '')
-              setPromptText(prompt?.text ?? '')
-              saveOptions({ ...preferences, promptName: name }, 'Default caption prompt saved.')
-            }}>
-              {[...standardCaptionPrompts, ...preferences.prompts].map((prompt) => <option key={prompt.name}>{prompt.name}</option>)}
-            </select>
+            <Combobox
+              className="w-full"
+              value={preferences.promptName}
+              onChange={(name) => {
+                const prompt = preferences.prompts.find((item) => item.name === name)
+                setPromptName(prompt?.name ?? '')
+                setPromptText(prompt?.text ?? '')
+                saveOptions({ ...preferences, promptName: name }, 'Default caption prompt saved.')
+              }}
+              options={[...standardCaptionPrompts, ...preferences.prompts].map((prompt) => ({
+                value: prompt.name,
+                label: prompt.name,
+              }))}
+            />
           </label>
           <label className="grid gap-1 text-sm">Custom prompt name<input className="input" value={promptName} maxLength={80} onChange={(event) => setPromptName(event.target.value)} /></label>
           <label className="grid gap-1 text-sm">Custom prompt<textarea className="input" rows={3} value={promptText} maxLength={CAPTION_PROMPT_LIMIT} onChange={(event) => setPromptText(event.target.value)} /></label>

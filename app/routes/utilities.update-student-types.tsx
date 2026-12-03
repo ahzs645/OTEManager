@@ -1,8 +1,6 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import {
-  GraduationCap,
-  ChevronLeft,
   CheckCircle,
   AlertCircle,
   Upload,
@@ -10,6 +8,7 @@ import {
 } from "lucide-react";
 import { createServerFn } from "@tanstack/react-start";
 import { LoadingSpinner } from "~/components/Layout";
+import { PageHeading } from "~/components/PageHeading";
 
 // Server function to update student types
 const updateStudentTypes = createServerFn({ method: "POST" })
@@ -76,64 +75,11 @@ function UpdateStudentTypesPage() {
 
   return (
     <div className="page-container">
-      {/* Header with back button */}
-      <div style={{ marginBottom: "1.5rem" }}>
-        <Link
-          to="/utilities"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "0.25rem",
-            fontSize: "0.8125rem",
-            color: "var(--fg-muted)",
-            textDecoration: "none",
-            marginBottom: "0.75rem",
-          }}
-        >
-          <ChevronLeft className="w-4 h-4" />
-          Back to Utilities
-        </Link>
-        <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-          <div
-            style={{
-              width: "40px",
-              height: "40px",
-              borderRadius: "10px",
-              background: "var(--bg-subtle)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <GraduationCap
-              className="w-5 h-5"
-              style={{ color: "var(--fg-muted)" }}
-            />
-          </div>
-          <div>
-            <h1
-              style={{
-                fontSize: "1.25rem",
-                fontWeight: 600,
-                color: "var(--fg-default)",
-                margin: 0,
-                letterSpacing: "-0.02em",
-              }}
-            >
-              Update Student Types
-            </h1>
-            <p
-              style={{
-                fontSize: "0.875rem",
-                color: "var(--fg-muted)",
-                margin: "0.25rem 0 0 0",
-              }}
-            >
-              Re-import student type data (Undergrad/Grad) for existing authors
-            </p>
-          </div>
-        </div>
-      </div>
+      <PageHeading
+        back={{ to: "/utilities", label: "Utilities" }}
+        title="Update Student Types"
+        description="Re-import student type data (Undergrad/Grad) for existing authors"
+      />
 
       {/* Instructions */}
       <div
@@ -193,6 +139,7 @@ function UpdateStudentTypesPage() {
         {/* File Upload */}
         <div style={{ marginBottom: "1.5rem" }}>
           <label
+            htmlFor="student-types-json-upload"
             style={{
               display: "block",
               fontSize: "0.8125rem",
@@ -204,8 +151,10 @@ function UpdateStudentTypesPage() {
             Upload JSON file
           </label>
           <input
+            id="student-types-json-upload"
             type="file"
             accept=".json"
+            className="block w-full min-w-0"
             onChange={handleFileUpload}
             style={{
               fontSize: "0.875rem",

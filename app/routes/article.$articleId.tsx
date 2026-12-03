@@ -1,3 +1,4 @@
+import { Combobox } from "~/components/Combobox";
 import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { useRef, useState } from "react";
@@ -8,7 +9,6 @@ import {
   Mail,
   DollarSign,
   EyeOff,
-  ChevronDown,
   Trash2,
   Pencil,
   Check,
@@ -47,6 +47,7 @@ import type { ContentEditorHandle } from "~/components/article/ContentEditor";
 import { articleDisplayAuthor, articleDisplaySubmitted, readSourceProvenance } from "~/lib/source-archive-display";
 import { SourceProvenancePanel } from "~/components/article/SourceProvenancePanel";
 import { ArticleLabelsEditor } from "~/components/article/ArticleLabelsEditor";
+import { PageBack } from "~/components/PageHeading";
 
 // Server function to fetch article data
 const fetchArticleData = createServerFn({ method: "GET" })
@@ -69,7 +70,7 @@ const fetchArticleData = createServerFn({ method: "GET" })
     ]);
     const resolved = articleData.article && await resolveArticleDocumentContent(articleData.article);
     const documentDraft = resolved?.document
-      ? { name: resolved.document.originalFileName, content: resolved.content, error: resolved.documentError }
+      ? { content: resolved.content, error: resolved.documentError }
       : null;
     return { ...articleData, ...volumes, documentDraft, labelOptions };
   });
@@ -170,7 +171,7 @@ function ArticleDetailPage() {
     try {
       const result = await deleteArticle({ data: article.id });
       if (result.success) {
-        navigate({ to: "/articles" });
+        navigate({ to: "/articles", ignoreBlocker: true });
       } else {
         alert("Failed to delete article: " + (result.error || "Unknown error"));
       }
@@ -282,7 +283,7 @@ function ArticleDetailPage() {
     (a: any) => a.attachmentType === "word_document",
   );
   const photos = article.attachments.filter(
-    (a: any) => a.attachmentType === "photo",
+    (a: any) => a.attachmentType === "photo" || a.attachmentType === "graphic",
   );
 
   return (
@@ -358,36 +359,11 @@ function ArticlePageContent({
   documents,
   photos,
 }: any) {
-  const navigate = useNavigate();
+  const router = useRouter();
   const source = readSourceProvenance(article.sourceProvenance);
   return (
     <>
       <div className="space-y-6">
-        {/* Back Link + Unsaved Indicator */}
-        <div className="flex items-center justify-between">
-          <button
-            onClick={() => {
-              if (window.history.length > 1) {
-                window.history.back();
-              } else {
-                navigate({ to: "/articles" });
-              }
-            }}
-            className="inline-flex items-center gap-1.5 text-sm"
-            style={{
-              color: "var(--fg-muted)",
-              background: "none",
-              border: "none",
-              cursor: "pointer",
-              padding: 0,
-            }}
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Articles
-          </button>
-          <UnsavedChangesIndicator />
-        </div>
-
         {/* Header */}
         <div
           className="p-4 rounded-lg"
@@ -396,11 +372,18 @@ function ArticlePageContent({
             border: "0.5px solid var(--border-default)",
           }}
         >
-          <div className="flex items-start justify-between gap-4 mb-4">
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
             <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-3 mb-2">
+              <div className="mb-2 flex items-start gap-2 sm:items-center sm:gap-3">
+                <PageBack
+                  label="Articles"
+                  onClick={() => {
+                    if (router.history.canGoBack()) router.history.back();
+                    else void router.navigate({ to: "/articles" });
+                  }}
+                />
                 {isEditingTitle ? (
-                  <div className="flex items-center gap-2 flex-1">
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
                     <input
                       type="text"
                       value={editedTitle}
@@ -448,9 +431,9 @@ function ArticlePageContent({
                     </button>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-2 group">
+                  <div className="group flex min-w-0 flex-1 items-start gap-2 sm:items-center">
                     <h1
-                      className="text-lg font-semibold"
+                      className="break-words text-lg font-semibold [overflow-wrap:anywhere]"
                       style={{
                         color: "var(--fg-default)",
                         letterSpacing: "-0.02em",
@@ -460,8 +443,7 @@ function ArticlePageContent({
                     </h1>
                     <button
                       onClick={() => setIsEditingTitle(true)}
-                      className="btn btn-ghost opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
-                      style={{ padding: "4px" }}
+                      className="btn btn-ghost article-title-edit shrink-0 !px-2 transition-opacity"
                       title="Edit title"
                     >
                       <Pencil
@@ -471,7 +453,9 @@ function ArticlePageContent({
                     </button>
                   </div>
                 )}
-                {article.prefersAnonymity && !isEditingTitle && (
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                {article.prefersAnonymity && (
                   <span
                     className="badge badge-default flex items-center gap-1"
                     title="Author prefers anonymity"
@@ -480,8 +464,6 @@ function ArticlePageContent({
                     Anonymous
                   </span>
                 )}
-              </div>
-              <div className="flex items-center gap-3">
                 <TierBadge tier={article.articleTier} />
                 {hasPassedApproval(articleStatus) && (
                   <span className="badge badge-success" title="Approval is complete in Approved, In Editing, Ready for Publication, and Published. Payment is tracked separately.">
@@ -492,28 +474,20 @@ function ArticlePageContent({
                 <span className="text-xs" style={{ color: "var(--fg-muted)" }}>
                   {source && !articleDisplaySubmitted(article) ? "Submission date not recorded" : `Submitted ${formatDate(articleDisplaySubmitted(article))}`}
                 </span>
+                <UnsavedChangesIndicator />
               </div>
             </div>
 
             {/* Status Selector & Actions */}
-            <div className="flex items-center gap-2">
-              <div className="relative">
-                <select
+            <div className="flex min-w-0 items-center gap-2 sm:shrink-0">
+              <div className="relative min-w-0">
+                <Combobox
+                  aria-label="Article status"
                   value={articleStatus}
-                  onChange={(e) => handleStatusChange(e.target.value)}
+                  onChange={handleStatusChange}
                   disabled={isUpdatingStatus}
-                  className="select-trigger pr-8"
+                  options={STATUS_OPTIONS.map((status) => ({ value: status, label: status }))}
                   style={{ minWidth: "140px" }}
-                >
-                  {STATUS_OPTIONS.map((status) => (
-                    <option key={status} value={status}>
-                      {status}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none"
-                  style={{ color: "var(--fg-faint)" }}
                 />
                 {isUpdatingStatus && (
                   <div className="absolute inset-0 flex items-center justify-center bg-white/80 rounded-md">
@@ -552,7 +526,7 @@ function ArticlePageContent({
         {/* Main Content Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left Column - Main Content */}
-          <div className="lg:col-span-2 space-y-6">
+          <div className="min-w-0 lg:col-span-2 space-y-6">
             {/* Documents */}
             <DocumentList
               documents={documents}
@@ -568,7 +542,7 @@ function ArticlePageContent({
             {/* Article Content */}
             {source && !content?.trim() && <p className="text-sm rounded-lg p-4" style={{ background: "var(--bg-subtle)", color: "var(--fg-muted)" }}>Original article metadata is available. Full article text has not been recovered from the source archive.</p>}
             <ContentEditor ref={contentEditor} articleId={article.id} initialContent={content}
-              initialSavedContent={article.content ?? ""} documentSource={documentDraft} />
+              initialSavedContent={article.content ?? ""} documentError={documentDraft?.error} />
 
             {/* Feedback Letter */}
             <FeedbackEditor

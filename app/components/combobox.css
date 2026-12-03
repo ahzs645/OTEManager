@@ -1,0 +1,114 @@
+.app-combobox {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 100%;
+  min-width: 0;
+  font-size: 0.8125rem;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--fg-default);
+}
+
+.app-combobox:hover {
+  border-color: var(--border-strong);
+}
+
+.app-combobox:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-subtle);
+}
+
+.app-combobox:has(.app-combobox-input:disabled) {
+  opacity: 0.6;
+}
+
+.app-combobox-input,
+.app-combobox-sizing {
+  grid-area: 1 / 1;
+  min-width: 0;
+  padding: 0.375rem 1.875rem 0.375rem 0.625rem;
+  white-space: nowrap;
+}
+
+.app-combobox-sizing {
+  visibility: hidden;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.app-combobox-input {
+  width: 100%;
+  border: 0;
+  outline: none;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  text-overflow: ellipsis;
+}
+
+.app-combobox-input:disabled {
+  cursor: not-allowed;
+}
+
+.app-combobox-input::placeholder,
+.app-combobox-chevron {
+  color: var(--fg-muted);
+}
+
+.app-combobox-chevron {
+  position: absolute;
+  top: 50%;
+  right: 0.5rem;
+  transform: translateY(-50%);
+  width: 0.875rem;
+  height: 0.875rem;
+  pointer-events: none;
+}
+
+.app-combobox-list {
+  position: fixed;
+  z-index: 1100;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 0.25rem;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  color: var(--fg-default);
+  font-size: 0.8125rem;
+  box-shadow: 0 12px 28px rgb(15 23 42 / 14%);
+}
+
+.app-combobox-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.375rem 0.5rem;
+  border-radius: var(--radius-sm);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.app-combobox-option[data-active="true"],
+.app-combobox-option:hover {
+  background: var(--bg-subtle);
+}
+
+.app-combobox-option[aria-disabled="true"] {
+  color: var(--fg-faint);
+  cursor: not-allowed;
+}
+
+.app-combobox-option svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.app-combobox-empty {
+  padding: 0.375rem 0.5rem;
+  color: var(--fg-muted);
+}

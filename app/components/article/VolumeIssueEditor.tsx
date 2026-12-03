@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useId, useRef, useState, type MouseEvent } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ChevronDown } from 'lucide-react'
+import { Combobox } from '~/components/Combobox'
 import { LoadingSpinner } from '~/components/Layout'
 import { updateArticleIssue } from '~/lib/mutations'
 import { useTrackUnsaved } from './UnsavedChangesContext'
@@ -42,41 +43,32 @@ export function VolumeIssueEditor({
   const [isSaving, setIsSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   const [savedIssueId, setSavedIssueId] = useState<string>(currentIssueId || '')
+  const fieldId = useId()
+  const shortcutMenu = useRef<HTMLDivElement>(null)
 
   const selectedVolume = volumes.find((v) => v.id === selectedVolumeId)
   const availableIssues = selectedVolume?.issues || []
   const hasChanges = selectedIssueId !== savedIssueId
   const { latest, newest } = publicationShortcuts(volumes)
-  const shortcutOptions = [
-    ['latest', 'Latest in series', latest],
-    ['newest', 'Most recently created', newest],
-  ] as const
-  const volumeOptions = (
-    <>
-      <option value="">Select volume...</option>
-      {shortcutOptions.map(([key, label, target]) => target && (
-        <option key={key} value={key}>
-          {label} (Vol. {target.volume.volumeNumber}, Issue {target.issue.issueNumber})
-        </option>
-      ))}
-      {volumes.map((volume) => (
-        <option key={volume.id} value={volume.id}>
-          Volume {volume.volumeNumber}
-          {volume.year ? ` (${volume.year})` : ''}
-        </option>
-      ))}
-    </>
-  )
+  const volumeOptions = [
+    { value: '', label: 'Select volume…' },
+    ...volumes.map((volume) => ({
+      value: volume.id,
+      label: `Volume ${volume.volumeNumber}${volume.year ? ` (${volume.year})` : ''}`,
+    })),
+  ]
+  const issueOptions = [
+    { value: '', label: availableIssues.length ? 'Select issue…' : 'No issues in this volume' },
+    ...availableIssues.map((issue) => ({
+      value: issue.id,
+      label: `Issue ${issue.issueNumber}${issue.title ? ` - ${issue.title}` : ''}`,
+    })),
+  ]
 
   // Track unsaved changes globally
   useTrackUnsaved('publication', 'Publication', hasChanges)
 
   const handleVolumeChange = (volumeId: string) => {
-    const shortcut = shortcutOptions.find(([key]) => key === volumeId)?.[2]
-    if (shortcut) {
-      void saveIssue(shortcut.issue.id, shortcut.volume.id)
-      return
-    }
     setSaveError('')
     setSelectedVolumeId(volumeId)
     setSelectedIssueId('')
@@ -135,6 +127,20 @@ export function VolumeIssueEditor({
 
   const handleClear = () => saveIssue('', '')
 
+  const positionShortcutMenu = (event: MouseEvent<HTMLButtonElement>) => {
+    const menu = shortcutMenu.current
+    const group = event.currentTarget.parentElement
+    if (!menu || !group) return
+    const bounds = group.getBoundingClientRect()
+    const viewportWidth = document.documentElement.clientWidth
+    const width = Math.min(240, viewportWidth - 16)
+    const openAbove = window.innerHeight - bounds.bottom < 80 && bounds.top > 80
+    menu.style.width = `${width}px`
+    menu.style.left = `${window.scrollX + Math.max(8, Math.min(bounds.left, viewportWidth - width - 8))}px`
+    menu.style.top = `${window.scrollY + (openAbove ? bounds.top - 6 : bounds.bottom + 6)}px`
+    menu.style.transform = openAbove ? 'translateY(-100%)' : ''
+  }
+
   // No volumes message
   if (volumes.length === 0) {
     if (variant === 'inline') {
@@ -170,7 +176,77 @@ export function VolumeIssueEditor({
     )
   }
 
-  // Inline variant
+  const volumePicker = (
+    <Combobox
+      id={`${fieldId}-volume`}
+      aria-label="Volume"
+      value={selectedVolumeId}
+      onChange={handleVolumeChange}
+      options={volumeOptions}
+      disabled={isSaving}
+      className={variant === 'inline' ? 'publication-volume-picker' : 'w-full'}
+    />
+  )
+  const issuePicker = selectedVolumeId && (
+    <Combobox
+      id={`${fieldId}-issue`}
+      aria-label="Issue"
+      value={selectedIssueId}
+      onChange={handleIssueChange}
+      options={issueOptions}
+      disabled={isSaving || availableIssues.length === 0}
+      className={variant === 'inline' ? 'publication-issue-picker' : 'w-full'}
+    />
+  )
+  const issueLabel = (target: NonNullable<typeof latest>) =>
+    `Volume ${target.volume.volumeNumber} · Issue ${target.issue.issueNumber}`
+  const shortcuts = latest && (
+    <div className="publication-shortcuts">
+      <button
+        type="button"
+        className="btn btn-secondary"
+        title={issueLabel(latest)}
+        onClick={() => void saveIssue(latest.issue.id, latest.volume.id)}
+        disabled={isSaving}
+      >
+        Latest in series
+      </button>
+      {newest && (
+        <>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            aria-label="More publication shortcuts"
+            title="More publication shortcuts"
+            popoverTarget={`${fieldId}-shortcuts`}
+            onClick={positionShortcutMenu}
+            disabled={isSaving}
+          >
+            <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+          <div
+            id={`${fieldId}-shortcuts`}
+            ref={shortcutMenu}
+            popover="auto"
+            className="publication-shortcuts-popover"
+          >
+            <button
+              type="button"
+              className="publication-shortcut-option"
+              onClick={() => {
+                shortcutMenu.current?.hidePopover()
+                void saveIssue(newest.issue.id, newest.volume.id)
+              }}
+            >
+              Most recently created
+              <span>{issueLabel(newest)}</span>
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  )
+
   if (variant === 'inline') {
     return (
       <div className="flex items-center gap-3 flex-wrap">
@@ -178,51 +254,9 @@ export function VolumeIssueEditor({
           Publication:
         </span>
 
-        {/* Volume Dropdown */}
-        <div className="relative">
-          <select
-            aria-label="Volume or issue shortcut"
-            value={selectedVolumeId}
-            onChange={(e) => handleVolumeChange(e.target.value)}
-            disabled={isSaving}
-            className="select-trigger pr-7 text-sm"
-            style={{ minWidth: '130px', padding: '0.35rem 0.5rem' }}
-          >
-            {volumeOptions}
-          </select>
-          <ChevronDown
-            className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 pointer-events-none"
-            style={{ color: 'var(--fg-faint)' }}
-          />
-        </div>
-
-        {/* Issue Dropdown */}
-        {selectedVolumeId && (
-          <div className="relative">
-            <select
-              aria-label="Issue"
-              value={selectedIssueId}
-              onChange={(e) => handleIssueChange(e.target.value)}
-              className="select-trigger pr-7 text-sm"
-              style={{ minWidth: '120px', padding: '0.35rem 0.5rem' }}
-              disabled={isSaving || availableIssues.length === 0}
-            >
-              <option value="">
-                {availableIssues.length === 0 ? 'No issues' : 'Select issue...'}
-              </option>
-              {availableIssues.map((issue) => (
-                <option key={issue.id} value={issue.id}>
-                  Issue {issue.issueNumber}
-                  {issue.title ? ` - ${issue.title}` : ''}
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 pointer-events-none"
-              style={{ color: 'var(--fg-faint)' }}
-            />
-          </div>
-        )}
+        {volumePicker}
+        {issuePicker}
+        {shortcuts}
 
         {/* Saving indicator */}
         {isSaving && (
@@ -252,62 +286,31 @@ export function VolumeIssueEditor({
       {/* Volume Dropdown */}
       <div>
         <label
+          htmlFor={`${fieldId}-volume`}
           className="block text-xs mb-1"
           style={{ color: 'var(--fg-muted)' }}
         >
           Volume
         </label>
-        <div className="relative">
-          <select
-            aria-label="Volume or issue shortcut"
-            value={selectedVolumeId}
-            onChange={(e) => handleVolumeChange(e.target.value)}
-            disabled={isSaving}
-            className="select-trigger w-full pr-8"
-          >
-            {volumeOptions}
-          </select>
-          <ChevronDown
-            className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none"
-            style={{ color: 'var(--fg-faint)' }}
-          />
-        </div>
+        {volumePicker}
       </div>
 
       {/* Issue Dropdown - only shown when volume is selected */}
       {selectedVolumeId && (
         <div>
           <label
+            htmlFor={`${fieldId}-issue`}
             className="block text-xs mb-1"
             style={{ color: 'var(--fg-muted)' }}
           >
             Issue
           </label>
-          <div className="relative">
-            <select
-              aria-label="Issue"
-              value={selectedIssueId}
-              onChange={(e) => handleIssueChange(e.target.value)}
-              className="select-trigger w-full pr-8"
-              disabled={isSaving || availableIssues.length === 0}
-            >
-              <option value="">
-                {availableIssues.length === 0 ? 'No issues in this volume' : 'Select issue...'}
-              </option>
-              {availableIssues.map((issue) => (
-                <option key={issue.id} value={issue.id}>
-                  Issue {issue.issueNumber}
-                  {issue.title ? ` - ${issue.title}` : ''}
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none"
-              style={{ color: 'var(--fg-faint)' }}
-            />
-          </div>
+          {issuePicker}
         </div>
       )}
+
+      {shortcuts}
+      {saveError && <p className="text-xs" role="alert">{saveError}</p>}
 
       {/* Saving indicator */}
       {isSaving && (
