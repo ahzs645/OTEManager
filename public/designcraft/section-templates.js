@@ -24,7 +24,7 @@ async function setupSectionTemplates() {
   const reload = editorNode('button', { type: 'button', className: 'outline' }, 'Reload templates');
   manager.append(fieldList, addField, save, reload);
   panel.append(manager);
-  let president;
+  let builtIns = [];
   let templates = [];
   let fields = [];
   let busy = false;
@@ -32,7 +32,7 @@ async function setupSectionTemplates() {
   const refreshPickers = (id = picker.value, editing = editPicker.value) => {
     const option = (value, label) => editorNode('option', { value }, label);
     picker.replaceChildren(option('', 'Choose a section template'));
-    if (president) picker.append(option(president.id, president.name + ' · InDesign'));
+    for (const template of builtIns) picker.append(option(template.id, template.pickerLabel || template.name));
     editPicker.replaceChildren(option('', 'New section template'));
     for (const template of templates) {
       picker.append(option(template.id, template.name));
@@ -128,7 +128,7 @@ async function setupSectionTemplates() {
     try {
       if (selected.kind === 'cover' || selected.source || selected.bodyFlows)
         throw Error('Choose an interior recipe without measured source frames or an existing body flow.');
-      const original = picker.value === president?.id ? president : null;
+      const original = builtIns.find(template => template.id === picker.value);
       const custom = templates.find(template => template.id === picker.value);
       if (!original && !custom) throw Error('Choose a section template first.');
       const id = 'section-' + crypto.randomUUID();
@@ -142,6 +142,16 @@ async function setupSectionTemplates() {
         id, fieldKey: id, sectionInputs: copy(inputs),
       };
       delete block.fields;
+      if (block.artwork) {
+        const [x, y, r, b] = block.rect;
+        const width = r - x, height = b - y;
+        const regions = freeRegions(blocks, [left, top, right, bottom]);
+        if (!regions.some(([l, t, rr, bb]) => x >= l && y >= t && r <= rr && b <= bb)) {
+          const region = regions.findLast(([l, t, rr, bb]) => rr - l >= width && bb - t >= height);
+          if (!region) throw Error('Choose a page with room for the Contribute block.');
+          block.rect = [region[0], region[3] - height, region[0] + width, region[3]];
+        }
+      }
       validateBlock(block);
       blocks.push(block);
       sharedFields[id] = copy(values);
@@ -158,10 +168,10 @@ async function setupSectionTemplates() {
   editTemplate();
   try {
     const response = await fetch('section-templates.json');
-    if (response.ok) ({ president } = await response.json());
+    if (response.ok) builtIns = Object.values(await response.json());
     refreshPickers();
   } catch {
-    status.textContent = 'The InDesign section template could not be loaded.';
+    status.textContent = 'The built-in section templates could not be loaded.';
   }
   if (new URLSearchParams(location.search).get('workspace') === '1') await loadTemplates();
 }

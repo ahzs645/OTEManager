@@ -219,29 +219,33 @@ function editorImageControls(parent,target,prefix){
  const centre=editorNode('button',{type:'button',className:'outline'},'Reset focus and zoom');centre.onclick=()=>set({x:.5,y:.5},1);parent.append(centre);
  update();
 }
-function editorAssetControl(parent,target,label){
- const upload=editorNode('input',{type:'file',accept:'image/jpeg,image/png,image/webp,image/tiff,application/pdf'});
+function editorAssetControl(parent,target,label,{imageOnly=false,onChange}={}){
+ const accept='image/jpeg,image/png,image/webp,image/tiff'+(imageOnly?'':',application/pdf');
+ const upload=editorNode('input',{type:'file',accept});
  const status=editorNode('p',{className:'muted'});
- const describe=()=>{status.textContent=target.asset?target.asset+(target.assetMimeType==='application/pdf'||/\.pdf$/i.test(target.asset)?' · PDF artwork: view the native PDF proof to verify it.':' · Original bytes included in recipe exports.'):'Choose JPEG, PNG, WebP, TIFF or PDF artwork.';};describe();
+ const describe=()=>{status.textContent=target.asset?target.asset+(target.assetMimeType==='application/pdf'||/\.pdf$/i.test(target.asset)?' · PDF artwork: view the native PDF proof to verify it.':' · Original bytes included in recipe exports.'):target.defaultAsset?'Using the default QR code.':'Choose JPEG, PNG, WebP, TIFF or PDF artwork.';};describe();
+ const refresh=()=>{describe();renderPage();renderArtworkEditor();renderSlotEditor();onChange?.();};
  upload.onchange=async()=>{try{
   const file=upload.files[0];if(!file)return;
   const mime=file.type||({'jpg':'image/jpeg','jpeg':'image/jpeg','png':'image/png','webp':'image/webp','tif':'image/tiff','tiff':'image/tiff','pdf':'application/pdf'}[file.name.split('.').pop().toLowerCase()]);
-  const ext=editorAssetTypes[mime];if(!ext)throw Error('Use JPEG, PNG, WebP, TIFF or PDF artwork.');
+  const ext=editorAssetTypes[mime];if(!accept.split(',').includes(mime))throw Error(imageOnly?'Use a PNG, JPEG, WebP or TIFF image.':'Use JPEG, PNG, WebP, TIFF or PDF artwork.');
+  if(file.size>16*1024*1024)throw Error('Artwork must be 16 MB or smaller.');
   const data=new Uint8Array(await file.arrayBuffer());if(!data.length)throw Error('Choose a nonempty artwork file.');
   const asset='assets/user-piece-'+crypto.randomUUID()+'.'+ext;
   target.asset=asset;target.assetMimeType=mime;if(mime==='application/pdf')delete target.previewAsset;else target.previewAsset=asset;target.fit||='contain';bytes.set(asset,data);urls.set(asset,URL.createObjectURL(new Blob([data],{type:mime})));
-  describe();renderPage();renderArtworkEditor();renderSlotEditor();
+  refresh();
  }catch(error){editorStatus(error.message);}};
  editorLabel(parent,'Upload '+label,upload);parent.append(status);
  if(target.asset){
-  const remove=editorNode('button',{type:'button',className:'outline'},'Remove artwork');
-  remove.onclick=()=>{delete target.asset;delete target.assetMimeType;delete target.previewAsset;renderPage();renderArtworkEditor();renderSlotEditor();};parent.append(remove);
+  const remove=editorNode('button',{type:'button',className:'outline'},target.defaultAsset?'Use default QR code':'Remove artwork');
+  remove.onclick=()=>{delete target.asset;delete target.assetMimeType;delete target.previewAsset;refresh();};parent.append(remove);
  }
 }
 function renderArtworkEditor(){
  const parent=$('editor-artwork');if(!parent)return;parent.replaceChildren();
- if(!blocks.length)parent.append(editorNode('p',{className:'muted'},'Reserve a custom piece or advertisement to attach its finished artwork. You can also choose an advertisement frame above.'));
- for(const block of blocks){
+ const editable=blocks.filter(block=>!block.artwork);
+ if(!editable.length)parent.append(editorNode('p',{className:'muted'},'Reserve a custom piece or advertisement to attach its finished artwork. You can also choose an advertisement frame above.'));
+ for(const block of editable){
   const row=editorNode('div',{className:'piece-item'});row.append(editorNode('strong',{},block.name));editorAssetControl(row,block,block.name+' artwork');
   if(block.asset)editorImageControls(row,block,'piece-'+block.id);parent.append(row);
  }

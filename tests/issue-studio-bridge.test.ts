@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { readFile } from 'node:fs/promises';
-import { createContext, runInContext } from 'node:vm';
+import { constants, createContext, runInContext } from 'node:vm';
+import { fileURLToPath } from 'node:url';
 import { Window } from 'happy-dom';
 import { afterEach, expect, test, vi } from 'vitest';
 const windows:Window[]=[];
@@ -13,8 +14,9 @@ async function bridge() {
   const listeners:Record<string,Function[]>={};const parent={postMessage:vi.fn()};
   const window={parent,addEventListener:(type:string,fn:Function)=>(listeners[type]??=[]).push(fn)};
   const context=createContext({document:dom.document,window,location:dom.location,URL,Blob,FormData,queueMicrotask,console,plannerReady:Promise.resolve(),fetch:vi.fn()});
-  const app=await readFile(new URL('../public/designcraft/app.js',import.meta.url),'utf8');
-  runInContext(app.slice(0,app.indexOf('\nfunction draw(')),context);
+  const appUrl=new URL('../public/designcraft/app.js',import.meta.url);
+  const app=await readFile(appUrl,'utf8');
+  runInContext(app.slice(0,app.indexOf('\nfunction draw(')),context,{filename:fileURLToPath(appUrl),importModuleDynamically:constants.USE_MAIN_CONTEXT_DEFAULT_LOADER});
   runInContext(app.slice(app.indexOf('function validateBlock('),app.indexOf('\nfunction renderBlocks(')),context);
   runInContext(app.slice(app.indexOf('function baseFromSaved('),app.indexOf('\nasync function importIssue(')),context);
   runInContext(await readFile(new URL('../public/designcraft/cover-form.js',import.meta.url),'utf8'),context);

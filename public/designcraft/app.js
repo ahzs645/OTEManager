@@ -71,14 +71,25 @@ function unresolved(template){
 }
 function resolved(template){
  let t=copy(template);assertUniqueSlots(t);
+ const artworkSlot=b=>{
+  const {asset,defaultAsset,rect:[l,top,r,bottom]}=b.artwork;
+  const [x,y,right,base]=b.rect,w=right-x,h=base-y;
+  return {id:b.id+'-artwork',role:'piece',rect:[x+l*w,y+top*h,x+r*w,y+bottom*h],
+   asset:asset||defaultAsset,assetRoot:asset?'issue':'library',fit:'contain'};
+ };
+ const contentLayout=b=>copy(b.contentLayout).map(part=>{
+  if(part.style?.chars?.fill==='OTE 2025 Green'&&!library.designs?.[t.design]?.swatches?.some(s=>s.name==='OTE 2025 Green'))part.style.chars.fill='OTE Green';
+  return part;
+ });
  const blockSlots=b=>[
   ...(b.background?[{id:b.id+'-background',role:'piece',rect:copy(b.rect),fit:'contain',...copy(b.background)}]:[]),
   {id:b.id,role:b.type==='ad'?'ad':'piece',blockType:b.type,rect:copy(b.rect),text:b.name,
    ...(b.asset?{asset:b.asset,fit:b.fit||'contain',focus:b.focus||{x:.5,y:.5}}:{}),
    ...(b.previewAsset?{previewAsset:b.previewAsset}:{}),
-   ...(b.contentLayout?{contentLayout:copy(b.contentLayout)}:{}),
+   ...(b.contentLayout?{contentLayout:contentLayout(b)}:{}),
    ...(b.sectionInputs?{sectionInputs:copy(b.sectionInputs)}:{}),
-   ...(b.source?{source:copy(b.source)}:{}),fields:copy(sharedFields[b.fieldKey]||{})}
+   ...(b.source?{source:copy(b.source)}:{}),fields:copy(sharedFields[b.fieldKey]||{})},
+  ...(b.artwork?[artworkSlot(b)]:[]),
  ];
  const signature=JSON.stringify({blocks,sharedFields,contentBox:contentBox(t)});
  // Checked candidates are already resolved. Keep their exact checked geometry,
@@ -153,7 +164,7 @@ function draw(t,mini=false){
   const exact=!mini&&s.role==='headline'&&t.pretextLines?.[s.id];
   if(exact){svg.append(el('rect',{x,y,width:r-x,height:b-y,fill:colors.headline,stroke:'#b6c9ba','stroke-width':.5}));exact.lines.forEach((line,i)=>svg.append(el('text',{x,y:y+exact.size*.82+i*exact.leading,'font-size':exact.size,'font-family':exact.family,'letter-spacing':exact.spacing||0,fill:'#183f30'},line)));continue;}
   if(['photo','piece','ad'].includes(s.role)&&url&&!mini&&(!s.asset?.endsWith('.pdf')||s.previewAsset)){const cid='clip-'+s.id.replace(/[^a-zA-Z0-9-]/g,'');const clip=el('clipPath',{id:cid});clip.append(el('rect',{x,y,width:r-x,height:b-y}));svg.append(clip);const f=s.focus||(!s.asset&&p?.focus)||{x:.5,y:.5},zoom=s.zoom||(!s.asset&&p?.zoom)||1,size=logo?null:imageSize(url);let transform={x,y,width:r-x,height:b-y,preserveAspectRatio:logo?'xMidYMid meet':s.fit==='contain'?'xMidYMid meet':'xMidYMid slice'};if(size&&s.fit!=='contain'){const scale=Math.max((r-x)/size[0],(b-y)/size[1])*zoom,tx=Math.max(r-x-size[0]*scale,Math.min(0,(r-x)/2-f.x*size[0]*scale)),ty=Math.max(b-y-size[1]*scale,Math.min(0,(b-y)/2-f.y*size[1]*scale));transform={x:x+tx,y:y+ty,width:size[0]*scale,height:size[1]*scale,preserveAspectRatio:'none'};}svg.append(el('image',{href:url,...transform,'clip-path':'url(#'+cid+')'}));continue;}
-  if(!mini&&s.role==='piece'&&s.fields&&s.contentLayout){for(const part of s.contentLayout){const q=part.rect,rect=[x+q[0]*(r-x),y+q[1]*(b-y),x+q[2]*(r-x),y+q[3]*(b-y)],style=typeof part.style==='object'?part.style:{},fill=style.chars?.fill,sourceColor=/^Source ([0-9a-f]{6})$/i.exec(fill||'');const appearance={exact:true,singleLine:s.blockType==='source-text',align:style.para?.align,bold:/bold|black/i.test(style.fontStyle||''),fill:fill==='[Paper]'?'#fff':fill==='[Black]'?'#111':sourceColor?'#'+sourceColor[1]:undefined};text(svg,piecePreviewText(s.fields[part.field]),rect,part.fontSize||style.size||11,/Minion|Serif/.test(style.fontFamily||'')?'Source Serif':'Source Sans',999,part.leading||style.leading,appearance);}continue;}
+  if(!mini&&s.role==='piece'&&s.fields&&s.contentLayout){for(const part of s.contentLayout){const q=part.rect,rect=[x+q[0]*(r-x),y+q[1]*(b-y),x+q[2]*(r-x),y+q[3]*(b-y)],style=typeof part.style==='object'?part.style:{},fill=style.chars?.fill,sourceColor=/^Source ([0-9a-f]{6})$/i.exec(fill||'');const appearance={exact:true,singleLine:s.blockType==='source-text',align:style.para?.align,bold:/bold|black/i.test(style.fontStyle||''),fill:fill==='[Paper]'?'#fff':fill==='[Black]'?'#111':sourceColor?'#'+sourceColor[1]:undefined};text(svg,piecePreviewText(s.fields[part.field]),rect,part.fontSize||style.size||11,style.fontFamily==='Salted'?'OTE Salted':/Minion|Serif/.test(style.fontFamily||'')?'Source Serif':'Source Sans',999,part.leading||style.leading,appearance);}continue;}
   const issueLabel=issueRule&&(s.id==='cover-issue'||s.id==='cover-volume')&&s.style?.fontFamily==='Salted';
   const dateLabel=(s.id==='cover-date'||s.id==='cover-year')&&s.style?.fontFamily==='Helvetica Neue'&&s.style.fontStyle==='Condensed Black';
   if(!mini&&(issueLabel||dateLabel)){
@@ -217,6 +228,7 @@ function renderBlocks(){
   const row=document.createElement('div');row.className='piece-item';const h=document.createElement('strong');h.textContent=b.name;row.append(h);
   const fields=sharedFields[b.fieldKey]||={};
   if(typeof renderPieceFields==='function')renderPieceFields(row,fields,renderPage,{sectionInputs:b.sectionInputs});
+  if(b.artwork&&typeof editorAssetControl==='function')editorAssetControl(row,b.artwork,'QR code image',{imageOnly:true,onChange:renderBlocks});
   const group=document.createElement('div');group.className='boundary-inputs';const values=[b.rect[0],b.rect[1],b.rect[2]-b.rect[0],b.rect[3]-b.rect[1]],inputs=[];
   for(const [i,labelText] of ['Left (pt)','Top (pt)','Width (pt)','Height (pt)'].entries()){
    const label=document.createElement('label');label.textContent=labelText;const input=document.createElement('input');input.type='number';input.step='.1';input.value=String(Math.round(values[i]*100)/100);inputs.push(input);label.append(input);group.append(label);

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { createContext, Script } from 'node:vm';
+import { constants, createContext, Script } from 'node:vm';
 import { randomUUID } from 'node:crypto';
 import JSZip from 'jszip';
 import { Window } from 'happy-dom';
@@ -16,15 +16,16 @@ async function planner({whole=false}={}){
  window.document.documentElement.innerHTML=await readFile(resolve(root,'index.html'),'utf8');
  const context=createContext({
   window,document:window.document,location:window.location,Image:window.Image,
-  JSZip,Blob,URL,Uint8Array,ArrayBuffer,crypto:{randomUUID},setTimeout,clearTimeout,
+  JSZip,Blob,URL,URLSearchParams,Uint8Array,ArrayBuffer,crypto:{randomUUID},setTimeout,clearTimeout,
   fetch:async(path:string)=>{
    const target=resolve(root,path);if(!target.startsWith(root+'/'))throw Error('Outside test fixture');
    try{return new Response(await readFile(target));}catch{return new Response('Missing',{status:404});}
   },
  });
- const run=(code:string)=>new Script(code).runInContext(context);
- const scripts=await Promise.all(['app.js','cover-form.js','page-editor.js','issue-plan.js','source-options.js',...(whole?['source-issue-options.js']:[])].map(file=>readFile(resolve(root,file),'utf8')));
- for(const source of scripts)run(source);
+ const run=(code:string,filename?:string)=>new Script(code,{filename,importModuleDynamically:constants.USE_MAIN_CONTEXT_DEFAULT_LOADER}).runInContext(context);
+ const scripts=['app.js','cover-form.js','page-editor.js','issue-plan.js','source-options.js','section-templates.js',...(whole?['source-issue-options.js']:[])];
+ const sources=await Promise.all(scripts.map(file=>readFile(resolve(root,file),'utf8')));
+ for(const [index,source] of sources.entries())run(source,resolve(root,scripts[index]));
  await run('plannerReady');
  // Catalogue loading follows the initial library load.
  for(let i=0;i<100&&!window.document.getElementById('source-page-preset');i++)await new Promise(done=>setTimeout(done,5));
@@ -34,6 +35,42 @@ async function planner({whole=false}={}){
  const select=(id:string,value:string)=>{element(id).value=value;element(id).dispatchEvent(new window.Event('change'));};
  return{window,run,element,select};
 }
+
+test('Contribute keeps editable Salted text and replacement QR artwork after export and reopen',async()=>{
+ const {window,run,element}=await planner();
+ const panel=element('section-templates');
+ const picker=panel.querySelector('select')!;
+ await vi.waitFor(()=>expect(picker.querySelector('option[value="contribute"]')).not.toBeNull());
+ run('choose("piece-board-members")');
+ picker.value='contribute';
+ panel.querySelector('button')!.click();
+ const piece=element('pieces-list');
+ const body=piece.querySelector('textarea')!;
+ body.value='Share your story with Over the Edge.\n\nSend us your pitch.';
+ body.dispatchEvent(new window.Event('input'));
+ expect(run('resolved(selected).slots[0].contentLayout[0].style.fontFamily')).toBe('Salted');
+ expect(element('page-preview').querySelector('text[font-family="OTE Salted"]')?.textContent).toBe('Contribute!!!');
+ const original=await JSZip.loadAsync(await run('buildPageZip()'));
+ expect(original.file('assets/contribute-qr.png')).not.toBeNull();
+ const upload=piece.querySelector('input[type="file"]')! as any;
+ const image=await readFile(resolve(root,'assets/ote-horizontal-logo.png'));
+ Object.defineProperty(upload,'files',{value:[new window.File([Uint8Array.from(image)],'replacement.png',{type:'image/png'})]});
+ await upload.onchange();
+ expect(run('saveIssuePage()')).toBe(true);
+ const path=run('blocks[0].artwork.asset');
+ const zipBytes=await run('buildPageZip()');
+ const zip=await JSZip.loadAsync(zipBytes);
+ expect(await zip.file(path)!.async('nodebuffer')).toEqual(image);
+ const library=JSON.parse(await zip.file('templates.json')!.async('string'));
+ expect(library.templates[0].slots.find((s:any)=>s.asset===path)).toMatchObject({assetRoot:'issue',fit:'contain'});
+ expect(library.templates[0].slots.find((s:any)=>s.fields?.body).fields.body).toBe(body.value);
+ run('globalThis').importedFile=Object.assign(zipBytes,{name:'contribute-recipe.zip'});
+ await run('importIssue(importedFile)');
+ expect(run('blocks[0].artwork.asset')).toBe(path);
+ expect(run('sharedFields[blocks[0].fieldKey].body')).toBe(body.value);
+ [...element('pieces-list').querySelectorAll('button')].find((b:any)=>b.textContent==='Use default QR code')!.click();
+ expect(run('resolved(selected).slots.find(s=>s.asset)?.asset')).toBe('assets/contribute-qr.png');
+});
 
 test('a source Q&A can be edited, saved and reimported with its artwork and section intact',async()=>{
  const {run,element,select}=await planner();

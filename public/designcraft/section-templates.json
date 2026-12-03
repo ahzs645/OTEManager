@@ -2,6 +2,7 @@
   "president": {
     "id": "president-answers-idml",
     "name": "President Answers",
+    "pickerLabel": "President Answers · InDesign",
     "type": "president-qa",
     "rect": [364, 77, 706, 350],
     "background": {
@@ -54,6 +55,88 @@
         "field": "president",
         "rect": [0.06, 0.92, 0.868, 0.99],
         "style": { "fontFamily": "Helvetica Neue", "fontStyle": "Bold", "size": 9, "leading": 11, "para": { "hyphenate": false } }
+      }
+    ]
+  },
+  "contribute": {
+    "id": "contribute",
+    "name": "Contribute",
+    "type": "section",
+    "rect": [
+      57,
+      445,
+      371,
+      718
+    ],
+    "artwork": {
+      "defaultAsset": "assets/contribute-qr.png",
+      "rect": [
+        0.6815286624203821,
+        0.21611721611721613,
+        1.0,
+        0.5824175824175825
+      ]
+    },
+    "fields": {
+      "heading": "Contribute!!!",
+      "body": "Contributing to OTE is a great way to build your professional profile. Published contributions can be added to your résumé/CV and portfolio, giving you a real publication credit and work you can share with future employers or graduate programs. Eligible contributions are also paid.\n\nIf you have an idea, a project you would like to talk about, an upcoming event, or an article you have been thinking about writing, send it our way. You do not need previous journalism or media experience to contribute."
+    },
+    "sectionInputs": [
+      {
+        "key": "heading",
+        "label": "Heading",
+        "required": true
+      },
+      {
+        "key": "body",
+        "label": "Contribute text",
+        "multiline": true,
+        "required": true
+      }
+    ],
+    "contentLayout": [
+      {
+        "field": "heading",
+        "rect": [
+          0.0,
+          0.0,
+          0.9840764331210191,
+          0.13553113553113552
+        ],
+        "style": {
+          "chars": {
+            "fill": "OTE 2025 Green"
+          },
+          "fontFamily": "Salted",
+          "fontStyle": "Regular",
+          "portable": { "fontFamily": "Salted", "fontStyle": "Regular" },
+          "leading": 28,
+          "para": {
+            "hyphenate": false
+          },
+          "size": 25
+        }
+      },
+      {
+        "field": "body",
+        "rect": [
+          0.0,
+          0.14652014652014653,
+          0.6656050955414012,
+          1.0
+        ],
+        "style": {
+          "chars": {
+            "fill": "[Black]"
+          },
+          "fontFamily": "Helvetica Neue",
+          "fontStyle": "Regular",
+          "leading": 14,
+          "para": {
+            "hyphenate": false
+          },
+          "size": 12
+        }
       }
     ]
   }
