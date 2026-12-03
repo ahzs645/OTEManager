@@ -63,6 +63,16 @@ test("an original interior section changes its native header and keeps the artic
   expect(texts).toContain("A short article.");
 }, 60000);
 
+test("editable interior headers fit actual two-digit page numbers", async () => {
+  const template = library.templates.find((t: any) => t.id === "ote-2025-story-1-none-balanced");
+  const built = await pages.buildPage({ library, template, pageNumber: 12, markdownit, loadMedia });
+  const { artifacts } = await pages.compilePage(built, { executor, fonts, JSZip });
+  const texts = Object.values<any>((await documentOf(artifacts.native)).stories).map(story => story.text);
+  expect(texts).toContain("12");
+  expect(texts).not.toContain("A");
+  expect(artifacts.preflight.errors).toBe(0);
+}, 60000);
+
 test("structured regions refuse missing copy and layouts that omit supplied editorial fields", () => {
   expect(() => content.structuredContent({ id: "qa", blockType: "president-qa" }, { question: "Question?" }, markdownit)).toThrow(/nonempty answer/);
   expect(() => content.structuredContent({ id: "qa", contentLayout: [{ field: "question", rect: [0, 0, 1, 1] }] }, { question: "Question?", answer: "Must not disappear" }, markdownit)).toThrow(/no region for answer/);

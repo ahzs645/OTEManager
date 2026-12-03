@@ -616,14 +616,26 @@ export async function compilePage(built, { executor, fonts, JSZip }) {
   const first = await executor.run(built.steps, session);
   const results = first.results;
   let native = first.doc;
-  if (built.section && built.template.design && built.template.art && built.template.kind !== 'cover') {
+  const numberedHeader = built.template.art === 'interior' && !built.template.source && !built.section;
+  if ((built.section || numberedHeader) && built.template.design && built.template.art && built.template.kind !== 'cover') {
     const { document, entries } = await readNative(native, JSZip);
     // The supplied interior layers contain exactly one unlabeled A. Article
     // frames carry labels, so an article whose complete text is A is safe.
     const headers = textFrames(document).filter((f) => !f.item.label && document.stories[String(f.item.content.story)]?.text === 'A');
     if (headers.length !== 1) throw new Error('The original design needs one unambiguous section header');
-    const header = document.stories[String(headers[0].item.content.story)];
-    header.text = built.section.code;
+    const headerFrame = headers[0].item;
+    const header = document.stories[String(headerFrame.content.story)];
+    const value = numberedHeader ? String(built.pageNumber) : built.section.code;
+    header.text = value;
+    if (header.chars?.length === 1) header.chars[0].len = utf8Length(value);
+    if (numberedHeader && value.length > 1) {
+      const anchors = headerFrame.path.subpaths[0].anchors;
+      const x = anchors.map(anchor => anchor.p[0]);
+      const center = (Math.min(...x) + Math.max(...x)) / 2;
+      for (const anchor of anchors) anchor.p[0] = center + (anchor.p[0] - center) * value.length;
+    }
+    if (numberedHeader && Number.isFinite(built.template.headerNumberOffsetX))
+      headerFrame.xf[4] += built.template.headerNumberOffsetX;
     header.rev = (header.rev ?? 0) + 1;
     native = await writeNative(entries, document, JSZip);
   }
