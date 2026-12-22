@@ -539,7 +539,12 @@ function AnalyticsPage() {
           <div className="text-2xl font-semibold" style={{ color: "var(--fg-default)" }}>
             {paymentStats.paidCount} <span className="text-sm font-normal" style={{ color: "var(--fg-muted)" }}>paid</span>
             {" / "}
-            {paymentStats.unpaidCount} <span className="text-sm font-normal" style={{ color: "var(--fg-muted)" }}>unpaid</span>
+            {paymentStats.unpaidCount - paymentStats.unpricedCount} <span className="text-sm font-normal" style={{ color: "var(--fg-muted)" }}>unpaid</span>
+            {paymentStats.unpricedCount > 0 && (
+              <div className="text-sm font-normal" style={{ color: "var(--fg-muted)" }}>
+                {paymentStats.unpricedCount} with no payment worked out yet
+              </div>
+            )}
           </div>
         </div>
       </div>

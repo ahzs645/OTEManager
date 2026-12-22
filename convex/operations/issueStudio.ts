@@ -1,5 +1,5 @@
 import type { Store } from "../lib/store";
-import type { TableName, RowMap } from "../../shared/model";
+import { hasPassedApproval, type TableName, type RowMap } from "../../shared/model";
 import {
   emptyIssueStudioState,
   studioTableNames,
@@ -270,6 +270,7 @@ async function view(s: Store, issueId: string) {
       nativeForks: activeForks.map((j) => parse<any>(j.data).fork),
       composition,
       printProfile: completed?.input?.profile,
+      articles: articles.map((a) => ({ id: a.id, title: a.title, internalStatus: a.internalStatus, approved: hasPassedApproval(a.internalStatus) })),
     }),
     revisions: revisions.map(({ snapshot, _id, _creationTime, ...r }) => r),
     jobs: jobs.map(({ _id, _creationTime, data, ...j }) => ({

@@ -33,5 +33,5 @@ test("section templates are shared across clients and reject stale edits", async
   expect(drawn.definition).toBe(definition);
   const { definition: _omitted, ...plain } = drawn;
   expect((await backend.mutation(save, { secret, template: { ...plain, name: "Renamed" } })).definition).toBe(definition);
-  await expect(backend.mutation(save, { secret, template: { ...changed, revision: 4, definition: "x".repeat(20001) } })).rejects.toThrow(/too long/);
+  await expect(backend.mutation(save, { secret, template: { ...changed, revision: 4, definition: "x".repeat(50001) } })).rejects.toThrow(/too long/);
 });

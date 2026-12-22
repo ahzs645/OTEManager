@@ -296,6 +296,8 @@ function solveStory(ctx, box, obstacles, story, si, { range = SCALE } = {}) {
     const slots = drawn.slots.map((s) => ({ ...s, articleIndex: 0 }));
     const { story: fit } = ctx.live.layoutPage({ template: { ...ctx.template, storyCount: 1, slots, bodyFlows: { 0: drawn.flows } }, articles: [story.article], pageNumber: ctx.pageNumber, starts: story.start ? { [story.article.id]: story.start } : {}, sizeOf: ctx.sizeOf, paint: false });
     const f = fit[story.article.id] ?? { overset: Infinity, freeLines: 0, capacity: 0, lines: 0, end: { p: 0 } };
+    // The engine weighs whole paragraphs when it breaks lines and this setting does not. In narrow columns
+    // the two drift further apart, so four or more columns keep one more line in hand.
     return { ...drawn, scale, fit: f, fits: !drawn.problems.length && f.overset === 0 && f.freeLines >= Math.min(ctx.reserve + (drawn.columns > 3 ? 1 : 0), Math.ceil(f.capacity / 40)) };
   };
   const grow = (solved) => {

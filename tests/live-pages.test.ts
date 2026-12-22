@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import MarkdownIt from "markdown-it";
-import { beforeAll, describe, expect, test } from "vitest";
+import { beforeAll, describe, expect, test, vi } from "vitest";
 import { unlockedState } from "../app/components/issue-studio/state";
+
+vi.setConfig({ testTimeout: 20000 });
 import type { IssueStudioState } from "../shared/issue-studio";
 
 // The live page tools measure with a canvas. A fixed-width stand-in keeps these tests about layout

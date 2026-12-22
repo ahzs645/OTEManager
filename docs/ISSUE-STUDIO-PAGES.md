@@ -22,6 +22,20 @@ Undo and Redo cover every change since the page was opened. On a phone, choices 
 
 **Plan** holds the page budget, stories, print photos and the page map. **Proofs** holds release checks, finished files, the printer profile and the full DesignCraft editor.
 
+## More stories than fit, or fewer
+
+**Not placed**, under the page, lists the stories the draft could not place and why. It is there on every page, the cover included.
+
+- **Find room** tries every page for one story and shows the ones that work: an open page, a page to share (keeping the photos, or keeping the type size), a long story set on fewer pages, or another story's place. Each says what it costs: the type size, photos left out, a story that comes off.
+- **Add 4 pages** puts four open pages at the end, before a booked back page. **Hold for another issue** keeps the story assigned but out of this one. Turn it back on in the plan with **Include in this layout**.
+- With space left over, the plan lists **approved stories with no issue yet**, and each open page offers sections and ads.
+
+Pages follow the plan. Leaving a story out opens its page and gives its cover line to another story. Unticking a photo lets the text take its space. A notice names the pages that were laid out again, and Undo brings them back.
+
+The front cover prints three featured stories. Click one to choose another story or to word it for the cover. Page numbers follow the stories. A featured story with no page inside is listed in **To fix**.
+
+The plan shows each story's status, its words, and how many stories are approved. **Checks** lists stories that are not approved, and **Proofs** counts them, open pages and stories with no page among the things that stop a release. A draft PDF can still be made.
+
 ## Sections
 
 A section is a block of content that sets itself: president answers, an interview, events, people, a fact box, figures, a timeline, voices, letters, a list, steps, a poll, contributors, a callout, or one of your own. Choose **Add a section** with nothing selected. On a story page it goes beside the story, which makes room. On an open page it fills the page or shares it.
@@ -93,19 +107,21 @@ The copy of Salted in this repository came with a licence for personal use only 
 ## What it does not do by itself
 
 - It never shortens copy. Text that does not fit is reported.
+- It does not approve stories, sign an issue off or mark its stories as published.
 - It does not change locked pages or stories.
 - A story that changed after it was placed needs **Use the current text** before the PDF. Stories on no page yet use their current text when drafted.
 - Printed headlines, captions and crops belong to the issue. Only **Save to the article** changes the article.
 
 ## How it works
 
-The page view sets type with [Pretext](https://github.com/chenglou/pretext) in the browser, using the open fonts DesignCraft embeds. DesignCraft balances whole paragraphs, so its line count can differ by a line or two. Drafts and suggested layouts therefore keep two lines free.
+The page view sets type with [Pretext](https://github.com/chenglou/pretext) in the browser, using the open fonts DesignCraft embeds. DesignCraft balances whole paragraphs, so its line count can differ by a line or two. Drafts and suggested layouts therefore keep two lines free, or three across four or more columns.
 
 | File in `public/designcraft/compiler/` | Purpose |
 |---|---|
 | `live-type.js`, `live-layout.js`, `hyphenate.js` | Fonts, styles, and setting text into the frames of a template |
 | `layout-patterns.js`, `layout-composer.js` | Photo arrangements, and drawing a page from one for given stories |
 | `live-issue.js` | The issue as an editable model: drafting, page moves, checks, and the saved recipe |
+| `make-room.js` | Finding a page for one more story, adding and removing pages, and mending pages after a change in the plan |
 | `element-variants.js` | The choices for each kind of thing, and trying one |
 | `section-kinds.js`, `sections.js` | The kinds, layouts and looks of sections; the layout language; and setting one in a space |
 | `section-art.js` | The printed artwork, portraits and bubble outlines |
@@ -120,7 +136,7 @@ The page view sets type with [Pretext](https://github.com/chenglou/pretext) in t
 ## Checking a change
 
 ```bash
-npx vitest run tests/live-pages.test.ts tests/live-sections.test.ts
+npx vitest run tests/live-pages.test.ts tests/live-sections.test.ts tests/make-room.test.ts
 ```
 
 Compare the live setting with the engine, first for every arrangement and then for a whole randomly edited issue. Both take a folder with `issue.json` and its photos:
@@ -153,4 +169,10 @@ Use sections, fonts, layout code and the InDesign download in a running studio:
 
 ```bash
 node tools/designcraft/check-sections-interface.cjs --url <studio address> --device phone --indesign
+```
+
+Walk an issue that has more stories than fit from the draft to the PDF. Use a scratch copy, because it saves:
+
+```bash
+node tools/designcraft/check-pipeline-interface.cjs --url <studio address> --out <folder> --pdf
 ```

@@ -22,24 +22,24 @@ export type LiveModel = {
   design: string | null; pageBudget: number; pages: LiveSavedPage[]; placements: any[]; reservations: any[]; articles: Map<string, LiveArticle>; locked: string[];
   flows: Record<string, { pageIds: string[] }>; cover: any; overrides: any[]; info: any; notes?: string[]; unplaced?: { id: string; reason: string }[];
 };
-export type VariantItem = { key: string; label: string; detail?: string; current?: boolean; photo?: LivePhoto; settled?: boolean; adds?: boolean; group?: string; edit: (model: LiveModel) => any };
+export type VariantItem = { key: string; label: string; detail?: string; current?: boolean; photo?: LivePhoto; settled?: boolean; adds?: boolean; group?: string; pageId?: string; edit: (model: LiveModel) => any };
 export type VariantGroup = { key: string; title: string; note?: string | null; items: VariantItem[] };
 export type Outcome = { error?: string; model?: LiveModel; pages?: LivePage[]; shown?: LivePage; ok?: boolean; text?: string };
 export type ArtManifest = { art: Record<string, { file: string; number?: { x: number; top: number; fontFamily: string; fontStyle: string; size: number } }> };
 export type LiveTools = { live: any; library: any; sizeOf: (photo: any) => { width: number; height: number } | null; photoFields: typeof designCraftPhotoFields; savedSections?: SavedSection[] };
 export type SavedSection = { id: string; name: string; revision: number; section: any };
-export type LiveModules = { issue: any; variants: any; sections: any; type: any; engine: { live: any; library: any }; art: ArtManifest };
+export type LiveModules = { room: any; issue: any; variants: any; sections: any; type: any; engine: { live: any; library: any }; art: ArtManifest };
 
 const BASE = "/designcraft/";
 let modules: Promise<LiveModules> | null = null;
 function loadModules() {
   modules ??= (async () => {
     const load = (name: string) => import(/* @vite-ignore */ `${location.origin}${BASE}compiler/${name}`);
-    const [{ default: markdownit }, engineModule, issue, variants, sections, type, art] = await Promise.all([
-      import("markdown-it"), load("live-engine.js"), load("live-issue.js"), load("element-variants.js"), load("live-sections.js"), load("live-type.js"),
+    const [{ default: markdownit }, engineModule, issue, variants, sections, type, room, art] = await Promise.all([
+      import("markdown-it"), load("live-engine.js"), load("live-issue.js"), load("element-variants.js"), load("live-sections.js"), load("live-type.js"), load("make-room.js"),
       fetch(`${BASE}page-art/manifest.json`).then((r) => { if (!r.ok) throw new Error("Page artwork is unavailable"); return r.json(); }),
     ]);
-    return { issue, variants, sections, type, art, engine: await engineModule.loadLiveEngine({ base: BASE, markdownit }) };
+    return { room, issue, variants, sections, type, art, engine: await engineModule.loadLiveEngine({ base: BASE, markdownit }) };
   })().catch((error) => { modules = null; throw error; });
   return modules;
 }

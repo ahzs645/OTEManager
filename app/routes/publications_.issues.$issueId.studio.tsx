@@ -16,6 +16,8 @@ import {
 } from "~/lib/issue-studio";
 import { getArticles } from "~/lib/queries";
 import { updateArticleContent, updateArticleIssue } from "~/lib/mutations";
+import { StatusBadge } from "~/components/Layout";
+import { hasPassedApproval } from "../../shared/model";
 import { PageBack } from "~/components/PageHeading";
 import { LivePages } from "~/components/issue-studio/LivePages";
 import { ProductionGuide } from "~/components/issue-studio/ProductionGuide";
@@ -75,6 +77,12 @@ type ImageChoice = {
   credit?: string;
   crop?: { x: number; y: number };
 };
+const tooManyPages = (state: IssueStudioState) =>
+  `The issue has ${state.pages.length} pages but the budget is ${state.pageBudget}. Raise the budget, remove open pages, or draft the issue again.`;
+const wordsIn = (text: string | null | undefined) =>
+  (text || "").trim().split(/\s+/).filter(Boolean).length;
+/** A page of text with its photos holds about this many words at the house size. */
+const WORDS_PER_PAGE = 800;
 const reservationFootprints = {
   quarter: [384, 420, 336, 324],
   bottom: [36, 600, 684, 144],
@@ -264,6 +272,29 @@ export function IssueStudioEditor({
     };
   }, [search, issueId]);
 
+  // Approved stories that belong to no issue yet, for filling space.
+  const [ready, setReady] = useState<SearchArticle[] | null>(null);
+  useEffect(() => {
+    if (tab !== "plan" || coverOnly) return;
+    let cancelled = false;
+    Promise.all(
+      ["Approved", "In Editing", "Ready for Publication"].map((status) =>
+        getArticles({ data: { status, limit: 200 } }),
+      ),
+    ).then(
+      (lists) => {
+        if (!cancelled)
+          setReady(lists.flatMap((l) => l.articles).filter((a) => !a.issueId));
+      },
+      () => {
+        if (!cancelled) setReady([]);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, coverOnly, view]);
+
   const change = useCallback(
     (update: (value: IssueStudioState) => IssueStudioState) => {
       setState((value) => update(value));
@@ -284,6 +315,10 @@ export function IssueStudioEditor({
 
   async function save() {
     if (busy || pageRuleError) return null;
+    if (state.pages.length > state.pageBudget) {
+      setNotice(tooManyPages(state));
+      return null;
+    }
     setBusy(true);
     setNotice("");
     try {
@@ -372,6 +407,14 @@ export function IssueStudioEditor({
   }
 
   async function composeSavedRevision(): Promise<CompositionJob | null> {
+    const gap = (Array.isArray(state.plannerState?.savedPages) ? state.plannerState.savedPages as { pageNumber?: number; articleIds?: string[]; template?: { kind?: string; storyCount?: number } }[] : []).find(
+      (p) => p.template?.kind === "story" && (p.articleIds?.length ?? 0) < (p.template.storyCount ?? 1),
+    );
+    if (gap) {
+      setTab("pages");
+      setNotice(`Page ${gap.pageNumber} lost a story in the plan. Check how it was laid out again, then make the PDF.`);
+      return null;
+    }
     if (printProfile && printProfile.size > 512 * 1024) {
       setNotice("Print profile must be 512 KB or smaller.");
       return null;
@@ -654,6 +697,14 @@ export function IssueStudioEditor({
           attachmentId: image.id,
           caption: image.caption ?? "",
         }));
+  const printing = view.articles.filter(
+    (a) => state.placements.find((p) => p.articleId === a.id)?.included !== false,
+  );
+  const approved = printing.filter((a) => hasPassedApproval(a.internalStatus)).length;
+  const words = printing.reduce((n, a) => n + wordsIn(a.content), 0);
+  const openPages = Array.isArray(state.plannerState?.savedPages)
+    ? (state.plannerState.savedPages as { open?: boolean }[]).filter((p) => p.open).length
+    : 0;
   const unplaced = state.placements.filter(
     (p) => p.included !== false && !p.pageIds.length,
   ).length;
@@ -681,6 +732,20 @@ export function IssueStudioEditor({
         articleIds?: string[];
       }>)
     : [];
+  const pageLabel = (number: number) => {
+    const saved = (savedRecipes as {
+      pageNumber?: number;
+      open?: boolean;
+      articleIds?: string[];
+      template?: { kind?: string; name?: string };
+    }[]).find((p, i) => (p.pageNumber ?? i + 1) === number);
+    if (!saved || saved.open) return "Open page";
+    if (saved.template?.kind === "cover") return "Front cover";
+    const titles = (saved.articleIds ?? []).map(
+      (id) => view.articles.find((a) => a.id === id)?.title ?? "A story that left",
+    );
+    return titles.join(" · ") || saved.template?.name || "Layout saved";
+  };
   const departedPages = savedRecipes.filter((page) =>
     page.articleIds?.some(
       (id) => !view.articles.some((article) => article.id === id),
@@ -899,6 +964,25 @@ export function IssueStudioEditor({
           <strong>{state.reservations.length}</strong>
           <span>Reserved spaces</span>
         </div>
+        <div className={approved < printing.length ? "studio-attention" : ""}>
+          <strong>
+            {approved} of {printing.length}
+          </strong>
+          <span>Stories approved</span>
+        </div>
+        <div>
+          <strong>{words.toLocaleString("en-CA")}</strong>
+          <span>
+            Words, about {Math.max(1, Math.round(words / WORDS_PER_PAGE))} page
+            {Math.round(words / WORDS_PER_PAGE) > 1 ? "s" : ""}
+          </span>
+        </div>
+        {openPages > 0 && (
+          <div>
+            <strong>{openPages}</strong>
+            <span>Open pages</span>
+          </div>
+        )}
         <div className={stale ? "studio-attention" : ""}>
           <strong>{stale}</strong>
           <span>Stale placements</span>
@@ -908,6 +992,17 @@ export function IssueStudioEditor({
           <span>Booked ads awaiting artwork</span>
         </div>
       </div>
+      {!coverOnly && state.pages.length > state.pageBudget && (
+        <div className="studio-stale" role="alert">
+          {tooManyPages(state)}
+          <button
+            className="btn btn-secondary"
+            onClick={() => change((s) => ({ ...s, pageBudget: s.pages.length }))}
+          >
+            Set the budget to {state.pages.length}
+          </button>
+        </div>
+      )}
       <fieldset className="studio-grid" disabled={busy} hidden={coverOnly}>
         <aside className="studio-panel studio-articles">
           <div className="studio-panel-heading">
@@ -931,6 +1026,12 @@ export function IssueStudioEditor({
           {results.map((result) => (
             <div className="studio-search-result" key={result.id}>
               <strong>{result.title}</strong>
+              <small className="studio-muted">
+                <StatusBadge status={result.internalStatus} />{" "}
+                {wordsIn(result.content)} words
+                {result.publicationIssue &&
+                  ` · Now in ${result.publicationIssue.title || `Issue ${result.publicationIssue.issueNumber}`}, which it would leave`}
+              </small>
               <button
                 className="btn btn-secondary"
                 disabled={busy}
@@ -941,6 +1042,29 @@ export function IssueStudioEditor({
               </button>
             </div>
           ))}
+          {!search.trim() && !!ready?.length && (
+            <details className="studio-ready" open={openPages > 0}>
+              <summary>Approved, with no issue yet ({ready.length})</summary>
+              {ready.slice(0, 20).map((result) => (
+                <div className="studio-search-result" key={result.id}>
+                  <strong>{result.title}</strong>
+                  <small className="studio-muted">
+                    {wordsIn(result.content)} words
+                  </small>
+                  <button
+                    className="btn btn-secondary"
+                    disabled={busy}
+                    onClick={() => void assign(result)}
+                  >
+                    <Plus size={13} /> Add to issue
+                  </button>
+                </div>
+              ))}
+              {ready.length > 20 && (
+                <p className="studio-muted">Search above for the others.</p>
+              )}
+            </details>
+          )}
           <div className="studio-article-list">
             {view.articles.map((item) => {
               const p = state.placements.find(
@@ -957,6 +1081,10 @@ export function IssueStudioEditor({
                 >
                   <strong>{item.title}</strong>
                   <span>{item.displayAuthor}</span>
+                  <span>
+                    <StatusBadge status={item.internalStatus} />{" "}
+                    {wordsIn(item.content)} words
+                  </span>
                   <small>
                     {p?.included === false
                       ? "Excluded from layout"
@@ -1019,13 +1147,13 @@ export function IssueStudioEditor({
                   key={number}
                   className={`studio-page ${selectedPage === number ? "selected" : ""} ${saved ? "planned" : ""}`}
                   onClick={() => setSelectedPage(number)}
-                  aria-label={`Page ${number}${saved ? ", planned" : ", empty"}`}
+                  aria-label={`Page ${number}: ${pageLabel(number)}`}
                 >
                   <span>
                     {number}
                     {saved?.locked && <LockKeyhole size={12} />}
                   </span>
-                  <div>{saved ? "Layout saved" : "Open page"}</div>
+                  <div>{pageLabel(number)}</div>
                   {ads.length > 0 && <small>{ads.length} reserved</small>}
                 </button>
               );
@@ -1444,7 +1572,34 @@ export function IssueStudioEditor({
         </p>
         <ul>
           {view.releaseReadiness.blockers.map((blocker, index) => (
-            <li key={`${blocker.code}-${index}`}>{blocker.message}</li>
+            <li key={`${blocker.code}-${index}`}>
+              {blocker.message}
+              {blocker.code === "story-approval" && blocker.articleId ? (
+                <>
+                  {" "}
+                  <Link to="/article/$articleId" params={{ articleId: blocker.articleId }}>
+                    Review it
+                  </Link>
+                </>
+              ) : (
+                (blocker.articleId || blocker.pageNumber) && (
+                  <>
+                    {" "}
+                    <button
+                      className="btn btn-ghost"
+                      onClick={() => {
+                        if (blocker.articleId) setSelectedArticle(blocker.articleId);
+                        if (blocker.pageNumber) setSelectedPage(blocker.pageNumber);
+                        setPlanView(blocker.articleId ? "story" : "map");
+                        setTab(blocker.code === "unplaced-story" || blocker.code === "open-page" ? "pages" : "plan");
+                      }}
+                    >
+                      Show
+                    </button>
+                  </>
+                )
+              )}
+            </li>
           ))}
         </ul>
       </details>

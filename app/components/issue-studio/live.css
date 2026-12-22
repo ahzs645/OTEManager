@@ -59,6 +59,8 @@
 .live-story small, .live-tray small { font-size: 11px; color: var(--fg-muted); display: block; }
 .live-tray > div { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--border-default); font-size: 12px; }
 .live-tray .btn { flex: none; }
+.live-tray .live-row { flex: none; }
+.live-room-actions { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-default); }
 .live-checks, .live-parts, .live-notes { list-style: none; padding: 0; margin: 0; font-size: 12px; }
 .live-notes li { padding: 4px 0; color: var(--fg-secondary); }
 .live-checks button, .live-parts button { display: flex; gap: 8px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--border-default); background: none; color: var(--fg-default); padding: 7px 2px; cursor: pointer; font-size: 12px; }
@@ -99,7 +101,7 @@
   .live-options .btn { min-height: 44px; justify-content: center; }
   .live-toggle, .live-style { font-size: 14px; color: var(--fg-default); }
   .live-style { flex-direction: column; align-items: stretch; }
-  .live-notice { position: static; }
+  .live-notice { position: sticky; top: 118px; z-index: 6; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
   .live-main { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .live-strip { flex-direction: row; position: static; overflow-x: auto; gap: 6px; max-height: none; scrollbar-width: none; }
   .live-thumb { width: 60px; padding: 3px 3px 0; }
@@ -154,3 +156,4 @@
 .live-help dd { margin: 2px 0 0; color: var(--fg-secondary); }
 .live-help dd > code:not(.live-inline) { display: block; margin-top: 4px; padding: 5px 7px; background: var(--bg-subtle); border-radius: 4px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
 @media (max-width: 900px) { .live-entries .btn { min-width: 40px; min-height: 40px; justify-content: center; } .live-entry-name { font-size: 14px; padding: 12px 2px; } .live-code, .live-section input[type="text"] { font-size: 16px; } }
+@media (max-width: 760px) { .live-tray > div { flex-direction: column; align-items: stretch; } .live-tray .live-row .btn { flex: 1; justify-content: center; } }

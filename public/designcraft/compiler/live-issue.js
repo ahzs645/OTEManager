@@ -48,7 +48,7 @@ export function openIssue({ state, sources, info = {}, tools }) {
   return withArticles({
     design: state.houseStyle === 'classic' ? null : state.houseStyle, pageBudget: state.pageBudget, info, placements, reservations: clone(state.reservations),
     locked: state.pages.filter((p) => p.locked).map((p) => p.id), pages: clone(recipe.savedPages ?? []), flows: clone(plan.articleFlows ?? {}), cover: clone(plan.cover ?? {}),
-    overrides: clone(overrides), notes: [],
+    overrides: clone(overrides), notes: [], unplaced: clone(recipe.unplaced ?? []),
   }, sources, tools);
 }
 export const withArticles = (model, sources, tools) => ({ ...model, articles: new Map(printArticles(sources.filter((s) => model.placements.find((p) => p.articleId === s.id)?.included !== false), model.placements, model.overrides, tools.photoFields).map((a) => [a.id, a])) });
@@ -134,6 +134,10 @@ function pageWarnings(model, page, set, starts) {
     const left = model.articles.get(id).photos.length - used.size;
     if (left > 0) add('look', `${left} photo${left === 1 ? '' : 's'} of “${model.articles.get(id).title}” ${left === 1 ? 'is' : 'are'} not used`, null, 'photos');
   }
+  if (page.template.kind === 'story' && page.articleIds.length < (page.template.storyCount ?? 1)) add('error', page.articleIds.length ? 'A story was taken off this page. Choose a new layout' : 'This page has a story’s layout but no story');
+  if (page.template.kind === 'cover' && !page.template.sourceCover) page.articleIds.forEach((id, i) => {
+    if (!model.articles.has(id) || !flowOf(model, id).length) add('error', `Featured story ${i + 1}, “${model.articles.get(id)?.title ?? 'a removed story'}”, is on no page inside. Choose another`, set.frames.find((f) => f.role !== 'photo' && f.articleIndex === i && f.slot?.field === 'featureTitle')?.id, 'cover-story');
+  });
   const front = page.template.kind === 'cover' && !page.template.sourceCover && set.frames.find((f) => f.id === 'cover-photo');
   if (front && front.path === SAMPLE_COVER) add('error', 'The cover shows a sample photo from an earlier issue. Choose a photo', front.id);
   else if (front && !front.path) add('error', 'The cover has no photo', front.id);
@@ -510,7 +514,7 @@ export function movePage(model, tools, pageId, to) {
 }
 
 /** Put stories on a page (or take them off), choosing the best layout. Their earlier pages open up. */
-export function placeStories(model, tools, pageId, articleIds, { style = {} } = {}) {
+export function placeStories(model, tools, pageId, articleIds, { style = {}, keep = 'type' } = {}) {
   const page = model.pages.find((p) => p.id === pageId), ctx = draftContext(model, tools, style);
   if (!page || isProtected(model, page)) return { model, error: 'Unlock this page first.' };
   const moved = new Set([...articleIds, ...page.articleIds]), affected = model.pages.filter((p) => p.template.kind !== 'cover' && p.articleIds.some((id) => moved.has(id)));
@@ -520,27 +524,49 @@ export function placeStories(model, tools, pageId, articleIds, { style = {} } = 
   next = { ...next, pages: next.pages.map((p) => { if (!affected.includes(p) && p.id !== pageId) return p; const left = p.id === pageId ? [] : p.articleIds.filter((id) => !moved.has(id)); return left.length ? { ...p, articleIds: left } : openPage(next, tools, p.id, p.pageNumber, p); }) };
   for (const p of affected) { const now = next.pages.find((x) => x.id === p.id); if (p.id !== pageId && now.articleIds.length) { const made = bestFor(ctx, now.articleIds.map((id) => model.articles.get(id)), p.pageNumber); if (made) next = usePage(next, p.id, made); } }
   if (!articles.length) return { ...keepSections(model, next, tools), error: null };
-  const made = bestFor(ctx, articles, page.pageNumber);
-  if (!made) return { model, error: articles.length > 1 ? 'These stories do not fit on one page together.' : 'This story does not fit here.' };
-  return { ...keepSections(model, usePage(next, pageId, made), tools), error: null, fits: made.fits };
+  const made = bestFor(ctx, articles, page.pageNumber, keep);
+  if (!made) return { model, error: articles.length > 1 ? 'These stories do not fit on one page together, even in smaller type and without photos.' : 'This story does not fit here.' };
+  return { ...keepSections(model, usePage(next, pageId, made), tools), error: null, fits: made.fits, note: madeNote(made, articles) };
 }
-const bestFor = (ctx, articles, n) => (articles.length === 1 ? onePageOptions(ctx, articles[0], n, { keepUnfit: true })[0] : sharedOptions(ctx, articles, n)[0]);
+/**
+ * The best page for these stories. When the house size is too long the type gets smaller, as in a
+ * draft. `keep: 'photos'` would rather have smaller type than leave a photo out.
+ */
+function bestFor(ctx, articles, n, keep = 'type') {
+  let best = null;
+  for (const style of [ctx.style, ...TIGHTER.map((body) => ({ ...ctx.style, body }))]) {
+    const made = articles.length === 1 ? onePageOptions(ctx, articles[0], n, { style }) : sharedOptions(ctx, articles, n, { style, limit: Infinity });
+    if (!made.length) continue;
+    if (keep !== 'photos') return { ...made[0], body: style.body };
+    const most = Math.max(...made.map((m) => m.template.photoCount));
+    if (!best || most > best.template.photoCount) best = { ...made.find((m) => m.template.photoCount === most), body: style.body };
+  }
+  return best ?? (articles.length === 1 ? onePageOptions(ctx, articles[0], n, { keepUnfit: true })[0] : null);
+}
+/** What it took to fit, in words. */
+function madeNote(made, articles) {
+  const left = articles.reduce((n, a) => n + a.photos.length, 0) - made.template.photoCount;
+  return [made.fits && made.body && `${made.body.size} pt text`, left > 0 && `${left} photo${left === 1 ? '' : 's'} left out`].filter(Boolean).join(' · ') || undefined;
+}
 
 /** Set one story over a run of pages that starts on `pageId`. */
-export function runStory(model, tools, pageId, articleId, count, { style = {} } = {}) {
+export function runStory(model, tools, pageId, articleId, count, { style = {}, whole = false } = {}) {
   const start = model.pages.find((p) => p.id === pageId), article = model.articles.get(articleId);
   const run = Array.from({ length: count }, (_, k) => model.pages.find((p) => p.pageNumber === start.pageNumber + k)), previous = flowOf(model, articleId);
   if (run.some((p) => !p || p.template.kind === 'cover')) return { model, error: 'There are not enough pages after this one.' };
   if (run.some((p) => isProtected(model, p)) || model.pages.some((p) => previous.includes(p.id) && isProtected(model, p))) return { model, error: 'One of these pages is locked.' };
   const busy = run.find((p) => p.articleIds.some((id) => id !== articleId));
   if (busy) return { model, error: `Page ${busy.pageNumber} already has another story. Move it first.` };
-  const ctx = draftContext(model, tools, style), pages = count === 1 ? onePageOptions(ctx, article, start.pageNumber, { keepUnfit: true }).slice(0, 1) : chainOption(ctx, article, run.map((p) => p.pageNumber))?.pages;
-  if (!pages?.length) return { model, error: `The story does not fill ${count} pages.` };
+  const ctx = draftContext(model, tools, style), one = count === 1 && bestFor(ctx, [article], start.pageNumber);
+  let pages = count === 1 ? [one].filter(Boolean) : chainOption(ctx, article, run.map((p) => p.pageNumber))?.pages, body;
+  // Asked to take fewer pages, a story may be set in smaller type.
+  if (whole && count > 1) for (const look of TIGHTER) { if (pages?.length) break; body = look; pages = chainOption(ctx, article, run.map((p) => p.pageNumber), { style: { ...style, body } })?.pages; }
+  if (!pages?.length || (whole && !pages.every((p) => p.fits || count > 1))) return { model, error: whole ? `The story does not fit on ${count === 1 ? 'one page' : `${count} pages`}.` : `The story does not fill ${count} pages.` };
   const flows = { ...model.flows }; delete flows[articleId];
   if (count > 1) flows[articleId] = { pageIds: run.map((p) => p.id) };
   let next = { ...model, flows, pages: model.pages.map((p) => (previous.includes(p.id) && !run.includes(p) ? openPage(model, tools, p.id, p.pageNumber, p) : p)) };
   run.forEach((p, k) => { next = usePage(next, p.id, pages[k]); });
-  return { ...keepSections(model, next, tools), error: null };
+  return { ...keepSections(model, next, tools), error: null, note: count === 1 ? madeNote(one, [article]) : body && `${body.size} pt text` };
 }
 
 /** Use a library page (an ad, a house feature, a custom layout) that needs no story. */
@@ -585,6 +611,6 @@ export function toRecipe(model, previous = null) {
       layoutPlan: { ...plan, cover: { ...model.cover, mode: 'editable', articleIds: featured }, truck: plan.truck ?? { mode: 'editable', pageIds: [] }, articleFlows: model.flows, pages: [] },
     },
     assetRefs: { ...(previous?.assetRefs ?? {}), ...Object.fromEntries(model.reservations.filter((r) => r.artworkPath).map((r) => [reservationAsset(r), r.artworkPath])) },
-    mediaOverrides: model.overrides,
+    mediaOverrides: model.overrides, unplaced: (model.unplaced ?? []).filter((u) => model.articles.has(u.id) && !flowOf(model, u.id).length),
   };
 }

@@ -68,6 +68,9 @@ export interface NativeDocumentFork {
 export interface ReleaseCheck {
   code: string;
   message: string;
+  /** What to open to settle it. */
+  articleId?: string;
+  pageNumber?: number;
 }
 const digest = (value: unknown): value is string =>
   typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
@@ -209,14 +212,20 @@ export function evaluateIssueRelease(input: {
   composition?: CheckedComposition | null;
   nativeForks?: NativeDocumentFork[];
   printProfile?: IssuePrintProfile | null;
+  /** The issue's stories, so checks can name them and see whether they were approved. */
+  articles?: { id: string; title?: string | null; internalStatus?: string | null; approved: boolean }[];
 }): {
   ready: boolean;
   level: ReturnType<typeof issueVerificationLevel>;
   blockers: ReleaseCheck[];
 } {
   const blockers: ReleaseCheck[] = [];
-  const block = (code: string, message: string) =>
-    blockers.push({ code, message });
+  const block = (code: string, message: string, target: Pick<ReleaseCheck, "articleId" | "pageNumber"> = {}) =>
+    blockers.push({ code, message, ...target });
+  const story = (id: string) => {
+    const title = input.articles?.find((a) => a.id === id)?.title;
+    return title ? `“${title}”` : `Article ${id}`;
+  };
   const { state, composition: c, printProfile: profile } = input;
   for (const ad of state.reservations)
     if (
@@ -225,7 +234,8 @@ export function evaluateIssueRelease(input: {
     )
       block(
         "booked-ad-artwork",
-        `Booked advertisement ${ad.id} needs approved artwork.`,
+        `The booked ad${ad.name ? ` “${ad.name}”` : ""} on page ${ad.pageNumber} needs approved artwork.`,
+        { pageNumber: ad.pageNumber },
       );
   if (usesSampleCoverPhoto(state.plannerState))
     block(
@@ -243,16 +253,30 @@ export function evaluateIssueRelease(input: {
   for (const p of state.placements) {
     if (p.included === false) continue;
     if (!p.pageIds.length)
-      block("unplaced-story", `Article ${p.articleId} is unplaced.`);
+      block("unplaced-story", `${story(p.articleId)} is not on a page.`, { articleId: p.articleId });
     if (
       p.stale ||
       (p.currentSourceRevision && p.sourceRevision !== p.currentSourceRevision)
     )
       block(
         "stale-source",
-        `Article ${p.articleId} changed after its saved layout.`,
+        `${story(p.articleId)} changed after its saved layout.`,
+        { articleId: p.articleId },
       );
   }
+  for (const p of state.placements) {
+    const source = input.articles?.find((a) => a.id === p.articleId);
+    if (p.included !== false && source && !source.approved)
+      block(
+        "story-approval",
+        `${story(p.articleId)} is not approved yet (${source.internalStatus || "no status"}).`,
+        { articleId: p.articleId },
+      );
+  }
+  const saved = state.plannerState as { savedPages?: { open?: boolean; pageNumber?: number }[] } | null;
+  for (const p of Array.isArray(saved?.savedPages) ? saved.savedPages : [])
+    if (p.open)
+      block("open-page", `Page ${p.pageNumber} is still open space.`, { pageNumber: p.pageNumber });
   if (
     !c ||
     c.status !== "completed" ||

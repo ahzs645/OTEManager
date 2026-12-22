@@ -286,6 +286,10 @@ test("real saved composition integrates transactional claims, immutable Convex s
   expect(response.job.status, JSON.stringify(response.job.diagnostics)).toBe(
     "completed",
   );
+  // A checked proof is not enough: every story in it has to be approved.
+  const draft = await backend.read("getIssueStudio", { issueId: issue.id });
+  expect(draft.releaseReadiness).toMatchObject({ ready: false, blockers: [{ code: "story-approval", message: expect.stringContaining("Live saved story") }] });
+  await backend.write("updateArticleStatus", { articleId: draft.articles[0].id, status: "Approved" });
   const view = await backend.read("getIssueStudio", { issueId: issue.id });
   expect(view.releaseReadiness.level).toBe("DesignCraft checked");
   expect(view.releaseReadiness.ready, JSON.stringify(view.releaseReadiness.blockers)).toBe(true);

@@ -37,7 +37,7 @@
 }
 .studio-summary {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
   margin-top: 24px;
   border: 1px solid var(--border-default);
   border-radius: 10px;
@@ -640,3 +640,9 @@
 .issue-studio[data-tab="pages"] .studio-save-status strong {
   display: none;
 }
+
+.studio-page > div { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; overflow-wrap: anywhere; }
+.studio-ready { margin: 10px 0; padding: 8px 10px; border: 1px solid var(--border-default); border-radius: 6px; }
+.studio-ready > summary { cursor: pointer; font-size: 12px; font-weight: 600; }
+.studio-search-result small { display: block; margin: 4px 0 6px; font-size: 11px; }
+.studio-release li .btn { padding: 0 6px; min-height: 0; text-decoration: underline; }

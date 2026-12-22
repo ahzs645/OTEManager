@@ -273,18 +273,19 @@ function sideEffects(model, next, pages, pageId, tools, quiet) {
   const after = new Set(next.pages.flatMap((p) => sectionsOn(p).map((s) => s.section.id))), gone = quiet ? 0 : model.pages.flatMap(sectionsOn).filter((s) => !after.has(s.section.id)).length;
   if (gone) notes.push(`Takes ${gone === 1 ? 'a section' : `${gone} sections`} off the pages`);
   const errors = (set) => set.warnings.filter((w) => w.level === 'error').length, before = new Map(layoutIssue(model, tools).map((p) => [p.page.id, errors(p)]));
-  const worse = pages.filter((p) => p.page.id !== pageId && errors(p) > (before.get(p.page.id) ?? 0)).map((p) => p.pageNumber);
+  const harmed = pages.filter((p) => p.page.id !== pageId && errors(p) > (before.get(p.page.id) ?? 0)), worse = harmed.filter((p) => p.page.template.kind !== 'cover').map((p) => p.pageNumber);
+  if (harmed.length > worse.length) notes.push('The cover needs another look');
   if (worse.length) notes.push(`Text no longer fits on page ${worse.join(', ')}`);
-  return { notes, broken: worse.length > 0 };
+  return { notes, broken: harmed.length > 0 };
 }
 
 export function tryVariant(model, tools, item, pageId, { sources, frameId = null, before = null } = {}) {
-  const result = item.edit(model), { model: edited, error } = result.model ? result : { model: result, error: null };
+  const result = item.edit(model), { model: edited, error, note } = result.model ? result : { model: result, error: null };
   if (error) return { error };
   let next = edited.placements !== model.placements && sources ? withArticles(edited, sources, tools) : edited;
   if (!item.settled) next = settle(next, next.pages.filter((p, i) => p !== model.pages[i] || p.id === pageId).map((p) => p.id), tools);
   const pages = layoutIssue(next, tools), shown = pages.find((p) => p.page.id === pageId), here = consequence(next, pages, pageId, frameId, before), elsewhere = sideEffects(model, next, pages, pageId, tools, item.key?.startsWith('remove:'));
-  return { model: next, pages, shown, ok: here.ok && !elsewhere.broken, text: [...elsewhere.notes, ...(elsewhere.notes.length && here.text === 'Fits' ? [] : [here.text])].join(' · ') };
+  return { model: next, pages, shown, ok: here.ok && !elsewhere.broken, text: [...(note ? [note] : []), ...elsewhere.notes, ...((note || elsewhere.notes.length) && here.text === 'Fits' ? [] : [here.text])].join(' · ') };
 }
 
 /** In words: does the copy still fit, how much is cropped, is the photo sharp enough. */

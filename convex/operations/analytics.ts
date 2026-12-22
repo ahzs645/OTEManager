@@ -61,6 +61,8 @@ function stats(paid: Articles[], unpaid: Articles[]) {
     paidCount: paid.length,
     unpaidCount: unpaid.length,
     unpaidAmount: sumPayments(unpaid),
+    // Unpaid stories whose payment has not been worked out. They are in the count but not the amount.
+    unpricedCount: unpaid.filter((a) => a.paymentAmount === null).length,
   };
 }
 function status(rows: Articles[]) {
@@ -217,7 +219,7 @@ export const analytics = {
       );
     });
     const paid = rows.filter((a) => a.paymentStatus === true),
-      unpaid = rows.filter((a) => !a.paymentStatus && a.paymentAmount !== null);
+      unpaid = rows.filter((a) => !a.paymentStatus);
     return {
       paymentStats: stats(
         paid.filter((a) => a.paymentAmount !== null),
