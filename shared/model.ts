@@ -97,6 +97,7 @@ export interface IssueSectionTemplates {
   name: string;
   fields: { label: string; multiline: boolean; required: boolean }[];
   revision: number;
+  definition?: string;
 }
 
 export interface Attachments {

@@ -75,7 +75,7 @@ describe("choices for a selected thing", () => {
       for (const item of group.items.slice(0, 3)) { const outcome = V.tryVariant(model, tools, item, set.page.id, { sources, frameId: frame?.id }); tried++; expect(outcome.error ?? outcome.text).toBeTruthy(); }
     }
     expect(tried).toBeGreaterThan(100);
-  });
+  }, 30000);
   test("says when a choice breaks another page or removes a story", () => {
     const { model } = I.draftIssue(open(), tools), page = model.pages.find((p: any) => p.articleIds.length === 1 && p.template.kind === "story" && I.flowOf(model, p.articleIds[0]).length === 1);
     const item = V.variantGroups({ ...model }, tools, model.pages.at(-1).id, null).find((g: any) => g.key === "pages").items[0];

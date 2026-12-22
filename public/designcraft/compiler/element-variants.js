@@ -2,8 +2,10 @@
 // model (live-issue.js). Nothing here is stored. The view applies an edit to a copy, sets the pages
 // it touches, and shows the picture and what it costs before the editor chooses it.
 import { BODY_LOOKS, BYLINE_LOOKS, CAPTION_LOOKS, accentOf, bodyOf, bylineSlot, captionSlots, composePage, headlineLeading, photosOf } from './layout-composer.js';
+import { addSection, sectionAt, sectionChoices, sectionGroups, sectionsOn } from './live-sections.js';
+import { BODY_FONTS, FONT_CHOICES, fontChars, fontChoice } from './type-choices.js';
 import { ARRANGEMENTS, defaultSpec, patternsFor } from './layout-patterns.js';
-import { SAMPLE_COVER, choicesOf, coverPage, draftContext, editPlacement, editTemplate, flowOf, layoutIssue, libraryOptions, overLines, runStory, settle, useLibraryPage, usePage, withArticles } from './live-issue.js';
+import { SAMPLE_COVER, choicesOf, coverPage, draftContext, editPlacement, editTemplate, flowOf, isProtected, keepSections, layoutIssue, libraryOptions, openPage, overLines, runStory, settle, startsFor, useLibraryPage, usePage, withArticles } from './live-issue.js';
 import { pageBlocks } from './reservations.js';
 
 const clone = (v) => structuredClone(v);
@@ -24,9 +26,9 @@ export function setHeadline(model, pageId, ai, fields) {
     eachSlot(t, ai, 'headline', (s) => {
       const h = { ...(s.look ?? {}), ...fields };
       s.look = h;
-      if (h.size) { s.fontSize = h.size; s.leading = h.leading ?? headlineLeading(h.size); } else if (h.align || h.caps || h.fill || h.tracking) { s.fontSize ??= s.style?.size ?? 24; s.leading ??= headlineLeading(s.fontSize); }
+      if (h.size) { s.fontSize = h.size; s.leading = h.leading ?? headlineLeading(h.size); } else if (h.align || h.caps || h.fill || h.tracking || h.font) { s.fontSize ??= s.style?.size ?? 24; s.leading ??= headlineLeading(s.fontSize); }
       merge(s, { emphasis: h.emphasis });
-      if (s.fontSize) { s.para = { hyphenate: false, ...(h.align ? { align: h.align } : {}) }; s.chars = { ...(h.caps ? { capitalization: 'allCaps' } : {}), ...(h.fill ? { fill: h.fill } : {}), ...(h.tracking ? { tracking: h.tracking } : {}) }; }
+      if (s.fontSize) { s.para = { hyphenate: false, ...(h.align ? { align: h.align } : {}) }; s.chars = { ...fontChars(h.font), ...(h.caps ? { capitalization: 'allCaps' } : {}), ...(h.fill ? { fill: h.fill } : {}), ...(h.tracking ? { tracking: h.tracking } : {}) }; }
     });
   });
 }
@@ -38,7 +40,7 @@ export function setBody(model, articleId, body) {
   for (const id of flowOf(model, articleId)) next = editTemplate(next, id, (t, page) => {
     const ai = page.articleIds.indexOf(articleId), spec = specOf(t, ai);
     if (spec) { merge(spec, { body: body ?? undefined }); return; }
-    eachSlot(t, ai, 'body', (s) => { for (const k of ['fontSize', 'leading', 'para']) delete s[k]; Object.assign(s, bodyOf({ body })); });
+    eachSlot(t, ai, 'body', (s) => { for (const k of ['fontSize', 'leading', 'para', 'chars', 'textLook']) delete s[k]; Object.assign(s, bodyOf({ body }), body ? { textLook: body } : {}); });
   });
   return next;
 }
@@ -49,10 +51,16 @@ export function setByline(model, pageId, ai, fields) {
   return editTemplate(model, pageId, (t) => {
     const spec = specOf(t, ai);
     if (spec) { spec.byline = { ...(spec.byline ?? {}) }; merge(spec.byline, fields); return; }
-    eachSlot(t, ai, 'byline', (s) => { if ('look' in fields) { delete s.style; delete s.bylinePrefix; Object.assign(s, bylineSlot(fields.look, t.design ?? null)); } if (fields.place) s.enabled = fields.place !== 'none'; });
+    eachSlot(t, ai, 'byline', (s) => { const look = { ...(s.bylineLook ?? {}), ...fields }; if ('look' in fields || 'font' in fields) { delete s.style; delete s.bylinePrefix; Object.assign(s, bylineSlot(look.look, t.design ?? null, look.font)); s.bylineLook = look; } if (fields.place) s.enabled = fields.place !== 'none'; });
   });
 }
-const holds = (block, index) => (block.photos ? block.photos.includes(index) : block.kind !== 'quote' && block.photo === index);
+/** The same change to every story's headline or byline, on every page that is not locked. */
+export function setEvery(model, setter, fields) {
+  let next = model;
+  for (const page of model.pages) if (page.template.kind !== 'cover' && !isProtected(model, page)) page.articleIds.forEach((_, ai) => { next = setter(next, page.id, ai, fields); });
+  return next;
+}
+const holds = (block, index) => (block.photos ? block.photos.includes(index) : !['quote', 'section'].includes(block.kind) && block.photo === index);
 const blockOf = (spec, index) => (spec?.blocks ?? []).find((b) => holds(b, index)) ?? null;
 /** Focus, zoom, fit, border and shape of one photo. */
 export function setPhoto(model, pageId, ai, index, fields, slotId = null) {
@@ -85,7 +93,19 @@ export function swapPhoto(model, pageId, ai, from, to, slotId = null) {
     for (const s of t.slots) if ((s.articleIndex ?? 0) === ai && 'photoIndex' in s && (s.role === 'photo' || s.role === 'caption')) { s.photoIndex = turn(s.photoIndex); if (s.id === slotId) { delete s.focus; delete s.zoom; } }
   });
 }
-export const setBlocks = (model, pageId, ai, blocks, pattern) => editTemplate(model, pageId, (t) => { t.composer.stories[ai].blocks = blocks; if (pattern) { t.composer.pattern = pattern.key; t.name = pattern.name; } });
+/** Blocks of a story. Sections beside it are kept unless the new blocks already carry them. */
+export const setBlocks = (model, pageId, ai, blocks, pattern) => editTemplate(model, pageId, (t) => { const own = t.composer.stories[ai], here = new Set(blocks.filter((b) => b.kind === 'section').map((b) => b.section.id)); own.blocks = [...blocks, ...(own.blocks ?? []).filter((b) => b.kind === 'section' && !here.has(b.section.id))]; if (pattern) { t.composer.pattern = pattern.key; t.name = pattern.name; } });
+/** The face of a cover line. Lines of one kind (every featured title, every page number) change together. */
+function setCoverFont(model, tools, pageId, like, font) {
+  return editTemplate(model, pageId, (t) => {
+    const house = new Map((tools.library.templates.find((x) => x.id === t.id)?.slots ?? []).map((s) => [s.id, s.style])), f = fontChoice(font);
+    for (const s of t.slots) if (s.role === 'text' && s.style && (s.id === like.id || (like.field === 'featureTitle' && s.field === 'featureTitle') || (like.cardPart && s.cardPart === like.cardPart))) {
+      const own = house.get(s.id) ?? s.style;
+      merge(s, { coverFont: f ? font : undefined });
+      s.style = { ...s.style, fontFamily: f?.family ?? own.fontFamily, fontStyle: f?.face ?? own.fontStyle };
+    }
+  });
+}
 export const setCover = (model, fields) => ({ ...model, cover: { ...model.cover, ...fields } });
 
 // ---- the menu --------------------------------------------------------------------------------------
@@ -103,7 +123,10 @@ export function variantGroups(model, tools, pageId, frame = null) {
   const page = pageOf(model, pageId), { template } = page, cover = template.kind === 'cover', groups = [];
   const group = (key, title, items, note) => { const list = items.filter(Boolean); if (list.length) groups.push({ key, title, note, items: list.map((i) => ({ ...i, key: key + ':' + i.key })) }); };
   const ai = frame?.articleIndex ?? 0, article = cover ? null : model.articles.get(page.articleIds[ai]) ?? null, spec = specOf(template, ai), ink = accentOf(template.design ?? null);
-  const role = frame?.role;
+  const role = frame?.role, faces = (now, apply, own = 'The design’s own') => [{ key: 'house', label: own, current: !now, edit: (m) => apply(m, undefined) }, ...FONT_CHOICES.map((f) => ({ key: f.key, label: f.label, detail: f.note, current: now === f.key, edit: (m) => apply(m, f.key) }))];
+  /** A new layout keeps the sections beside its stories. */
+  const keep = (fn) => (m) => { const r = fn(m); return r.error ? r : keepSections(m, r.model ?? r, tools).model; };
+  if (frame && sectionAt(page, frame.id)) { sectionGroups(model, tools, pageId, frame.id, group, { isProtected, openPage: (m, p) => openPage(m, tools, p.id, p.pageNumber, p) }); return groups; }
 
   if (role === 'headline' && article) {
     const now = headlineOf(template, ai), set = (key, label, fields) => ({ key, label, current: Object.entries(fields).every(([k, v]) => same(now[k], v)), edit: (m) => setHeadline(m, pageId, ai, fields) });
@@ -120,19 +143,24 @@ export function variantGroups(model, tools, pageId, frame = null) {
       set('last-green', 'Last words in green', { ...none, size: undefined, emphasis: [{ from: Math.max(0, words - 2), words: 2, chars: { fill: ink } }] }),
       set('tight', 'Tight and large', { ...none, size: undefined, max: 46, lines: 3, tracking: -20 }), set('wide', 'Spaced capitals', { ...none, size: 24, caps: true, tracking: 60 }),
     ]);
+    group('head-font', 'Font', faces(now.font, (m, font) => setHeadline(m, pageId, ai, { font })), 'This headline');
+    group('head-font-all', 'Font of every headline', faces(now.font, (m, font) => setEvery(m, setHeadline, { font })), 'Every story on every unlocked page');
     group('head-size', 'Size', [18, 20, 22, 24, 26, 28, 30, 32, 34, 38, 42, 46, 54, 66].map((size) => set(size, `${size} pt`, { size })));
     group('head-align', 'Alignment', [set('left', 'Left', { align: undefined }), set('center', 'Centred', { align: 'center' }), set('right', 'Right', { align: 'right' })]);
     group('head-colour', 'Colour', [set('ink', 'Black', { fill: undefined, emphasis: undefined }), set('green', 'Green', { fill: ink, emphasis: undefined }), ...[1, lead, Math.ceil(words / 2)].filter((n, i, a) => n < words && a.indexOf(n) === i).map((n) => set('first-' + n, `First ${n === 1 ? 'word' : n + ' words'} in green`, { fill: undefined, emphasis: [{ words: n, chars: { fill: ink } }] })), set('rest', 'Green, first words black', { fill: ink, emphasis: [{ words: lead, chars: { fill: '[Black]' } }] })]);
     if (spec) group('head-span', 'Width', [1, 2, 3].map((n) => ({ key: n, label: n === 3 ? 'Across the story' : `Over ${n} column${n > 1 ? 's' : ''}`, current: (spec.headlineSpan ?? 3) === n, edit: (m) => editTemplate(m, pageId, (t) => merge(t.composer.stories[ai], { headlineSpan: n === 3 ? undefined : n })) })));
   }
   if (role === 'byline' && article) {
-    const now = spec?.byline ?? {};
+    const now = spec?.byline ?? frame.slot?.bylineLook ?? {};
     group('byline', 'Looks', BYLINE_LOOKS.map((l) => ({ key: l.key, label: l.label, current: (now.look ?? 'house') === l.key, edit: (m) => setByline(m, pageId, ai, { look: l.key === 'house' ? undefined : l.key }) })));
+    group('byline-font', 'Font', faces(now.font, (m, font) => setByline(m, pageId, ai, { font })), 'This byline');
+    group('byline-font-all', 'Font of every byline', faces(now.font, (m, font) => setEvery(m, setByline, { font })), 'Every story on every unlocked page');
     group('byline-place', 'Place', [['row', 'Under the headline'], ['column', 'On top of the first column'], ['none', 'Leave it out']].map(([key, label]) => ({ key, label, current: (now.place ?? 'row') === key, edit: (m) => setByline(m, pageId, ai, { place: key }) })));
   }
   if (role === 'body' && article) {
-    const now = spec?.body ?? null;
-    group('body', 'Text setting', BODY_LOOKS.map((l) => ({ key: l.key, label: l.label, current: same(now, l.body), edit: (m) => setBody(m, article.id, l.body) })), flowOf(model, article.id).length > 1 ? 'Changes every page of this story' : null);
+    const { font, ...rest } = spec?.body ?? frame.slot?.textLook ?? {}, now = Object.keys(rest).length ? rest : null, withFont = (body, key) => (body || key ? { ...(body ?? {}), ...(key ? { font: key } : {}) } : null);
+    group('body', 'Text setting', BODY_LOOKS.map((l) => ({ key: l.key, label: l.label, current: same(now, l.body), edit: (m) => setBody(m, article.id, withFont(l.body, font)) })), flowOf(model, article.id).length > 1 ? 'Changes every page of this story' : null);
+    group('body-font', 'Font', [{ key: 'house', label: 'The design’s own', current: !font, edit: (m) => setBody(m, article.id, withFont(now)) }, ...BODY_FONTS.map((f) => ({ key: f.key, label: f.label, current: font === f.key, edit: (m) => setBody(m, article.id, withFont(now, f.key)) }))], 'Faces with the bold and italic a story needs');
     if (spec) group('columns', 'Columns', [1, 2, 3, 4].map((n) => ({ key: n, label: `${n} column${n > 1 ? 's' : ''}`, current: (spec.columns ?? 3) === n, edit: (m) => setColumns(m, pageId, ai, n) })));
     group('run', 'Length', [1, 2, 3].map((n) => ({ key: n, label: n === 1 ? 'On one page' : `Over ${n} pages`, current: flowOf(model, article.id).length === n, settled: true, edit: (m) => runStory(m, tools, flowOf(m, article.id)[0], article.id, n) })));
     if (spec) {
@@ -180,6 +208,8 @@ export function variantGroups(model, tools, pageId, frame = null) {
       if (model.cover.photoPath && model.cover.photoPath !== SAMPLE_COVER) group('cover-crop', 'Crop', [...['centre', 'left', 'right', 'top', 'upper', 'lower', 'bottom'].map((k) => put(k, NAMES[k], { focus: { x: POINTS[k][0], y: POINTS[k][1] }, zoom: undefined, fit: undefined })), ...[1.2, 1.5, 2].map((zoom) => put('z' + zoom, `${zoom}× closer`, { zoom, fit: undefined })), put('contain', 'Show all of it', { fit: 'contain', zoom: undefined })]);
     }
     if (!photoFrame) group('cover-template', 'Cover layouts', templates.map((t) => ({ key: t.id, label: t.name, current: template.id === t.id, edit: (m) => { const c = coverPage(m, tools, pageId, { templateId: t.id, featured: page.articleIds, photo: m.cover.photoPath }); return { ...m, pages: m.pages.map((p) => (p.id === pageId ? c.page : p)), cover: c.cover }; } })));
+    const line = role === 'text' && template.slots.find((s) => s.id === frame.id);
+    if (line) group('cover-font', 'Font', faces(line.coverFont, (m, font) => setCoverFont(m, tools, pageId, line, font)), line.field === 'featureTitle' || line.cardPart ? 'All of them on the cover, so they match' : null);
     const placed = [...model.articles.values()].filter((a) => flowOf(model, a.id).length), featureIndex = Number.isInteger(frame?.articleIndex) ? frame.articleIndex : null;
     if (featureIndex !== null && role !== 'photo') group('cover-story', `Featured story ${featureIndex + 1}`, placed.map((a) => ({ key: a.id, label: a.title, current: page.articleIds[featureIndex] === a.id, edit: (m) => { const ids = [...page.articleIds], at = ids.indexOf(a.id); if (at >= 0) ids[at] = ids[featureIndex]; ids[featureIndex] = a.id; const list = ids.filter(Boolean); return { ...m, cover: { ...m.cover, articleIds: list }, pages: m.pages.map((p) => (p.id === pageId ? { ...p, articleIds: list } : p)) }; } })));
     return groups;
@@ -191,6 +221,7 @@ export function variantGroups(model, tools, pageId, frame = null) {
       const [, n, bi] = frame.id.split('-').map(Number), story = n - 1, blocks = template.composer.stories[story].blocks, b = blocks[bi - 1], put = (key, label, fields) => ({ key, label, current: b && Object.entries(fields).every(([k, v]) => same(b[k], v)), edit: (m) => setBlocks(m, pageId, story, blocks.map((x) => (x === b ? { ...x, ...fields } : x))) });
       if (b) {
         group('quote-look', 'Looks', [['serif', 'Serif italic'], ['sans', 'Sans'], ['headline', 'Headline face'], ['hand', 'Handwritten']].flatMap(([look, label]) => [put(look, label, { look, fill: undefined }), put(look + '-black', label + ', black', { look, fill: '[Black]' })]));
+        group('quote-font', 'Font', faces(b.font, (m, font) => setBlocks(m, pageId, story, blocks.map((x) => { if (x !== b) return x; const { font: _old, ...plain } = x; return font ? { ...plain, font } : plain; })), 'As the look sets it'));
         group('quote-size', 'Size', [14, 17, 20, 24, 28].map((size) => put(size, `${size} pt`, { size })));
         group('quote-place', 'Place', [0, 1, 2].flatMap((col) => ['top', 'middle', 'bottom'].map((at) => put(`${col}-${at}`, `Column ${col + 1}, ${at === 'bottom' ? 'foot' : at}`, { col, span: 1, at }))).concat([put('wide', 'Across two columns', { col: 1, span: 2, at: 'middle' })]));
         group('quote-text', 'Words', quoteCandidates(tools.live.storyOf(articles[story]).text).map((text, i) => put('q' + i, text, { text })));
@@ -198,23 +229,28 @@ export function variantGroups(model, tools, pageId, frame = null) {
         return groups;
       }
     }
+    // Any inside page can take a section: beside its story, under another section, or on its own.
+    const addGroup = () => group('add-section', 'Add a section', sectionChoices(tools.savedSections ?? []).map((c) => ({ key: c.key, label: c.label, detail: c.detail, edit: (m) => addSection(m, tools, pageId, c.make(), { flowOf, startsAt: startsFor(m, tools) }), adds: true })), articles.length ? 'It sets itself beside the story, and the story makes room' : 'It fills the page, or shares it with the sections already here');
     if (articles.length) {
       const chained = articles.some((a) => flowOf(model, a.id).length > 1), first = articles[0], composer = template.composer;
       const base = (i) => { const { blocks, continued, scale, ...rest } = composer?.stories[i] ?? defaultSpec(); return { ...rest, ...(chained && scale ? { scale } : {}) }; };
       if (articles.length === 1) {
         const chain = flowOf(model, first.id), elsewhere = new Set(chain.filter((id) => id !== pageId).flatMap((id) => pageOf(model, id).template.slots.filter((s) => s.role === 'photo' && !s.asset).map((s) => s.photoIndex))), available = photosOf(first).map((_, i) => i).filter((i) => !elsewhere.has(i));
         group('layout', 'Layouts for this story', patternsFor(first, tools.sizeOf, { available }).map((p) => ({ key: p.key, label: p.name, current: composer?.pattern === p.key, edit: (m) => (composer ? setBlocks(m, pageId, 0, clone(p.blocks), p) : usePage(m, pageId, composePage({ live: tools.live, library: tools.library, design: m.design, pageNumber: page.pageNumber, blocks: pageBlocks(m.reservations, page.pageNumber, page.blocks), sizeOf: tools.sizeOf, pattern: p.key, name: p.name, stories: [{ article: first, spec: { ...base(0), blocks: clone(p.blocks) } }] }))) })), 'Drawn for this copy and these photos');
+        addGroup();
         if (chain[0] === pageId) group('run', 'Length', [1, 2, 3].map((n) => ({ key: n, label: n === 1 ? 'On one page' : `Over ${n} pages`, current: chain.length === n, settled: true, edit: (m) => runStory(m, tools, pageId, first.id, n) })));
       } else {
         const make = (arrangement, order, key) => ({ key: arrangement.key + key, label: arrangement.name + (key ? ', other order' : ''), current: composer?.arrangement === arrangement.key && !key, edit: (m) => usePage(m, pageId, composePage({ live: tools.live, library: tools.library, design: m.design, pageNumber: page.pageNumber, blocks: pageBlocks(m.reservations, page.pageNumber, page.blocks), sizeOf: tools.sizeOf, pattern: 'shared-' + arrangement.key, name: `${articles.length} stories · ${arrangement.name.toLowerCase()}`, arrangement: arrangement.key, stories: order.map((i) => ({ article: articles[i], spec: { ...base(i), blocks: clone(composer?.stories[i]?.blocks ?? []) } })) })) });
         const forward = articles.map((_, i) => i);
+        addGroup();
         if (!chained) group('layout', 'Arrangements', (ARRANGEMENTS[articles.length] ?? []).flatMap((a) => [make(a, forward, ''), make(a, [...forward].reverse(), '-turned')]));
       }
       for (const [design, title] of [[model.design, 'House template library'], ...['ote-2025', 'ote-2024', null].filter((d) => d !== model.design).map((d) => [d, `Library: ${d === null ? 'classic' : d.replace('ote-', 'OTE ')} style`])]) {
-        group('library-' + design, title, libraryOptions(model, tools, page, { design }).map((o) => ({ key: o.template.id, label: o.template.name, current: template.id === o.template.id, fits: o.fits, edit: (m) => usePage(m, pageId, o) })), 'Fixed layouts, photos matched to their frames');
+        group('library-' + design, title, libraryOptions(model, tools, page, { design }).map((o) => ({ key: o.template.id, label: o.template.name, current: template.id === o.template.id, fits: o.fits, edit: keep((m) => usePage(m, pageId, o)) })), 'Fixed layouts, photos matched to their frames');
       }
     } else {
       const own = tools.library.templates.filter((t) => t.kind === 'ad' || (t.kind === 'custom' && (!t.design || t.design === model.design)));
+      addGroup();
       group('pages', 'Ad and feature pages', own.map((t) => ({ key: t.id, label: t.name, current: template.id === t.id, edit: (m) => useLibraryPage(m, tools, pageId, t.id) })));
     }
   }
@@ -231,9 +267,11 @@ export function fitOptions(model, tools, pageId, articleId) {
 
 /** Try an edit: the settled model, its pages, and what changed in words. */
 /** What a choice does beyond its own page: stories that leave the issue, and pages that stop fitting. */
-function sideEffects(model, next, pages, pageId, tools) {
+function sideEffects(model, next, pages, pageId, tools, quiet) {
   const notes = [];
   for (const [id, article] of model.articles) if (flowOf(model, id).length && !flowOf(next, id).length) notes.push(`Takes “${article.title.length > 32 ? article.title.slice(0, 30) + '…' : article.title}” off the pages`);
+  const after = new Set(next.pages.flatMap((p) => sectionsOn(p).map((s) => s.section.id))), gone = quiet ? 0 : model.pages.flatMap(sectionsOn).filter((s) => !after.has(s.section.id)).length;
+  if (gone) notes.push(`Takes ${gone === 1 ? 'a section' : `${gone} sections`} off the pages`);
   const errors = (set) => set.warnings.filter((w) => w.level === 'error').length, before = new Map(layoutIssue(model, tools).map((p) => [p.page.id, errors(p)]));
   const worse = pages.filter((p) => p.page.id !== pageId && errors(p) > (before.get(p.page.id) ?? 0)).map((p) => p.pageNumber);
   if (worse.length) notes.push(`Text no longer fits on page ${worse.join(', ')}`);
@@ -245,7 +283,7 @@ export function tryVariant(model, tools, item, pageId, { sources, frameId = null
   if (error) return { error };
   let next = edited.placements !== model.placements && sources ? withArticles(edited, sources, tools) : edited;
   if (!item.settled) next = settle(next, next.pages.filter((p, i) => p !== model.pages[i] || p.id === pageId).map((p) => p.id), tools);
-  const pages = layoutIssue(next, tools), shown = pages.find((p) => p.page.id === pageId), here = consequence(next, pages, pageId, frameId, before), elsewhere = sideEffects(model, next, pages, pageId, tools);
+  const pages = layoutIssue(next, tools), shown = pages.find((p) => p.page.id === pageId), here = consequence(next, pages, pageId, frameId, before), elsewhere = sideEffects(model, next, pages, pageId, tools, item.key?.startsWith('remove:'));
   return { model: next, pages, shown, ok: here.ok && !elsewhere.broken, text: [...elsewhere.notes, ...(elsewhere.notes.length && here.text === 'Fits' ? [] : [here.text])].join(' · ') };
 }
 
@@ -261,7 +299,8 @@ export function consequence(model, pages, pageId, frameId = null, before = null)
   if (shown.frames.some((f) => f.role === 'headline' && f.overset)) { ok = false; notes.push('Headline too long'); }
   const f = frameId && shown.frames.find((x) => x.id === frameId);
   for (const p of f?.role === 'photo' ? [f] : shown.frames.filter((x) => x.role === 'photo' && x.size)) { if (p.crop > 0.12) notes.push(`${Math.round(p.crop * 100)}% cropped`); if (p.soft) notes.push(`${p.ppi} ppi`); }
-  const hard = shown.warnings.filter((w) => w.level === 'error').length;
+  if (shown.frames.some((x) => x.section && x.over != null)) notes.unshift('Section too long');
+  const hard = shown.warnings.filter((w) => w.level === 'error' && !/^“.*” still has sample wording/.test(w.text)).length;
   if (hard) ok = false;
   return { ok, text: [...new Set(notes)].slice(0, 3).join(' · ') || (before && ok ? 'Fits' : ok ? 'Fits' : 'Needs attention') };
 }

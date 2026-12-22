@@ -55,8 +55,7 @@ const ROLE_STYLE = { headline: 'OTE Headline', body: 'OTE Body', byline: 'OTE By
 /** Every named style of a template's design, after font substitution, as buildPage declares them. */
 export function pageStyles(template, library) {
   const design = template.design ? library.designs?.[template.design] ?? null : null;
-  const map = designFontMapper(design, 'portable', [], template);
-  const mapFont = (family, face) => (template.kind === 'cover' && !template.sourceCover && family === 'Salted' ? [family, face] : map(family, face));
+  const mapFont = designFontMapper(design, 'portable', [], template);
   const styles = {};
   for (const [name, [family, face, size, leading]] of Object.entries(CLASSIC)) styles[name] = { family, face, size, leading, chars: {}, para: null };
   for (const [name, def] of Object.entries(design?.styles ?? {})) {
@@ -104,3 +103,5 @@ export function swatchColour(name, design) {
   const { c = 0, m = 0, y = 0, k = 0 } = color;
   return '#' + hex((1 - c) * (1 - k)) + hex((1 - m) * (1 - k)) + hex((1 - y) * (1 - k));
 }
+/** A tint as it looks on paper: the colour thinned with white. */
+export const mixWhite = (colour, tint = 1) => (tint >= 1 ? colour : '#' + [1, 3, 5].map((i) => Math.round(255 - (255 - parseInt(colour.slice(i, i + 2), 16)) * tint).toString(16).padStart(2, '0')).join(''));

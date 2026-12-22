@@ -11,6 +11,7 @@ export type LiveFrame = {
   lines?: LiveLine[]; overset?: number; last?: boolean; first?: boolean; type?: any; photo?: LivePhoto | null; photoIndex?: number | null; path?: string | null; assetRoot?: string;
   fit?: string; focus?: { x: number; y: number }; zoom?: number; crop?: number; ppi?: number; soft?: boolean; size?: { width: number; height: number };
   stroke?: { weight: number; colour: string } | null; label?: string; structured?: boolean;
+  section?: boolean; over?: number | null; problem?: string; decor?: { rect?: [number, number, number, number]; points?: [number, number][]; colour?: string | null; stroke?: { weight: number; colour: string } | null; radius?: number; open?: boolean }[];
 };
 export type LivePhoto = { id: string; path: string; url: string; name: string; caption?: string; captionText?: string; credit?: string; rawCaption: string; rawCredit: string };
 export type LiveArticle = { id: string; title: string; body: string; author: string; photos: LivePhoto[]; spare: LivePhoto[] };
@@ -21,23 +22,24 @@ export type LiveModel = {
   design: string | null; pageBudget: number; pages: LiveSavedPage[]; placements: any[]; reservations: any[]; articles: Map<string, LiveArticle>; locked: string[];
   flows: Record<string, { pageIds: string[] }>; cover: any; overrides: any[]; info: any; notes?: string[]; unplaced?: { id: string; reason: string }[];
 };
-export type VariantItem = { key: string; label: string; detail?: string; current?: boolean; photo?: LivePhoto; settled?: boolean; group?: string; edit: (model: LiveModel) => any };
+export type VariantItem = { key: string; label: string; detail?: string; current?: boolean; photo?: LivePhoto; settled?: boolean; adds?: boolean; group?: string; edit: (model: LiveModel) => any };
 export type VariantGroup = { key: string; title: string; note?: string | null; items: VariantItem[] };
 export type Outcome = { error?: string; model?: LiveModel; pages?: LivePage[]; shown?: LivePage; ok?: boolean; text?: string };
 export type ArtManifest = { art: Record<string, { file: string; number?: { x: number; top: number; fontFamily: string; fontStyle: string; size: number } }> };
-export type LiveTools = { live: any; library: any; sizeOf: (photo: any) => { width: number; height: number } | null; photoFields: typeof designCraftPhotoFields };
-export type LiveModules = { issue: any; variants: any; type: any; engine: { live: any; library: any }; art: ArtManifest };
+export type LiveTools = { live: any; library: any; sizeOf: (photo: any) => { width: number; height: number } | null; photoFields: typeof designCraftPhotoFields; savedSections?: SavedSection[] };
+export type SavedSection = { id: string; name: string; revision: number; section: any };
+export type LiveModules = { issue: any; variants: any; sections: any; type: any; engine: { live: any; library: any }; art: ArtManifest };
 
 const BASE = "/designcraft/";
 let modules: Promise<LiveModules> | null = null;
 function loadModules() {
   modules ??= (async () => {
     const load = (name: string) => import(/* @vite-ignore */ `${location.origin}${BASE}compiler/${name}`);
-    const [{ default: markdownit }, engineModule, issue, variants, type, art] = await Promise.all([
-      import("markdown-it"), load("live-engine.js"), load("live-issue.js"), load("element-variants.js"), load("live-type.js"),
+    const [{ default: markdownit }, engineModule, issue, variants, sections, type, art] = await Promise.all([
+      import("markdown-it"), load("live-engine.js"), load("live-issue.js"), load("element-variants.js"), load("live-sections.js"), load("live-type.js"),
       fetch(`${BASE}page-art/manifest.json`).then((r) => { if (!r.ok) throw new Error("Page artwork is unavailable"); return r.json(); }),
     ]);
-    return { issue, variants, type, art, engine: await engineModule.loadLiveEngine({ base: BASE, markdownit }) };
+    return { issue, variants, sections, type, art, engine: await engineModule.loadLiveEngine({ base: BASE, markdownit }) };
   })().catch((error) => { modules = null; throw error; });
   return modules;
 }
@@ -111,4 +113,28 @@ export function useOutcomes(items: VariantItem[], run: (item: VariantItem) => Ou
     return () => { cancelled = true; clearTimeout(timer); };
   }, [keys, version]);
   return state.version === version ? state.results : new Map<string, Outcome>();
+}
+
+/** Sections the paper has saved for later issues. The older designer's templates have no layout and are left out. */
+export function useSavedSections(onError: (text: string) => void) {
+  const [saved, setSaved] = useState<SavedSection[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/issue-section-templates").then((r) => (r.ok ? r.json() : { templates: [] })).then(({ templates }) => {
+      if (cancelled) return;
+      setSaved((templates ?? []).flatMap((t: any) => { try { return t.definition ? [{ id: t.id, name: t.name, revision: t.revision, section: JSON.parse(t.definition) }] : []; } catch { return []; } }));
+    }, () => {});
+    return () => { cancelled = true; };
+  }, []);
+  const save = async (name: string, section: any, fields: { label: string; multiline?: boolean }[]) => {
+    const existing = saved.find((s) => s.name.toLocaleLowerCase() === name.toLocaleLowerCase()), labels = new Map(fields.map((f) => [f.label.toLocaleLowerCase(), { label: f.label.slice(0, 80), multiline: !!f.multiline, required: false }]));
+    try {
+      const response = await fetch("/api/issue-section-templates", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: existing?.id ?? crypto.randomUUID(), name, revision: existing?.revision ?? 0, fields: [...labels.values()].slice(0, 12), definition: JSON.stringify(section) }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      setSaved((list) => [...list.filter((s) => s.id !== result.template.id), { id: result.template.id, name: result.template.name, revision: result.template.revision, section }]);
+      return true;
+    } catch (error) { onError(error instanceof Error && error.message ? error.message : "The section was not saved."); return false; }
+  };
+  return { saved, save };
 }

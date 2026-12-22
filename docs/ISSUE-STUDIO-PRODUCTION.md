@@ -64,7 +64,8 @@ Stored files referenced by live layouts or immutable snapshots cannot be deleted
 | Set the page budget, assign stories, choose photos, edit print captions and photo credits | Publications → Issue Studio | The issue plan and its saved revisions. Editorial source copy stays in the article record. |
 | Reserve the back page, a vertical half-page, a quarter-page or a custom area | Issue Studio reservations | Page, position, size, artwork or placeholder, and the lock. A moved ad needs another composition. |
 | Change the cover image, crop focus, cover text and featured stories | DesignCraft → Cover options | The cover settings and stored artwork with the saved page recipe. Exact source-specific frame changes are retained as part of that recipe. |
-| Use Contribute or President Answers, and define reusable text inputs | DesignCraft → Reusable sections | Built-in templates ship with the application. Custom shared templates are stored on the server. Each saved placement keeps its own input values and artwork. |
+| Add President Answers, events, polls and other sections, or design one | Pages → Add a section | The words with the issue plan. A saved design is shared by every issue. |
+| Use the older fixed Contribute or President Answers blocks | DesignCraft → Reusable sections | Built-in templates ship with the application. Custom shared templates are stored on the server. Each saved placement keeps its own input values and artwork. |
 | Apply newspaper typography and flow text around photos and reservations | DesignCraft planning and composition | The selected house style, frames and reading order. The current default article body is 10 pt. The composer applies print typography when it reads the article. |
 | Download the production files | Saved history → completed DesignCraft composition | The editable DesignCraft document, PDF proof, fonts and preflight results for that exact revision. |
 | Save a DesignCraft edit centrally | Saved history → Attach edited DesignCraft document | The uploaded file is a versioned manual document linked to the source revision. Freeform edits stay in that document until an editor updates the recipe to match. |
@@ -74,9 +75,10 @@ artwork are stored separately by file path and content hash. A Git release ships
 engine and UI code, built-in recipes and scripts. It does not publish a new issue
 revision or transfer the publication files in the server's storage.
 
-Historical InDesign files and reports remain in storage. Their legacy
-download and import tools are retained for archival interoperability. Studio’s
-production controls use DesignCraft and the recorded PDF checks.
+Editors who want to finish in InDesign can download the issue from **Pages** or
+**Proofs**; see [InDesign](ISSUE-STUDIO-PAGES.md#indesign). Historical InDesign
+files and reports remain in storage. Studio’s production checks use DesignCraft
+and the recorded PDF.
 
 The March-style President portrait and cards used in Issue 4, specific cover
 frame offsets, and one-off photo orientation adjustments belong to their saved

@@ -27,4 +27,11 @@ test("section templates are shared across clients and reject stale edits", async
   await expect(backend.mutation(save, { secret, template })).rejects.toThrow(/template changed/);
   const changed = await backend.mutation(save, { secret, template: { ...stored, name: "Campus brief" } });
   expect(await backend.query(list, { secret })).toEqual([changed]);
+  // A layout made in Pages is kept when the older designer saves the same template without it.
+  const definition = JSON.stringify({ kind: "president", look: "tint", code: '{ "text": "{title}" }' });
+  const drawn = await backend.mutation(save, { secret, template: { ...changed, definition } });
+  expect(drawn.definition).toBe(definition);
+  const { definition: _omitted, ...plain } = drawn;
+  expect((await backend.mutation(save, { secret, template: { ...plain, name: "Renamed" } })).definition).toBe(definition);
+  await expect(backend.mutation(save, { secret, template: { ...changed, revision: 4, definition: "x".repeat(20001) } })).rejects.toThrow(/too long/);
 });

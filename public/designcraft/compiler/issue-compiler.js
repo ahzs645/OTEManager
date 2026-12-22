@@ -3,7 +3,7 @@
 // native_references.py) for new issues. Rebuilding protected pages against an
 // existing native base stays with the server compiler, which holds that base.
 import { composeSource, utf8Length } from './markdown-story.js';
-import { CompileError, ISSUE_SCHEMA, buildPage, compilePage, documentFonts, fontScope, usesDesigns } from './page-compiler.js';
+import { CompileError, ISSUE_SCHEMA, buildPage, compilePage, documentFonts, fontScope, scriptText, usesDesigns } from './page-compiler.js';
 import { clone, deepEqual, interchangeMetadata, readNative, sha256Hex, storyIds, textFrames, walkItems, writeNative } from './native-doc.js';
 import { fitCoverTitles } from './fit.js';
 
@@ -272,7 +272,7 @@ async function attachCoverReferences(issueBytes, featured, articles, ctx, linkTi
     const story = updated.stories[String(plan.coverStoryId)];
     insert.push({ command: 'text.select', params: { story: plan.coverStoryId, anchor: 0, focus: utf8Length(story.text) } });
     if (plan.card !== 'number') {
-      insert.push({ command: 'text.insert', params: { text: SEPARATOR + (linkTitles ? '' : plan.title), raw: true } });
+      insert.push({ command: 'text.insert', params: { text: scriptText(SEPARATOR + (linkTitles ? '' : plan.title)), raw: true } });
       insert.push({ command: 'text.select', params: { story: plan.coverStoryId, anchor: 0, focus: 0 } });
     }
     insert.push({ command: 'xref.insert', params: { anchor: plan.anchorId, format: FORMAT_NAME } });

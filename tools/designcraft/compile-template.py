@@ -212,7 +212,7 @@ def compile_page(args):
         slot_refs.append(dict(metadata, commandIndex=index))
 
     def styled_text(rect, text, style, columns=1, slot=None, article=None, rich=None):
-        index = add('frame.create', rect=rect, content='text', text=text, caret=False)
+        index = add('frame.create', rect=rect, content='text', text=text.replace('$', '$$'), caret=False)
         add('object.textFrameOptions', ids=[ref(index)], inset=0, columns=columns, gutter=page.get('gutter', 12))
         add('text.select', story=ref(index, 'story'), anchor=0, focus=len(text.encode('utf-8')))
         add('style.paragraph.apply', name=style, clearOverrides=True)
@@ -268,6 +268,8 @@ def compile_page(args):
         border = add('frame.create', rect=[30, 30, width - 30, height - 30], content='unassigned')
         add('object.stroke', ids=[ref(border)], weight=2, swatch='OTE Green')
     for slot in template['slots']:
+        if slot.get('drawn'):
+            raise ValueError('Sections need the JavaScript compiler')
         rect = slot['rect']
         if len(rect) != 4 or any(not isinstance(x, (int, float)) or not math.isfinite(x) for x in rect):
             raise ValueError(f'Invalid rectangle for {slot["id"]}')

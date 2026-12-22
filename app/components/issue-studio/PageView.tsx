@@ -4,6 +4,7 @@ import { type ArtManifest, type LiveFrame, type LivePage } from "./live-tools";
 type Rect = [number, number, number, number];
 const NAMES: Record<string, string> = { headline: "Headline", byline: "Byline", body: "Article text", caption: "Caption", photo: "Photo", ad: "Advertisement", piece: "Feature", text: "Text", folio: "Folio" };
 export function frameName(frame: LiveFrame) {
+  if (frame.section) return "Section";
   if (frame.id.startsWith("quote-")) return "Pull quote";
   if (frame.id.startsWith("cover-")) return { "cover-photo": "Cover photo", "cover-line": "Cover line", "cover-date": "Cover date", "cover-year": "Cover year", "cover-issue": "Issue number", "cover-volume": "Volume" }[frame.id] ?? "Featured story";
   if (frame.id === "open-space") return "Open space";
@@ -11,7 +12,7 @@ export function frameName(frame: LiveFrame) {
   return NAMES[frame.role] ?? "Frame";
 }
 /** Page furniture is part of the design; it is not a thing to pick. */
-export const selectable = (frame: LiveFrame) => frame.role !== "wrap" && frame.role !== "folio" && !(frame.role === "text" && !frame.id.startsWith("quote-") && !frame.id.startsWith("cover-"));
+export const selectable = (frame: LiveFrame) => !frame.slot?.sectionPhoto && frame.role !== "wrap" && frame.role !== "folio" && !(frame.role === "text" && !frame.id.startsWith("quote-") && !frame.id.startsWith("cover-"));
 
 function Photo({ frame, width, id }: { frame: LiveFrame; width: number; id: string }) {
   const [x, y, r, b] = frame.rect, w = r - x, h = b - y, pdf = frame.path?.endsWith(".pdf");
@@ -34,6 +35,14 @@ const Lines = ({ frame, greek }: { frame: LiveFrame; greek: boolean }) => greek 
   ? <path d={(frame.lines ?? []).map((l) => `M${l.x.toFixed(1)} ${(l.y - 2.6).toFixed(1)}h${Math.max(2, Math.min(l.width + l.word * 8, l.right - l.x)).toFixed(1)}`).join("")} stroke="#8d938f" strokeWidth={3.6} />
   : <>{(frame.lines ?? []).map((line, i) => <text key={i} y={line.y} style={{ whiteSpace: "pre" }}>{line.runs.map((run, k) => <tspan key={k} x={run.x} fontFamily={run.family} fontSize={run.size} fill={run.colour} {...(run.spacing ? { letterSpacing: run.spacing } : {})} {...(line.word ? { wordSpacing: line.word } : {})}>{run.text}</tspan>)}</text>)}</>;
 
+/** A section's boxes, rules and bars. They sit under its photos and words. */
+const Decor = ({ frame }: { frame: LiveFrame }) => <>{(frame.decor ?? []).map((d, i) => {
+  const paint = { fill: d.colour ?? "none", ...(d.stroke ? { stroke: d.stroke.colour, strokeWidth: d.stroke.weight } : {}) };
+  if (d.points) return d.open ? <polyline key={i} points={d.points.map((p) => p.join(",")).join(" ")} {...paint} /> : <polygon key={i} points={d.points.map((p) => p.join(",")).join(" ")} {...paint} />;
+  const [x, y, r, b] = d.rect!;
+  return <rect key={i} x={x} y={y} width={r - x} height={b - y} rx={d.radius ?? 0} {...paint} />;
+})}</>;
+
 export type PageViewProps = {
   set: LivePage; art: ArtManifest; numberFamily: (family: string, style: string) => { name: string; ascent: number }; imageWidth?: number; greek?: boolean; view?: Rect; label?: string;
   selected?: string | null; onSelect?: (frame: LiveFrame | null) => void; onPhotoDrag?: (event: PointerEvent<SVGElement>, frame: LiveFrame) => void; marks?: boolean;
@@ -51,6 +60,7 @@ export const PageView = memo(function PageView({ set, art, numberFamily, imageWi
       <rect className="live-paper" width={756} height={792} fill="#fff" />
       {layer && <image href={`/designcraft/page-art/${layer.file}`} width={756} height={792} style={{ pointerEvents: "none" }} />}
       {layer?.number && face && !template.source && <text x={layer.number.x} y={layer.number.top + face.ascent * layer.number.size} textAnchor="middle" fontFamily={face.name} fontSize={layer.number.size} fill="#fff">{set.pageNumber}</text>}
+      <g style={{ pointerEvents: "none" }}>{set.frames.filter((f) => f.decor?.length).map((f) => <Decor key={f.id} frame={f} />)}</g>
       {images.map((f, i) => <Photo key={f.id} frame={f} width={imageWidth} id={`${uid}c${i}`} />)}
       {over && <image href={`/designcraft/page-art/${over.file}`} width={756} height={792} style={{ pointerEvents: "none" }} />}
       {template.border && <rect x={30} y={30} width={696} height={732} fill="none" stroke="#2f6b3c" strokeWidth={2} />}
@@ -59,6 +69,7 @@ export const PageView = memo(function PageView({ set, art, numberFamily, imageWi
         const [x, y, r, b] = f.rect, on = selected === f.id, text = (f.text ?? f.photo?.captionText ?? f.photo?.caption ?? "").slice(0, 80), story = f.role === "body" ? `, ${set.page.articleIds.length > 1 ? `story ${(f.articleIndex ?? 0) + 1}` : ""}` : "";
         return <rect key={f.id} className={`live-hit${on ? " selected" : ""}`} data-frame={f.id} data-role={f.role} x={x - 2} y={y - 2} width={r - x + 4} height={b - y + 4} rx={2} tabIndex={0} role="button" aria-pressed={on} aria-label={`${frameName(f)}${text ? `: ${text}` : story}`} onClick={(e) => { e.stopPropagation(); onSelect(f); }} onKeyDown={(e) => press(e, f)} onPointerDown={on && f.role === "photo" && onPhotoDrag ? (e) => onPhotoDrag(e, f) : undefined} style={on && f.role === "photo" && onPhotoDrag ? { cursor: "grab", touchAction: "none" } : undefined} />;
       })}
+      {marks && set.frames.filter((f) => f.section && f.over != null).map((f) => <g key={f.id} style={{ pointerEvents: "none" }}><rect x={f.rect[2] - 62} y={f.rect[3] - 16} width={62} height={17} rx={3} fill="#c62828" /><text x={f.rect[2] - 31} y={f.rect[3] - 4} fill="#fff" fontSize={11} fontWeight={600} textAnchor="middle" fontFamily="var(--font-sans)">Too long</text></g>)}
       {marks && set.frames.filter((f) => f.role === "body" && f.last && f.overset && !set.more?.includes(f.articleId ?? "")).map((f) => <g key={f.id} style={{ pointerEvents: "none" }}><rect x={f.rect[2] - 62} y={f.rect[3] - 16} width={62} height={17} rx={3} fill="#c62828" /><text x={f.rect[2] - 31} y={f.rect[3] - 4} fill="#fff" fontSize={11} fontWeight={600} textAnchor="middle" fontFamily="var(--font-sans)">Text over</text></g>)}
     </svg>
   );

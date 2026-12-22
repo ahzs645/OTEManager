@@ -74,4 +74,4 @@ export const ARRANGEMENTS = {
   3: [{ key: 'stack', name: 'Three down the page' }, { key: 'lead-pair', name: 'A lead with two below' }, { key: 'thirds', name: 'One per column' }],
 };
 /** Default treatment of a story in a design. */
-export const defaultSpec = (style = {}) => ({ headline: {}, byline: { place: 'row', ...(style.byline ? { look: style.byline } : {}) }, ...(style.body ? { body: style.body } : {}), ...(style.caption ? { caption: style.caption } : {}), blocks: [] });
+export const defaultSpec = (style = {}) => ({ headline: { ...(style.font ? { font: style.font } : {}) }, byline: { place: 'row', ...(style.byline ? { look: style.byline } : {}) }, ...(style.body ? { body: style.body } : {}), ...(style.caption ? { caption: style.caption } : {}), blocks: [] });

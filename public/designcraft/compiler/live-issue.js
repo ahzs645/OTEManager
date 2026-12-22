@@ -5,6 +5,9 @@ import { reservationAsset, attachBlocks, contentBoxOf, pageBlocks } from './rese
 import { composePage, photoOutcome, photosOf, usableArea } from './layout-composer.js';
 import { ARRANGEMENTS, defaultSpec, patternsFor } from './layout-patterns.js';
 import { assignPhotos } from './photo-fit.js';
+import { carrySections, isSectionPage, sectionsOn } from './live-sections.js';
+import { kindOf } from './section-kinds.js';
+import { composeSections } from './layout-composer.js';
 
 const clone = (v) => structuredClone(v);
 const segment = (value) => encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
@@ -95,8 +98,8 @@ export function layoutIssue(model, tools, { paint = true } = {}) {
     const same = known?.key === key && known.articles.length === articles.length && known.articles.every((a, i) => a === articles[i]);
     if (!same) {
       const set = tools.live.layoutPage({ template: page.template, articles, issue, pageNumber: page.pageNumber, starts, sizeOf: tools.sizeOf, references: cover ? first : undefined, paint });
-      // The cover photo is an issue file; show it from the article it came from.
-      if (cover) for (const f of set.frames) if (f.role === 'photo' && f.path?.startsWith('media/')) {
+      // A cover or section photo is an issue file; show it from the article it came from.
+      for (const f of set.frames) if (f.role === 'photo' && (cover || f.slot?.sectionPhoto) && f.path?.startsWith('media/')) {
         const photo = [...model.articles.values()].flatMap((a) => a.photos).find((p) => p.path === f.path), size = photo && tools.sizeOf(photo);
         f.photo = photo ?? null;
         if (size) { f.size = size; const w = f.rect[2] - f.rect[0], h = f.rect[3] - f.rect[1]; f.ppi = Math.round(72 / (Math.max(w / size.width, h / size.height) * f.zoom)); f.soft = f.ppi < 150; }
@@ -136,7 +139,17 @@ function pageWarnings(model, page, set, starts) {
   else if (front && front.path.startsWith('media/') && !front.photo) add('error', 'The cover photo is no longer chosen for print. Choose a photo', front.id);
   if (page.template.starter) add('error', 'This page still has sample wording. Write its copy', set.frames.find((f) => f.role === 'piece')?.id);
   if (page.template.source && set.frames.some((f) => f.role === 'piece' && f.path)) add('look', 'This page uses artwork from an earlier issue. Check its date and page number', set.frames.find((f) => f.role === 'piece')?.id);
+  if (page.template.sections?.noRoom) add('error', 'A booking leaves no room for the sections on this page. Move one of them');
+  for (const { section, frameId } of sectionsOn(page)) {
+    const f = set.frames.find((x) => x.id === frameId), name = (section.content.heading || kindOf(section.kind).label).slice(0, 40);
+    if (!f) { if (!page.template.sections?.noRoom) add('error', `There is no room for the section “${name}”`); continue; }
+    if (f.problem) add('error', `The layout code of “${name}” has a mistake: ${f.problem}`, frameId, 'code');
+    else if (f.over != null || f.overset) add('error', `“${name}” is too long for its space`, frameId, 'section');
+    if (section.starter) add('error', `“${name}” still has sample wording. Write its copy`, frameId);
+    for (const p of set.frames) if (p.slot?.sectionPhoto && p.id.startsWith(frameId + '-photo-') && p.path?.startsWith('media/') && !p.photo) add('error', `A photo in “${name}” is no longer chosen for print`, frameId);
+  }
   for (const f of set.frames) {
+    if (f.section) continue;
     if (f.role === 'text' && f.overset && page.template.kind === 'cover') add('error', 'Some cover text does not fit', f.id);
     if (f.structured && f.overset) add('error', 'This text does not fit its space', f.id);
     if (f.role === 'headline' && f.overset) add('error', 'The headline does not fit its frame', f.id);
@@ -192,7 +205,12 @@ export function settle(model, touched, tools) {
     const articles = pageArticles(model, page);
     if (queue.has(page.id) && !isProtected(model, page)) {
       const blocks = pageBlocks(model.reservations, page.pageNumber, page.blocks);
-      if (page.template.composer && page.articleIds.length && articles.length === page.articleIds.length) {
+      if (isSectionPage(page)) {
+        const { list, arrangement } = page.template.sections;
+        const made = composeSections({ live: tools.live, library: tools.library, design: page.template.design ?? null, pageNumber: page.pageNumber, blocks, sharedFields: page.sharedFields, sections: list, arrangement });
+        const template = made.template ? { ...made.template, id: page.template.id } : { ...page.template, sections: { list, arrangement, noRoom: true } };
+        page = pageEntry(model, { ...page, template, blocks });
+      } else if (page.template.composer && page.articleIds.length && articles.length === page.articleIds.length) {
         const { composer } = page.template;
         const made = composePage({
           live: tools.live, library: tools.library, design: page.template.design ?? null, pageNumber: page.pageNumber, blocks, sharedFields: page.sharedFields, sizeOf: tools.sizeOf, pattern: composer.pattern, name: page.template.name, arrangement: composer.arrangement,
@@ -245,7 +263,7 @@ export function onePageOptions(ctx, article, pageNumber, { style = ctx.style, av
   out.sort((a, b) => a.score - b.score);
   // A short story that leaves a hole gets a poster headline and more open text instead of white space.
   if (out[0]?.fits && !story.flow && out[0].stories[0].freeLines > 14 && !style.body) {
-    const spec = { ...(story.spec ?? {}), headline: { max: 66, lines: 3 }, body: { size: 10.5, leading: 14, gap: 5 } };
+    const spec = { ...(story.spec ?? {}), headline: { ...(style.font ? { font: style.font } : {}), max: 66, lines: 3 }, body: { size: 10.5, leading: 14, gap: 5 } };
     const open = onePageOptions(ctx, article, pageNumber, { style: { ...style, body: spec.body }, avoid, story: { spec }, available });
     if (open[0] && open[0].stories[0].freeLines < out[0].stories[0].freeLines) out.unshift(...open.slice(0, 2));
   }
@@ -260,7 +278,7 @@ export function chainOption(ctx, article, pageNumbers, { style = ctx.style, star
   let best = null;
   const patterns = patternsFor(article, ctx.tools.sizeOf, { available: photos }).filter((p) => p.photos.length < Math.max(2, photos.length) || photos.length < 2).slice(0, wide);
   for (const pattern of patterns) for (const scale of pattern.photos.length ? [1.2, 0.95, 0.75] : [1]) {
-    const spec = specFor(style, { blocks: pattern.blocks, scale, headline: { max: 42 } }), stories = [{ article, spec, scale, more: true, start, continued: !first }], made = compose(ctx, pageNumber, stories, pattern);
+    const spec = specFor(style, { blocks: pattern.blocks, scale, headline: { ...(style.font ? { font: style.font } : {}), max: 42 } }), stories = [{ article, spec, scale, more: true, start, continued: !first }], made = compose(ctx, pageNumber, stories, pattern);
     if (!made.template || made.problems.length || !made.stories[0].end) continue;
     const next = chainOption(ctx, article, rest, { style, start: made.stories[0].end, available: photos.filter((i) => !pattern.photos.includes(i)), first: false, avoid: [pattern.key] });
     if (!next) continue;
@@ -323,9 +341,10 @@ export function coverPage(model, tools, id, { templateId, featured, photo } = {}
  * stories that cannot be placed are reported, never dropped quietly.
  * options: {style: {body, byline, caption}, spreadOut (use spare pages for longer layouts), newId, keepOrder}
  */
+const isWritten = (page) => (isSectionPage(page) ? page.template.sections.list.some((s) => !s.starter) : page.template.kind === 'custom' && !page.template.starter && page.template.slots.some((s) => s.role === 'piece' && s.fields));
 export function draftIssue(model, tools, { style = {}, spreadOut = true, newId = () => 'page-' + crypto.randomUUID(), cover = true, onProgress } = {}) {
   const ctx = draftContext(model, tools, style), notes = [], unplaced = [], old = new Map(model.pages.map((p) => [p.pageNumber, p]));
-  const kept = model.pages.filter((p) => isProtected(model, p) && p.pageNumber <= model.pageBudget), keptNumbers = new Map(kept.map((p) => [p.pageNumber, p])), keptStories = new Set(kept.filter((p) => p.template.kind !== 'cover').flatMap((p) => p.articleIds));
+  const kept = model.pages.filter((p) => (isProtected(model, p) || isWritten(p)) && p.pageNumber <= model.pageBudget), keptNumbers = new Map(kept.map((p) => [p.pageNumber, p])), keptStories = new Set(kept.filter((p) => p.template.kind !== 'cover').flatMap((p) => p.articleIds));
   const idOf = (n) => old.get(n)?.id ?? newId();
   const ids = new Map(Array.from({ length: model.pageBudget }, (_, i) => [i + 1, idOf(i + 1)]));
   const open = [], hasCover = cover && !model.reservations.some((r) => r.pageNumber === 1);
@@ -421,6 +440,10 @@ export function draftIssue(model, tools, { style = {}, spreadOut = true, newId =
   const pages = Array.from({ length: model.pageBudget }, (_, i) => i + 1).map((n) => keptNumbers.get(n) ?? made.get(n) ?? (n === 1 && hasCover ? null : openPage(model, tools, ids.get(n), n)));
   let next = { ...model, pages: pages.filter(Boolean), flows };
   if (pages[0] === null) { const c = coverPage(next, tools, ids.get(1)); next = fitCover({ ...next, pages: [c.page, ...next.pages], cover: c.cover }, tools); }
+  // Sections written beside a story stay with it. A sample nobody wrote goes with the old layout.
+  const carried = keepSections(model, next, tools, (s) => !s.starter);
+  next = carried.model;
+  if (carried.lost.length) notes.push(`${carried.lost.length === 1 ? 'A section' : `${carried.lost.length} sections`} (${carried.lost.map((s) => s.content.heading || kindOf(s.kind).label).join(', ')}) had no composed page to go to. Undo to get ${carried.lost.length === 1 ? 'it' : 'them'} back.`);
   const openNumbers = next.pages.filter((p) => p.open).map((p) => p.pageNumber);
   if (openNumbers.length) notes.push(`${openNumbers.length === 1 ? 'Page' : 'Pages'} ${openNumbers.join(', ')} ${openNumbers.length === 1 ? 'is' : 'are'} open: add an ad, a feature or another story.`);
   return { model: { ...next, notes, unplaced }, notes, unplaced };
@@ -433,6 +456,14 @@ export const editTemplate = (model, pageId, fn) => replacePage(model, pageId, (p
 /** Change one story's description on a composed page. */
 export const editSpec = (model, pageId, story, fn) => editTemplate(model, pageId, (t) => fn(t.composer.stories[story]));
 export const editPlacement = (model, articleId, fields) => ({ ...model, placements: model.placements.map((p) => (p.articleId === articleId ? { ...p, ...fields } : p)) });
+
+/** Put sections back beside their stories after a new layout, and set the pages they land on. */
+export function keepSections(before, after, tools, wanted) {
+  const { model, lost, touched } = carrySections(before, after, flowOf, wanted);
+  return { model: touched.length ? settle(model, touched, tools) : model, lost };
+}
+/** Where a continued story starts on a page: what its earlier pages have already set. */
+export const startsFor = (model, tools) => { const set = layoutIssue(model, tools); return (pageId, articleId) => { const run = flowOf(model, articleId), before = run[run.indexOf(pageId) - 1]; return set.find((p) => p.page.id === before)?.story[articleId]?.end ?? { done: true }; }; };
 
 /** Replace a page's layout. Its stories keep their runs. */
 export const usePage = (model, pageId, made) => replacePage(model, pageId, (page) => pageEntry(model, { ...page, open: undefined, template: made.template, articleIds: made.articleIds ?? page.articleIds, blocks: pageBlocks(model.reservations, page.pageNumber, page.blocks) }));
@@ -484,10 +515,10 @@ export function placeStories(model, tools, pageId, articleIds, { style = {} } = 
   const articles = articleIds.map((id) => model.articles.get(id));
   next = { ...next, pages: next.pages.map((p) => { if (!affected.includes(p) && p.id !== pageId) return p; const left = p.id === pageId ? [] : p.articleIds.filter((id) => !moved.has(id)); return left.length ? { ...p, articleIds: left } : openPage(next, tools, p.id, p.pageNumber, p); }) };
   for (const p of affected) { const now = next.pages.find((x) => x.id === p.id); if (p.id !== pageId && now.articleIds.length) { const made = bestFor(ctx, now.articleIds.map((id) => model.articles.get(id)), p.pageNumber); if (made) next = usePage(next, p.id, made); } }
-  if (!articles.length) return { model: next, error: null };
+  if (!articles.length) return { ...keepSections(model, next, tools), error: null };
   const made = bestFor(ctx, articles, page.pageNumber);
   if (!made) return { model, error: articles.length > 1 ? 'These stories do not fit on one page together.' : 'This story does not fit here.' };
-  return { model: usePage(next, pageId, made), error: null, fits: made.fits };
+  return { ...keepSections(model, usePage(next, pageId, made), tools), error: null, fits: made.fits };
 }
 const bestFor = (ctx, articles, n) => (articles.length === 1 ? onePageOptions(ctx, articles[0], n, { keepUnfit: true })[0] : sharedOptions(ctx, articles, n)[0]);
 
@@ -505,7 +536,7 @@ export function runStory(model, tools, pageId, articleId, count, { style = {} } 
   if (count > 1) flows[articleId] = { pageIds: run.map((p) => p.id) };
   let next = { ...model, flows, pages: model.pages.map((p) => (previous.includes(p.id) && !run.includes(p) ? openPage(model, tools, p.id, p.pageNumber, p) : p)) };
   run.forEach((p, k) => { next = usePage(next, p.id, pages[k]); });
-  return { model: next, error: null };
+  return { ...keepSections(model, next, tools), error: null };
 }
 
 /** Use a library page (an ad, a house feature, a custom layout) that needs no story. */

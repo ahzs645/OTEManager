@@ -34,7 +34,7 @@ const server = http.createServer((request, response) => {
     let model = I.draftIssue(I.openIssue({ state: studio, sources, info, tools }), tools).model;
     const made = {};
     for (const { page: { id }, pageNumber } of I.layoutIssue(model, tools)) for (let n = 0; n < edits; n++) {
-      const set = I.layoutIssue(model, tools).find((p) => p.page.id === id), frame = library && n === 0 ? null : pick([null, ...set.frames.filter((f) => ['headline', 'byline', 'body', 'photo', 'caption', 'quote'].includes(f.role))]);
+      const set = I.layoutIssue(model, tools).find((p) => p.page.id === id), frame = library && n === 0 ? null : pick([null, ...set.frames.filter((f) => ['headline', 'byline', 'body', 'photo', 'caption', 'quote'].includes(f.role) || f.section || (f.role === 'text' && /^(quote|cover)-/.test(f.id)))]);
       const groups = V.variantGroups(model, tools, id, frame), wanted = library && n === 0 ? groups.filter((g) => g.key.startsWith('library')) : groups;
       for (let attempt = 0; attempt < 14; attempt++) {
         const named = only && n === 0 ? groups.flatMap((g) => g.items).find((i) => i.key.includes(only)) : null, group = pick(wanted.length ? wanted : groups), item = named ?? (group && pick(group.items));

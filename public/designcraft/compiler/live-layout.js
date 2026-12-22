@@ -14,7 +14,7 @@ import { resolveCover, resolveFields } from './cover-fields.js';
 import { emphasisRanges } from './emphasis.js';
 import { structuredContent } from './structured-content.js';
 import { closePhotoText } from './photo-caption.js';
-import { faceOf, namedType, pageStyles, slotType, swatchColour } from './live-type.js';
+import { faceOf, mixWhite, namedType, pageStyles, slotType, swatchColour } from './live-type.js';
 import { PRINT_PPI, cropLoss } from './photo-fit.js';
 
 export const TIGHT_LINES = 2;
@@ -154,11 +154,19 @@ export function createLiveLayout({ pretext, markdownit, hyphenate = (t) => t, li
         continue;
       }
       let cursor = position.cursor, list = null, li = 0, firstLine = !cursor, segments = null;
+      // Keep with next: a question moves to the next column with the first lines of its answer.
+      if (!cursor && para.keepWithNext && last !== null && columns[ci + 1] && last + pending + keptDepth(paragraphs, position.p, columns[ci].x1 - columns[ci].x0) > columns[ci].y1 + EPS) { ci++; last = null; pending = 0; }
+      // Keep lines together: a paragraph never leaves one line at the foot or the head of a column.
+      let stopAt = Infinity, set = 0;
+      if (!cursor && para.keepLinesTogether && !para.keepAllLines && columns[ci] && columns[ci + 1] && !columns[ci].exclusions?.length) {
+        const col = columns[ci], n = linesFrom(p, col.x1 - col.x0 - (para.leftIndent ?? 0) - (para.rightIndent ?? 0), indent, null).length, first = last === null ? col.y0 + p.ascent : last + leading + pending, room = Math.floor((col.y1 + EPS - first) / leading) + 1, head = para.keepFirst ?? 2, tail = para.keepLast ?? 2;
+        if (room < n && last !== null && (room < Math.min(head, n) || Math.min(room, n - tail) < head)) { ci++; last = null; pending = 0; } else if (room < n && n - room < tail && n - tail >= head) stopAt = n - tail;
+      }
       for (;;) {
         const col = columns[ci];
         if (!col || count >= limit) return stop();
         const baseline = last === null ? col.y0 + p.ascent : last + leading + pending;
-        if (baseline > col.y1 + EPS) { ci++; last = null; pending = 0; segments = null; list = null; continue; }
+        if (baseline > col.y1 + EPS || set === stopAt) { stopAt = Infinity; ci++; last = null; pending = 0; segments = null; list = null; continue; }
         const left = para.leftIndent ?? 0, right = para.rightIndent ?? 0;
         let x0 = col.x0 + left, width = col.x1 - col.x0 - left - right, line;
         if (col.exclusions?.length) {
@@ -178,7 +186,7 @@ export function createLiveLayout({ pretext, markdownit, hyphenate = (t) => t, li
         if (!line) { position.p++; position.cursor = null; position.done = 0; pending = para.spaceAfter ?? 0; break; }
         const isLast = !layoutHasMore(list, li, p, width, line);
         if (paint) out.push(paintLine(p, line, { x: x0 + (firstLine ? indent : 0), width: width - (firstLine ? indent : 0), baseline, column: ci, slotId: col.slotId, isLast, align: para.align }));
-        count++;
+        count++; set++;
         cursor = line.end; firstLine = false;
         const tail = line.fragments.at(-1);
         position.cursor = cursor; position.done = tail ? endOffset(p, tail) : position.done;
@@ -188,6 +196,20 @@ export function createLiveLayout({ pretext, markdownit, hyphenate = (t) => t, li
       }
     }
     return stop();
+  }
+  /** From the line above a kept paragraph to the last line that must share its column. */
+  function keptDepth(paragraphs, from, width) {
+    let depth = 0;
+    for (let i = from; i < paragraphs.length; i++) {
+      const p = paragraphs[i], { para = {}, leading } = p.type, measure = width - (para.leftIndent ?? 0) - (para.rightIndent ?? 0), count = p.handle ? linesFrom(p, measure, para.firstLineIndent ?? 0, null).length : 1;
+      if (i > from) depth += (paragraphs[i - 1].type.para?.spaceAfter ?? 0) + (para.spaceBefore ?? 0);
+      if (!para.keepWithNext || i === paragraphs.length - 1) {
+        const head = para.keepFirst ?? 2, whole = para.keepLinesTogether && (para.keepAllLines || count < head + (para.keepLast ?? 2));
+        return depth + leading * (i === from || whole ? count : Math.min(count, Math.max(paragraphs[i - 1].type.para.keepWithNext, para.keepLinesTogether ? head : 0)));
+      }
+      depth += leading * count;
+    }
+    return depth;
   }
   const layoutHasMore = (list, li, p, width, line) => (list ? li < list.length : linesFrom(p, width, 0, line.end).length > 0);
   // Approximate characters consumed inside an item, for the overset count editors see.
@@ -251,6 +273,30 @@ export function createLiveLayout({ pretext, markdownit, hyphenate = (t) => t, li
     return { lines: count, height: Math.ceil((Math.max(...used) + face.descent * type.size) * 100) / 100, type };
   }
 
+  /** Rich text ({text, paragraphs|paras, spans} with UTF-8 ranges) as prepared paragraphs. `typeFor` gives a paragraph's type. */
+  function richParagraphs(rich, typeFor) {
+    const bytes = new TextEncoder().encode(rich.text), decode = (from, to) => new TextDecoder().decode(bytes.subarray(from, to)), list = rich.paras ?? rich.paragraphs ?? [];
+    return (list.length ? list : [{ start: 0, end: bytes.length, style: 'OTE Body' }]).map((p) => {
+      const spans = (rich.spans ?? []).filter((q) => (q.attrs || q.kind === 'link') && q.start < p.end && q.end > p.start), edges = [...new Set([p.start, p.end, ...spans.flatMap((q) => [Math.max(q.start, p.start), Math.min(q.end, p.end)])])].sort((m, n) => m - n);
+      return prepareParagraph(edges.slice(0, -1).map((from, i) => { const over = spans.filter((q) => q.start <= from && q.end >= edges[i + 1]), chars = Object.assign({}, ...over.map((q) => q.attrs ?? {})); return { text: decode(from, edges[i + 1]), ...(Object.keys(chars).length ? { chars } : {}) }; }), typeFor(p));
+    });
+  }
+  // Section text: every paragraph has a style of the section's own, or a named one.
+  const drawnTypes = (styles, sheet) => (p) => (styles[p.style] ? slotType({ role: 'body', style: styles[p.style] }, sheet) : namedType(p.style, sheet));
+  function measureRich(part, styles, template, width) {
+    const list = richParagraphs(part, drawnTypes(styles, sheetFor(template))), { used, count, lines } = flow(list, [{ slotId: '', x0: 0, x1: width - 0.4, y0: 0, y1: 1e6 }], { paint: true }), type = list.at(-1).type;
+    return { height: Math.ceil((used[0] + faceOf(type.family, type.face).descent * type.size) * 100) / 100, lines: count, widest: Math.max(0, ...lines.map((l) => l.width)) };
+  }
+  /** The least depth that holds a text in its columns. */
+  function balanceRich(part, styles, template, width) {
+    const list = richParagraphs(part, drawnTypes(styles, sheetFor(template))), n = part.columns, w = (width - gutter * (n - 1)) / n, columns = (h) => Array.from({ length: n }, (_, i) => ({ slotId: '', x0: i * (w + gutter), x1: i * (w + gutter) + w - 0.4, y0: 0, y1: h }));
+    const total = flow(list, [{ slotId: '', x0: 0, x1: w - 0.4, y0: 0, y1: 1e6 }]).used[0], fits = (h) => { const set = flow(list, columns(h)); return set.end ? null : set; };
+    let lo = total / n * 0.8, hi = total + 20;
+    for (let i = 0; i < 18 && hi - lo > 0.4; i++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }
+    const set = fits(hi), descent = Math.max(...list.map((p) => faceOf(p.type.family, p.type.face).descent * p.type.size));
+    return { height: Math.ceil((Math.max(...set.used) + descent) * 100) / 100, lines: set.count };
+  }
+
   const captionOf = (photo, part) => {
     if (part === 'credit') return photo?.credit ?? '';
     if (part === 'caption') return photo?.captionText ?? photo?.caption ?? '';
@@ -296,6 +342,17 @@ export function createLiveLayout({ pretext, markdownit, hyphenate = (t) => t, li
       else if (slot.role === 'photo' || slot.role === 'ad' || slot.role === 'piece') {
         let photo = null, path = slot.asset ?? null, index = null;
         if (!path && slot.role === 'photo' && article) { index = slot.photoIndex ?? counts[ai] ?? 0; counts[ai] = index + 1; photo = article.photos?.[index] ?? null; path = photo?.path ?? null; }
+        if (slot.drawn) {
+          const lines = [], decor = [], tinted = (name, tint = 1) => mixWhite(colour(name), tint);
+          let overset = 0;
+          for (const part of slot.drawn.parts) {
+            if (part.t !== 'text') { decor.push({ ...(part.points ? { points: part.points } : { rect: part.rect }), colour: part.fill ? tinted(part.fill, part.tint) : null, stroke: part.stroke ? { weight: part.stroke.weight, colour: colour(part.stroke.swatch) } : null, radius: part.radius ?? 0, open: part.open }); continue; }
+            const set = flow(richParagraphs(part, drawnTypes(slot.drawn.styles, sheet)), columnsOf({ id: slot.id, rect: part.rect, columns: part.columns ?? 1 }), { paint });
+            overset += set.overset; lines.push(...(set.lines ?? []));
+          }
+          frames.push({ id: slot.id, role: 'piece', rect: slot.rect, slot, text: slot.text, lines, decor, overset, over: slot.drawn.over ?? null, problem: slot.drawn.problem, count: lines.length, structured: true, section: true });
+          continue;
+        }
         const fields = slot.fields ?? {};
         let structured = null;
         if (!path && slot.role === 'piece') { try { structured = structuredContent(slot, fields, markdownit); } catch { /* shown as an empty block */ } }
@@ -306,12 +363,7 @@ export function createLiveLayout({ pretext, markdownit, hyphenate = (t) => t, li
           for (const part of parts) {
             const rect = part.whole ? slot.rect : [x + part.rect[0] * (r - x), y + part.rect[1] * (b - y), x + part.rect[2] * (r - x), y + part.rect[3] * (b - y)];
             const type = part.whole ? slotType({ ...slot, role: 'body' }, sheet) : typeof part.style === 'object' ? slotType({ role: 'body', style: part.style }, sheet) : slotType({ role: 'body', style: part.style, fontSize: part.fontSize, leading: part.leading, chars: part.chars, para: part.para }, sheet);
-            const bytes = new TextEncoder().encode(part.rich.text), decode = (from, to) => new TextDecoder().decode(bytes.subarray(from, to));
-            const runsOf = (p) => {
-              const spans = (part.rich.spans ?? []).filter((q) => q.attrs && q.start < p.end && q.end > p.start), edges = [...new Set([p.start, p.end, ...spans.flatMap((q) => [Math.max(q.start, p.start), Math.min(q.end, p.end)])])].sort((m, n) => m - n);
-              return edges.slice(0, -1).map((from, i) => { const chars = Object.assign({}, ...spans.filter((q) => q.start <= from && q.end >= edges[i + 1]).map((q) => q.attrs)); return { text: decode(from, edges[i + 1]), ...(Object.keys(chars).length ? { chars } : {}) }; });
-            };
-            const list = (part.rich.paragraphs.length ? part.rich.paragraphs : [{ start: 0, end: bytes.length, style: 'OTE Body' }]).map((p) => prepareParagraph(runsOf(p), p.style === 'OTE Body' ? type : namedType(p.style, sheet)));
+            const list = richParagraphs(part.rich, (p) => (p.style === 'OTE Body' ? type : namedType(p.style, sheet)));
             const set = flow(list, columnsOf({ id: slot.id, rect, columns: part.columns ?? 1 }), { paint });
             overset += set.overset; lines.push(...(set.lines ?? []));
           }
@@ -357,5 +409,5 @@ export function createLiveLayout({ pretext, markdownit, hyphenate = (t) => t, li
   }
 
   const clear = () => { prepared.clear(); stories.clear(); sheets.clear(); };
-  return { layoutPage, measureText, storyHeight, storyOf, sheetFor, slotType: (slot, template) => slotType(slot, sheetFor(template)), gutter, clear, colour: (name, template) => swatchColour(name, sheetFor(template).design), utf8Length };
+  return { layoutPage, measureText, measureRich, balanceRich, markdownit, storyHeight, storyOf, sheetFor, slotType: (slot, template) => slotType(slot, sheetFor(template)), gutter, clear, colour: (name, template) => swatchColour(name, sheetFor(template).design), utf8Length };
 }

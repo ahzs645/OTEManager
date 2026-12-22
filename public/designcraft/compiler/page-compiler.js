@@ -5,6 +5,8 @@
 //   @doc            the working .designcraft document
 //   @media:<name>   placed media bytes (content-addressed, as Python's Links/)
 //   @out:<name>     an export collected by the executor
+import { checkDrawn } from './sections.js';
+import { CHOICE_FONTS } from './type-choices.js';
 import { composeSource, utf8Length } from './markdown-story.js';
 import { resolveCover, resolveFields } from './cover-fields.js';
 import { IDENTITY, clone, deepEqual, interchangeMetadata, readNative, sha256Hex, textFrames, writeNative } from './native-doc.js';
@@ -63,7 +65,7 @@ export function documentFonts(fonts, fontProfile, designs = false) {
 }
 
 /** Original designs and captured source styles share the bundled substitute scope. */
-export const usesDesigns = (library) => (library?.templates ?? []).some((t) => t?.design || (t?.slots ?? []).some((slot) => slot.style?.portable || (slot.contentLayout ?? []).some((part) => part.style?.portable)));
+export const usesDesigns = (library) => (library?.templates ?? []).some((t) => t?.design || (t?.slots ?? []).some((slot) => slot.drawn || CHOICE_FONTS.has(slot.style?.fontFamily) || CHOICE_FONTS.has(slot.chars?.fontFamily) || slot.style?.portable || (slot.contentLayout ?? []).some((part) => part.style?.portable)));
 
 export async function fontScope(fonts) {
   const scope = {};
@@ -145,10 +147,15 @@ export function designFontMapper(design, fontProfile, substituteFonts = [], temp
         HELVETICA_NEUE_FACES.has(bundledFace) && !substitute.has('Helvetica Neue')) {
       return ['Helvetica Neue', bundledFace];
     }
+    // Salted is bundled too: bylines and handwritten quotes keep the face they were designed in.
+    if (fontFamily === 'Salted' && !substitute.has('Salted') && (workingHouseTemplate || template?.kind === 'cover' && !template.sourceCover)) return ['Salted', 'Regular'];
     if (!design || (fontProfile === 'original2025' && !substitute.has(fontFamily))) return [fontFamily, face];
     return design.fonts?.portable?.[`${fontFamily}|${face}`] ?? design.fonts?.portable?.[`${fontFamily}|*`] ?? [fontFamily, face];
   };
 }
+
+/** Scripts read "$2.7M" as a reference to an earlier step and "$$" as one dollar sign. Copy is never a reference. */
+export const scriptText = (text) => text.replaceAll('$', '$$$$');
 
 export async function buildPage(options) {
   const { library, issue = null, markdownit, loadMedia } = options;
@@ -210,11 +217,7 @@ export async function buildPage(options) {
   if (template.design && !family) throw new Error('Unknown template design: ' + template.design);
   // Original fonts by default; open substitutes for portable builds, or for faces a build lists
   // in substituteFonts because their licensed files are not available.
-  const mapDesignFont = designFontMapper(family, fontProfile, options.substituteFonts, template);
-  const mapFont = (name, face) =>
-    isCover && !template.sourceCover && name === 'Salted' && !options.substituteFonts?.includes(name)
-      ? [name, face]
-      : mapDesignFont(name, face);
+  const mapFont = designFontMapper(family, fontProfile, options.substituteFonts, template);
   if (isCover && issue) {
     if (template.sourceCover && !articles.length) {
       // A reconstructed source cover retains its printed teasers and page
@@ -267,7 +270,7 @@ export async function buildPage(options) {
     slotRefs.push({ ...metadata, commandIndex: index });
   };
   const styledText = (rect, text, style, columns = 1, slot = null, article = null, rich = null) => {
-    const index = add('frame.create', { rect, content: 'text', text, caret: false });
+    const index = add('frame.create', { rect, content: 'text', text: scriptText(text), caret: false });
     add('object.textFrameOptions', {
       ids: [ref(index)], inset: 0, columns, gutter: page.gutter ?? 12,
       ...(slot?.ignoreWrap ? { ignoreWrap: true } : {}),
@@ -284,7 +287,7 @@ export async function buildPage(options) {
       for (const span of rich.spans) {
         add('text.select', { story: ref(index, 'story'), anchor: span.start, focus: span.end });
         if (span.attrs) add('type.char', { attrs: span.attrs });
-        if (span.kind === 'link') add('hyperlink.create', { url: span.url });
+        if (span.kind === 'link') add('hyperlink.create', { url: scriptText(span.url) });
       }
       if (slot?.glyphFallbacks) {
         let offset = 0;
@@ -312,7 +315,7 @@ export async function buildPage(options) {
     return index;
   };
 
-  add('file.new', { width, height, pages: 1, facingPages: false, margins: page.margin ?? 36, title: template.name });
+  add('file.new', { width, height, pages: 1, facingPages: false, margins: page.margin ?? 36, title: scriptText(template.name) });
   // Load the packaged font scope BEFORE composition (Document Fonts on the CLI).
   add('file.saveAs', { path: '@doc' });
   add('file.open', { path: '@doc' });
@@ -407,6 +410,39 @@ export async function buildPage(options) {
     styles['OTE Slot ' + slot.id] = [...face, def.size, def.leading ?? def.size * 1.2, chars, def.para ?? {}];
     return customStyle({ ...slot, fontSize: undefined, leading: undefined }, 'OTE Slot ' + slot.id);
   };
+  // A section (sections.js): boxes, rules and live text frames, with paragraph styles named for what they set.
+  const sectionStyles = new Map();
+  const sectionStyle = (role, def) => {
+    const key = role.replace(/ \d+$/, '') + pythonJson(def);
+    if (sectionStyles.has(key)) return sectionStyles.get(key);
+    const label = 'OTE Section ' + ({ lead: 'Question', body: 'Text', meta: 'Detail', value: 'Figure', small: 'Small Print' }[role.replace(/ \d+$/, '')] ?? titleCase(role.replace(/ \d+$/, '')));
+    let name = label;
+    for (let n = 2; styles[name]; n++) name = `${label} ${n}`;
+    const [fontFamily, fontStyle] = mapFont(def.fontFamily, def.fontStyle);
+    if (!(def.size >= 4 && def.size <= 200 && def.leading >= 4 && def.leading <= 260)) throw new Error('Typography values exceed supported bounds');
+    styles[name] = [fontFamily, fontStyle, def.size, def.leading, def.chars, def.para];
+    add('style.paragraph.create', { name, para: { spaceAfter: 0, hyphenate: false, ...def.para }, chars: { fontFamily, fontStyle, size: def.size, leading: { kind: 'points', value: def.leading }, ...def.chars } });
+    sectionStyles.set(key, name);
+    return name;
+  };
+  const drawSection = (slot) => {
+    const { styles: roles, parts } = checkDrawn(slot, width, height);
+    let shapes = 0, texts = 0;
+    for (const part of parts) {
+      const part4 = { id: `${slot.id}-${part.t === 'text' ? 'text-' + ++texts : 'shape-' + ++shapes}`, role: part.t === 'text' ? 'piece-text' : 'piece-shape', blockId: slot.id };
+      if (part.t === 'text') {
+        const names = Object.fromEntries([...new Set(part.paras.map((p) => p.style))].map((role) => [role, roles[role] ? sectionStyle(role, roles[role]) : role]));
+        styledText(part.rect, part.text, names[part.paras[0].style], part.columns ?? 1, part4, null, { text: part.text, paragraphs: part.paras.map((p) => ({ ...p, style: names[p.style] })), spans: part.spans ?? [] });
+        continue;
+      }
+      const index = part.t === 'shape' ? add('path.create', { anchors: part.points.map((p) => ({ p })), closed: !part.open }) : add('frame.create', { rect: part.rect, content: 'unassigned' });
+      add('object.fill', { ids: [ref(index)], swatch: part.fill ?? '[None]', ...(part.fill && part.tint !== undefined ? { tint: part.tint } : {}) });
+      add('object.stroke', { ids: [ref(index)], weight: part.stroke?.weight ?? 0, ...(part.stroke ? { swatch: part.stroke.swatch } : {}) });
+      if (part.radius) add('object.cornerOptions', { ids: [ref(index)], shape: 'rounded', size: part.radius });
+      labelFrame(index, part4, null);
+    }
+    structuredBlocks.push({ slotId: slot.id, type: 'section', layout: slot.drawn.layout, fields: parts.filter((p) => p.t === 'text').map((p, i) => ({ field: 'text-' + (i + 1), source: p.text, text: p.text })), separateFields: true });
+  };
   for (const slot of template.slots) {
     const rect = slot.rect;
     if (rect.length !== 4 || rect.some((x) => !isNumber(x))) throw new Error(`Invalid rectangle for ${slot.id}`);
@@ -464,6 +500,8 @@ export async function buildPage(options) {
       add('object.fill', { ids: [ref(index)], swatch: '[None]' });
       add('object.stroke', { ids: [ref(index)], weight: 0 });
       labelFrame(index, slot, null);
+    } else if (role === 'piece' && slot.drawn) {
+      drawSection(slot);
     } else if (['photo', 'ad', 'piece'].includes(role)) {
       if (isCover && slot.id.startsWith('cover-card-') && slot.text === '' && !slot.fields) continue;
       let mediaRecord = null, root = issue ? 'issue' : 'library';

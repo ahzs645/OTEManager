@@ -11,6 +11,8 @@
 import { attachBlocks, contentBoxOf } from './reservations.js';
 import { TIGHT_LINES } from './live-layout.js';
 import { cropLoss } from './photo-fit.js';
+import { sectionSlots, solveSection } from './sections.js';
+import { bodyFontChars, fontChars, fontChoice } from './type-choices.js';
 
 export const COMPOSER_VERSION = 1;
 const SCALE = [0.7, 1.32], BLOCK_GAP = 9, TEXT_GAP = 5, STORY_GAP = 18, MIN_LINES = 3, COLUMN = 211;
@@ -38,7 +40,14 @@ export const BYLINE_LOOKS = [
   { key: 'house', label: 'House byline' }, { key: 'caps', label: 'BY NAME, bold capitals' }, { key: 'caps-green', label: 'BY NAME in green' },
   { key: 'plain', label: 'Name in bold' }, { key: 'italic', label: 'Serif italic' }, { key: 'words', label: '“Words by …”' },
 ];
-export function bylineSlot(look, design) {
+/** A byline's style. A chosen font keeps the look's prefix, capitals and colour. */
+export function bylineSlot(look, design, font) {
+  const base = bylineLook(look, design), face = fontChoice(font);
+  if (!face) return base;
+  const size = face.family === 'Salted' || face.family === 'Caveat Brush' ? 13 : 10, own = base.style ?? { chars: { fill: ink(design) }, para: { hyphenate: false } };
+  return { ...base, style: { ...own, fontFamily: face.family, fontStyle: face.face, size, leading: size + 2 } };
+}
+function bylineLook(look, design) {
   const caps = { fontFamily: sans(design), fontStyle: 'Bold', size: 9, leading: 11, chars: { capitalization: 'allCaps' }, para: { hyphenate: false } };
   if (look === 'caps') return { style: caps, bylinePrefix: 'By ' };
   if (look === 'caps-green') return { style: { ...caps, chars: { ...caps.chars, fill: ink(design) } }, bylinePrefix: 'By ' };
@@ -69,11 +78,11 @@ export const photosOf = (article) => (article?.photos ?? []).map((photo, index) 
 const aspectOf = (size) => (size?.width > 0 && size?.height > 0 ? size.width / size.height : 1.4);
 
 /** Largest headline that sits well over a measure: one strong line for a short title, two for most. */
-export function autoHeadline(live, template, title, width, { max = 42, lines = 2 } = {}) {
+export function autoHeadline(live, template, title, width, { max = 42, lines = 2, chars } = {}) {
   const sizes = [66, 54, 46, 42, 38, 34, 32, 30, 28, 26, 24, 22, 20, 18].filter((s) => s <= max && s <= width / 8.5);
   for (const allowed of [lines, 3, 4]) for (const size of sizes) {
     if (allowed > 2 && size > 34) continue;
-    const measured = live.measureText({ role: 'headline', fontSize: size, leading: headlineLeading(size) }, title, template, width);
+    const measured = live.measureText({ role: 'headline', fontSize: size, leading: headlineLeading(size), ...(chars ? { chars } : {}) }, title, template, width);
     if (measured.lines <= allowed) return { size, leading: headlineLeading(size), lines: measured.lines };
   }
   return { size: 18, leading: headlineLeading(18), lines: 4 };
@@ -129,8 +138,8 @@ function drawStory(ctx, box, obstacles, story, si, scale) {
   let headBottom = null;
   if (head && !story.continued) {
     const list = span(0, spec.headlineSpan ?? count), x = list[0].x0, right = list.at(-1).x1, top = startOf(list);
-    const size = head.size ?? autoHeadline(live, template, article.title, right - x, { max: head.max ?? ctx.headlineMax, lines: head.lines ?? 2 }).size, leading = head.leading ?? headlineLeading(size);
-    const chars = { ...(head.caps ? { capitalization: 'allCaps' } : {}), ...(head.fill ? { fill: head.fill } : {}), ...(head.tracking ? { tracking: head.tracking } : {}) };
+    const face = fontChars(head.font), chars = { ...face, ...(head.caps ? { capitalization: 'allCaps' } : {}), ...(head.fill ? { fill: head.fill } : {}), ...(head.tracking ? { tracking: head.tracking } : {}) };
+    const size = head.size ?? autoHeadline(live, template, article.title, right - x, { max: head.max ?? ctx.headlineMax * (fontChoice(head.font)?.scale > 1 ? 1.15 : 1), lines: head.lines ?? 2, ...(head.font ? { chars: face } : {}) }).size, leading = head.leading ?? headlineLeading(size);
     const para = { hyphenate: false, ...(head.align ? { align: head.align } : {}) };
     const slot = { id: `headline-${n}`, role: 'headline', fontSize: size, leading, para, ...(Object.keys(chars).length ? { chars } : {}), ...(head.emphasis ? { emphasis: head.emphasis } : {}) };
     const { height } = measure(slot, article.title, right - x);
@@ -139,7 +148,7 @@ function drawStory(ctx, box, obstacles, story, si, scale) {
     take(list, top - 1, headBottom + TEXT_GAP);
   }
   if (spec.byline?.place !== 'none' && !story.continued) {
-    const look = bylineSlot(spec.byline?.look, design), slot = { id: `byline-${n}`, role: 'byline', ...look }, text = (look.bylinePrefix ?? '') + (article.author || 'Author not provided');
+    const look = bylineSlot(spec.byline?.look, design, spec.byline?.font), slot = { id: `byline-${n}`, role: 'byline', ...look }, text = (look.bylinePrefix ?? '') + (article.author || 'Author not provided');
     const list = spec.byline?.place === 'column' ? span(0, 1) : span(0, spec.headlineSpan ?? count), x = list[0].x0, right = list.at(-1).x1, top = startOf(list);
     const { height } = measure(slot, text, right - x);
     if (spec.headline?.align === 'center' && spec.byline?.place !== 'column') { slot.style = slot.style ? { ...slot.style, para: { ...slot.style.para, align: 'center' } } : { ...houseByline(ctx), para: { align: 'center', hyphenate: false } }; }
@@ -186,10 +195,17 @@ function drawStory(ctx, box, obstacles, story, si, scale) {
     take(list, block.at === 'top' ? top - 1 : top - BLOCK_GAP, block.at === 'bottom' || !block.at ? end0 + 1 : top + height + BLOCK_GAP - 1);
     return true;
   };
-  const blocks = (spec.blocks ?? []).filter((b) => (b.kind === 'quote' ? b.text?.trim() : (b.photos ?? [b.photo]).every((i) => photos[i])));
+  const blocks = (spec.blocks ?? []).filter((b) => (b.kind === 'section' ? b.section : b.kind === 'quote' ? b.text?.trim() : (b.photos ?? [b.photo]).every((i) => photos[i])));
   for (const at of ['top', 'bottom', 'middle']) for (const [bi, block] of blocks.entries()) {
     if ((block.at ?? 'bottom') !== at) continue;
-    if (block.kind === 'quote') {
+    if (block.kind === 'section') {
+      // A section sets itself at the width of its columns; the story runs round whatever depth it takes.
+      const list = span(block.col, block.span), x0 = list[0].x0, wide = list.at(-1).x1 - x0, room = endOf(list) - startOf(list);
+      if (!(room > 30)) { problems.push('No room for a section'); continue; }
+      const made = solveSection({ live, library: ctx.library, design, template, markdownit: live.markdownit }, block.section, wide, { height: room }), height = Math.min(room, made.height);
+      if (!made.ok) problems.push('A section does not fit');
+      place(list, height, block, (x, top, right) => { for (const slot of sectionSlots(made, [x, top, right, top + height], `section-${n}-${bi + 1}`, block.section)) slots.push(slot); });
+    } else if (block.kind === 'quote') {
       const list = span(block.col, block.span), width = list.at(-1).x1 - list[0].x0, slot = quoteSlot(block, design, `quote-${n}-${bi + 1}`), inset = 6;
       const { height } = measure(slot, block.text, width - inset * 2);
       place(list, height + inset * 2, block, (x, top, right) => add({ ...slot, text: block.text, rect: [x + inset, top + inset, right - inset, top + inset + height] }));
@@ -249,11 +265,13 @@ const houseByline = (ctx) => { const def = ctx.library.designs?.[ctx.design]?.st
 export function bodyOf(spec) {
   const b = spec.body;
   if (!b) return {};
-  return { fontSize: b.size ?? 10, leading: b.leading ?? 12, para: { spaceAfter: b.gap ?? 4, hyphenate: b.hyphenate !== false, ...(b.indent ? { firstLineIndent: b.indent } : {}), ...(b.align ? { align: b.align } : {}) } };
+  const chars = bodyFontChars(b.font);
+  return { fontSize: b.size ?? 10, leading: b.leading ?? 12, ...(b.font ? { chars } : {}), para: { spaceAfter: b.gap ?? 4, hyphenate: b.hyphenate !== false, ...(b.indent ? { firstLineIndent: b.indent } : {}), ...(b.align ? { align: b.align } : {}) } };
 }
 function quoteSlot(block, design, id) {
   const look = block.look ?? 'serif', size = block.size ?? 17, fill = block.fill ?? ink(design);
-  const style = look === 'hand' && design ? { fontFamily: 'Salted', fontStyle: 'Regular', size: size + 3, leading: round((size + 3) * 1.1) }
+  const own = fontChoice(block.font);
+  const style = own ? { fontFamily: own.family, fontStyle: own.face, size: round(size * (own.scale ?? 1)), leading: round(size * (own.scale ?? 1) * 1.18) } : look === 'hand' && design ? { fontFamily: 'Salted', fontStyle: 'Regular', size: size + 3, leading: round((size + 3) * 1.1) }
     : look === 'headline' && design ? { fontFamily: 'Decalotype', fontStyle: 'Black', size, leading: round(size * 1.15) }
       : look === 'sans' ? { fontFamily: sans(design), fontStyle: design ? 'Medium Italic' : 'Bold', size: size - 1.5, leading: round(size * 1.3) }
         : { fontFamily: 'Source Serif 4', fontStyle: 'Italic', size, leading: round(size * 1.25) };
@@ -277,7 +295,7 @@ function solveStory(ctx, box, obstacles, story, si, { range = SCALE } = {}) {
     const f = fit[story.article.id] ?? { overset: Infinity, freeLines: 0, capacity: 0, lines: 0, end: { p: 0 } };
     return { ...drawn, scale, fit: f, fits: !drawn.problems.length && f.overset === 0 && f.freeLines >= Math.min(ctx.reserve, Math.ceil(f.capacity / 40)) };
   };
-  const flexible = (story.spec.blocks ?? []).some((b) => b.kind !== 'quote' && !b.locked);
+  const flexible = (story.spec.blocks ?? []).some((b) => !['quote', 'section'].includes(b.kind) && !b.locked);
   if (!flexible || story.more) { const only = at(story.scale ?? 1); return { ...only, evaluations }; }
   let [lo, hi] = range;
   let best = at(hi);
@@ -344,7 +362,7 @@ export function composePage(options) {
     }
   }
   const slots = solved.flatMap((s) => s.slots), template = {
-    ...base, id: `${design ?? 'classic'}-live-${options.pattern ?? 'page'}`, name: options.name ?? 'Live page', photoCount: slots.filter((s) => s.role === 'photo').length,
+    ...base, id: `${design ?? 'classic'}-live-${options.pattern ?? 'page'}`, name: options.name ?? 'Live page', photoCount: slots.filter((s) => s.role === 'photo' && !s.asset).length,
     slots: [...slots, ...furniture(library, design)],
     composer: {
       version: COMPOSER_VERSION, pattern: options.pattern ?? 'custom', ...(stories.length > 1 ? { arrangement } : {}),
@@ -370,4 +388,56 @@ export function photoOutcome(template, articles, sizeOf) {
     const w = slot.rect[2] - slot.rect[0], h = slot.rect[3] - slot.rect[1], aspect = size.width / size.height;
     return { slotId: slot.id, photoId: photo.id, crop: slot.fit === 'contain' ? 0 : round(cropLoss(aspect, w / h)), ppi: Math.round(72 / Math.max(w / size.width, h / size.height) / (slot.zoom ?? 1)), area: w * h };
   }).filter(Boolean);
+}
+
+// ---- pages of sections -----------------------------------------------------------------------------
+
+export const SECTION_PAGES = {
+  1: [{ key: 'stack', name: 'The whole page' }],
+  2: [{ key: 'stack', name: 'One above the other' }, { key: 'halves', name: 'Side by side' }, { key: 'two-one', name: 'Two columns and one' }, { key: 'one-two', name: 'One column and two' }],
+  3: [{ key: 'stack', name: 'Down the page' }, { key: 'halves', name: 'Two columns' }, { key: 'two-one', name: 'Two columns and one' }, { key: 'one-two', name: 'One column and two' }, { key: 'lead', name: 'The first across, the rest below' }, { key: 'thirds', name: 'Three columns' }],
+};
+export const sectionPagesFor = (n) => SECTION_PAGES[Math.min(3, Math.max(1, n))];
+/** The largest clear rectangle beside, above or below the bookings. */
+function clearArea(box, obstacles) {
+  if (!obstacles.length) return box;
+  const [x, y, r, b] = box, g = BLOCK_GAP + 2, options = [[x, y, r, Math.min(...obstacles.map((o) => o[1])) - g], [x, Math.max(...obstacles.map((o) => o[3])) + g, r, b], [x, y, Math.min(...obstacles.map((o) => o[0])) - g, b], [Math.max(...obstacles.map((o) => o[2])) + g, y, r, b]].filter((o) => o[2] - o[0] > 90 && o[3] - o[1] > 90);
+  return options.sort((m, n) => (n[2] - n[0]) * (n[3] - n[1]) - (m[2] - m[0]) * (m[3] - m[1]))[0] ?? box;
+}
+
+/**
+ * A page made only of sections. Each takes the depth its words need at its width; what is left is
+ * shared out as larger type and more air. Returns {template, fits, sections: [{ok, need, height, layout}]}.
+ */
+export function composeSections({ live, library, design = null, pageNumber = 2, blocks = [], sharedFields = {}, sections, arrangement = 'stack', name }) {
+  const base = { id: `${design ?? 'classic'}-live-sections`, name: name ?? (sections.length === 1 ? sections[0].content.heading || 'Section' : `${sections.length} sections`), kind: 'custom', storyCount: 0, photoCount: 0, ...(design ? { design, art: 'interior' } : {}), slots: [], bodyFlows: {} };
+  const area = usableArea(contentBoxOf(base, library), blocks), ctx = { live, library, design, template: base, markdownit: live.markdownit };
+  if (!area.usable) return { template: null, fits: false, sections: [] };
+  const box = clearArea(area.box, area.obstacles), [x, , r, b] = box, y = box[1] + 6, wide = r - x, results = [], slots = [], gap = STORY_GAP;
+  const down = (list, x0, x1, top, bottom) => {
+    if (!list.length) return;
+    const width = x1 - x0, room = bottom - top - gap * (list.length - 1), needs = list.map((i) => solveSection(ctx, sections[i], width, { height: room }).height), total = needs.reduce((m, n) => m + n, 0);
+    let at = top, spare = 0;
+    list.forEach((i, k) => {
+      const share = Math.max(30, room * needs[k] / total + spare), made = solveSection(ctx, sections[i], width, { height: share, page: true }), height = Math.min(share, made.height);
+      spare = share - height;
+      results[i] = { ...made, height };
+      slots.push(...sectionSlots(made, [x0, at, x1, at + height], `section-${i + 1}`, sections[i]));
+      at += height + gap;
+    });
+  };
+  const all = sections.map((_, i) => i), third = (wide - gap * 2) / 3;
+  const columns = { halves: [[x, x + (wide - gap) / 2], [x + (wide + gap) / 2, r]], 'two-one': [[x, x + third * 2 + gap], [r - third, r]], 'one-two': [[x, x + third], [x + third + gap, r]], thirds: [0, 1, 2].map((i) => [x + i * (third + gap), x + i * (third + gap) + third]) }[arrangement];
+  if (arrangement === 'lead' && sections.length > 2) {
+    const lead = solveSection(ctx, sections[0], wide, { height: (b - y) * 0.55 }), foot = y + Math.min(lead.height, (b - y) * 0.55), cut = 1 + Math.ceil((sections.length - 1) / 2);
+    down([0], x, r, y, foot + 1); down(all.slice(1, cut), x, x + (wide - gap) / 2, foot + gap, b); down(all.slice(cut), x + (wide + gap) / 2, r, foot + gap, b);
+  } else if (columns && sections.length > 1) {
+    // Sections keep their order and go to the column with the most room left.
+    const lists = columns.map(() => []), depth = columns.map(() => 0);
+    for (const i of all) { const c = i < columns.length ? i : depth.indexOf(Math.min(...depth)); lists[c].push(i); depth[c] += solveSection(ctx, sections[i], columns[c][1] - columns[c][0], { height: b - y }).height; }
+    lists.forEach((list, c) => down(list, columns[c][0], columns[c][1], y, b));
+  } else down(all, x, r, y, b);
+  const template = { ...base, slots: [...slots, ...furniture(library, design)], sections: { arrangement, list: structuredClone(sections) } };
+  attachBlocks(template, blocks, sharedFields, library);
+  return { template, fits: results.every((s) => s.ok), sections: results };
 }

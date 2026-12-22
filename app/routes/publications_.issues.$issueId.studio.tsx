@@ -162,7 +162,8 @@ function IssueStudio() {
 }
 
 const fileHref = (path: string) => `/api/files/${path.split("/").map(encodeURIComponent).join("/")}`;
-const KEY_FILES = new Set(["proof.pdf", "issue.designcraft"]);
+const KEY_FILES = new Set(["proof.pdf", "issue.designcraft", "issue.idml"]);
+const inDesignHref = (issueId: string, jobId: string) => `/api/issue-studio/${encodeURIComponent(issueId)}/indesign-package?job=${encodeURIComponent(jobId)}`;
 function JobFiles({ artifacts }: { artifacts: Array<{ name: string; path: string }> }) {
   return artifacts.map((artifact) => (
     <a key={artifact.path} href={fileHref(artifact.path)} download={artifact.name}>
@@ -170,7 +171,9 @@ function JobFiles({ artifacts }: { artifacts: Array<{ name: string; path: string
         ? "Download DesignCraft document"
         : artifact.name === "proof.pdf"
           ? "Download PDF proof"
-          : artifact.name}
+          : artifact.name === "issue.idml"
+            ? "InDesign file only (IDML)"
+            : artifact.name}
     </a>
   ));
 }
@@ -357,13 +360,24 @@ export function IssueStudioEditor({
     }
   }
 
-  async function composeSavedRevision() {
+  /** An InDesign package of the pages as they are now: composed first when the saved proof is older. */
+  async function downloadForInDesign() {
+    const jobId = !dirty && proofJob && proofPath ? proofJob.id : (await composeSavedRevision())?.id;
+    if (!jobId) return;
+    const link = document.createElement("a");
+    link.href = inDesignHref(issueId, jobId);
+    link.download = "";
+    link.click();
+    setNotice("The InDesign package is downloading. Extract it, open issue.idml in InDesign and save a copy as INDD.");
+  }
+
+  async function composeSavedRevision(): Promise<CompositionJob | null> {
     if (printProfile && printProfile.size > 512 * 1024) {
       setNotice("Print profile must be 512 KB or smaller.");
-      return;
+      return null;
     }
     const saved = dirty ? await save() : view;
-    if (!saved?.plan) return;
+    if (!saved?.plan) return null;
     setBusy(true);
     setComposing(true);
     setNotice("Composing the saved revision with DesignCraft…");
@@ -408,8 +422,10 @@ export function IssueStudioEditor({
       const next = await ensureIssueStudio({ data: { issueId } });
       setView(next);
       setState(copyState(next.state));
+      return ["completed", "succeeded"].includes(result.job.status) ? result.job : null;
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Composition failed");
+      return null;
     } finally {
       setBusy(false);
       setComposing(false);
@@ -677,9 +693,8 @@ export function IssueStudioEditor({
       .filter((job) => job.id !== lastJob?.id),
   ];
 
-  const proofFile = activeJobs
-    .find((job) => job.kind !== "native-fork" && ["completed", "succeeded"].includes(job.status))
-    ?.artifacts?.find((a) => a.name === "proof.pdf");
+  const proofJob = activeJobs.find((job) => job.kind !== "native-fork" && ["completed", "succeeded"].includes(job.status));
+  const proofFile = proofJob?.artifacts?.find((a) => a.name === "proof.pdf");
   const proofPath = proofFile && view.releaseReadiness.level === "DesignCraft checked" ? fileHref(proofFile.path) : null;
 
   return (
@@ -845,6 +860,7 @@ export function IssueStudioEditor({
             onCheck={() => void composeSavedRevision()}
             onSave={() => void save()}
             proof={proofPath}
+            onInDesign={() => void downloadForInDesign()}
             onAddStories={() => setTab("plan")}
           />
         </div>
@@ -1463,11 +1479,16 @@ export function IssueStudioEditor({
                 )}
                 {job.artifacts && (
                   <>
+                    {["completed", "succeeded"].includes(job.status) && job.artifacts.some((a) => a.name === "issue.idml") && job.artifacts.some((a) => a.name === "document-fonts.zip") && (
+                      <a href={inDesignHref(issueId, job.id)} download>
+                        Download for InDesign, with fonts and pictures
+                      </a>
+                    )}
                     <JobFiles artifacts={job.artifacts.filter((a) => KEY_FILES.has(a.name))} />
-                    {job.artifacts.some((a) => !KEY_FILES.has(a.name) && a.name !== "issue.idml") && (
+                    {job.artifacts.some((a) => !KEY_FILES.has(a.name)) && (
                       <details>
                         <summary>Working files and reports</summary>
-                        <JobFiles artifacts={job.artifacts.filter((a) => !KEY_FILES.has(a.name) && a.name !== "issue.idml")} />
+                        <JobFiles artifacts={job.artifacts.filter((a) => !KEY_FILES.has(a.name))} />
                       </details>
                     )}
                   </>

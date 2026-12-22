@@ -282,6 +282,8 @@ export default defineSchema({
     name: v.string(),
     fields: v.array(v.object({ label: v.string(), multiline: v.boolean(), required: v.boolean() })),
     revision: v.number(),
+    /** A saved Pages section: its kind, layout code, look and type as JSON. */
+    definition: v.optional(v.string()),
   }).index("by_legacy_id", ["id"]),
   volumes: defineTable({
     id: v.string(),
