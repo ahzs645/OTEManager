@@ -1,6 +1,11 @@
-# Pretext 0.0.9 (vendored)
+# Pretext 1.0.0 (vendored)
 
-`@chenglou/pretext` 0.0.9 (MIT, https://github.com/chenglou/pretext), the unmodified `dist/` ES modules
-from the npm tarball (sha256 `6111c6d7742d39af50237dbe9affc88d2a7f0149c250c3638e60b337c7f873a6`). The planner uses it to measure headlines with the
-browser's font engine for the live headline-band preview (`../../pretext-fit.js`); the DesignCraft engine
-still verifies every layout before export.
+`@chenglou/pretext` 1.0.0 (MIT, https://github.com/chenglou/pretext): the `dist/` ES modules from the
+npm tarball (sha256 `f1d9ac427846d40d3500854f4ff935272abe657d898e70ec75077065633c060a`).
+
+Two places use it, always with the same open fonts a portable DesignCraft build embeds:
+
+- `../../pretext-fit.js` measures headlines for the classic planner's live headline bands.
+- `../../compiler/live-layout.js` sets whole pages (body copy, columns, continuations) for the Live pages view.
+
+Pretext results are a preview. The DesignCraft engine still verifies every layout before export.

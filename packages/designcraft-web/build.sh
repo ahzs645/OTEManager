@@ -2,8 +2,8 @@
 # Rebuild OTE's editor from a pinned checkout and package it for offline use.
 set -euo pipefail
 ote_root="$(cd "$(dirname "$0")/../.." && pwd)"
-revision=31e26977dfc5d2bc3e35380386a37ff9727662bf
-fonts_revision=b076417b5880bd4154bd22f00695b1d28c6bea83
+revision=e5000ffe675b4e0fc1b992e2ae81367c9e4034f3
+fonts_revision=0a3de2629c4138c3afc0edba320e4cd3748d5300
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 

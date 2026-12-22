@@ -15,11 +15,13 @@ import {
   archiveNativeFork,
 } from "~/lib/issue-studio";
 import { getArticles } from "~/lib/queries";
-import { updateArticleIssue } from "~/lib/mutations";
+import { updateArticleContent, updateArticleIssue } from "~/lib/mutations";
 import { PageBack } from "~/components/PageHeading";
+import { LivePages } from "~/components/issue-studio/LivePages";
 import { ProductionGuide } from "~/components/issue-studio/ProductionGuide";
 import {
   mergePlannerRecipe,
+  unlockedState,
   reconcileDepartedStories,
 } from "../components/issue-studio/state";
 import { DesignCraftWorkspace } from "./utilities.designcraft";
@@ -188,6 +190,7 @@ export function IssueStudioEditor({
   const [selectedPage, setSelectedPage] = useState(1);
   const [session, setSession] = useState(0);
   const [designerExpanded, setDesignerOpen] = useState(false);
+  const [tab, setTab] = useState<"pages" | "plan">("pages");
   const designerOpen = coverOnly || designerExpanded;
   const [allowedPageDraft, setAllowedPageDraft] = useState("");
   const [pageRuleError, setPageRuleError] = useState("");
@@ -268,10 +271,21 @@ export function IssueStudioEditor({
       const savingState = snapshot.current
         ? mergePlannerRecipe(state, await snapshot.current())
         : state;
+      const unlocked = unlockedState(view.state, savingState);
+      const base = unlocked
+        ? await saveIssueStudio({
+            data: {
+              issueId,
+              expectedRevision: view.plan?.revision ?? 0,
+              state: unlocked,
+            },
+          })
+        : view;
+      if (unlocked) setView(base);
       const next = await saveIssueStudio({
         data: {
           issueId,
-          expectedRevision: view.plan?.revision ?? 0,
+          expectedRevision: base.plan?.revision ?? 0,
           state: savingState,
         },
       });
@@ -288,6 +302,40 @@ export function IssueStudioEditor({
           : "The issue could not be saved. Your changes remain here.",
       );
       return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Save an article's text from the page view and accept that revision for this issue. */
+  async function saveArticleText(articleId: string, content: string) {
+    setBusy(true);
+    try {
+      const result = await updateArticleContent({ data: { articleId, content } });
+      if (!result.success) throw new Error(result.error);
+      const next = await ensureIssueStudio({ data: { issueId } });
+      const fresh = next.state.placements.find((p) => p.articleId === articleId);
+      setView(next);
+      change((value) => ({
+        ...value,
+        placements: value.placements.map((p) =>
+          p.articleId === articleId && fresh
+            ? {
+                ...p,
+                sourceRevision: fresh.currentSourceRevision,
+                currentSourceRevision: fresh.currentSourceRevision,
+                stale: false,
+              }
+            : p,
+        ),
+      }));
+      setNotice("Article text saved. Save the issue to keep it on these pages.");
+      return true;
+    } catch (error) {
+      setNotice(
+        error instanceof Error ? error.message : "The article was not saved",
+      );
+      return false;
     } finally {
       setBusy(false);
     }
@@ -685,7 +733,7 @@ export function IssueStudioEditor({
       <div
         className="studio-summary"
         aria-label="Issue capacity"
-        hidden={coverOnly}
+        hidden={coverOnly || tab === "pages"}
       >
         <div>
           <strong>{state.pageBudget}</strong>
@@ -761,7 +809,7 @@ export function IssueStudioEditor({
           </button>
         </div>
       )}
-      {!coverOnly && <ProductionGuide />}
+      {!coverOnly && tab === "plan" && <ProductionGuide />}
       <details className="studio-release" hidden={coverOnly}>
         <summary>
           {!dirty && view.releaseReadiness.ready
@@ -779,6 +827,56 @@ export function IssueStudioEditor({
           ))}
         </ul>
       </details>
+      {!coverOnly && (
+        <div className="studio-tabs" role="tablist" aria-label="Issue Studio">
+          {(
+            [
+              ["pages", "Pages"],
+              ["plan", "Plan, sources and files"],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              role="tab"
+              id={`studio-tab-${key}`}
+              aria-selected={tab === key}
+              aria-controls={`studio-panel-${key}`}
+              onClick={() => {
+                if (key === "pages" && designerExpanded && dirty) {
+                  setNotice("Save the designer’s changes before going back to the pages.");
+                  return;
+                }
+                if (key === "pages") setDesignerOpen(false);
+                setTab(key);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {!coverOnly && tab === "pages" && (
+        <div role="tabpanel" id="studio-panel-pages" aria-labelledby="studio-tab-pages">
+          <LivePages
+            view={view}
+            state={state}
+            busy={busy}
+            dirty={dirty}
+            notice={notice}
+            onState={change}
+            onNotice={setNotice}
+            onArticleText={saveArticleText}
+            onCheck={() => void composeSavedRevision()}
+            onAddStories={() => setTab("plan")}
+          />
+        </div>
+      )}
+      <div
+        id="studio-panel-plan"
+        role={coverOnly ? undefined : "tabpanel"}
+        aria-labelledby={coverOnly ? undefined : "studio-tab-plan"}
+        hidden={!coverOnly && tab !== "plan"}
+      >
       <fieldset className="studio-grid" disabled={busy} hidden={coverOnly}>
         <aside className="studio-panel studio-articles">
           <div className="studio-panel-heading">
@@ -1436,6 +1534,7 @@ export function IssueStudioEditor({
           </>
         )}
       </section>
+      </div>
     </div>
   );
 }

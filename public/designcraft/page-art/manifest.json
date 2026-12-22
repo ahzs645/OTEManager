@@ -1,0 +1,68 @@
+{
+  "ppi": 144,
+  "art": {
+    "ote-2024-left": {
+      "file": "ote-2024-left.webp",
+      "width": 1512,
+      "height": 1584,
+      "number": {
+        "x": 46.46,
+        "top": 46.94,
+        "fontFamily": "TeX Gyre Heros",
+        "fontStyle": "Bold",
+        "size": 10.33
+      }
+    },
+    "ote-2024-right": {
+      "file": "ote-2024-right.webp",
+      "width": 1512,
+      "height": 1584,
+      "number": {
+        "x": 707.86,
+        "top": 45.94,
+        "fontFamily": "TeX Gyre Heros",
+        "fontStyle": "Bold",
+        "size": 10.33
+      }
+    },
+    "ote-2024-cover": {
+      "file": "ote-2024-cover.webp",
+      "width": 1512,
+      "height": 1584
+    },
+    "ote-2025-left": {
+      "file": "ote-2025-left.webp",
+      "width": 1512,
+      "height": 1584,
+      "number": {
+        "x": 382.36,
+        "top": 46.42,
+        "fontFamily": "Barlow",
+        "fontStyle": "Black",
+        "size": 10.33
+      }
+    },
+    "ote-2025-right": {
+      "file": "ote-2025-right.webp",
+      "width": 1512,
+      "height": 1584,
+      "number": {
+        "x": 371.74,
+        "top": 45.95,
+        "fontFamily": "Barlow",
+        "fontStyle": "Black",
+        "size": 10.33
+      }
+    },
+    "ote-2025-cover": {
+      "file": "ote-2025-cover.webp",
+      "width": 1512,
+      "height": 1584
+    },
+    "ote-2025-cover-over": {
+      "file": "ote-2025-cover-over.webp",
+      "width": 1512,
+      "height": 1584
+    }
+  }
+}

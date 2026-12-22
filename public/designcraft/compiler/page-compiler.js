@@ -11,6 +11,7 @@ import { IDENTITY, clone, deepEqual, interchangeMetadata, readNative, sha256Hex,
 import { pageBindings, structuredContent } from './structured-content.js';
 import { imageSize, jpegOrientation } from './photo-fit.js';
 import { closePhotoText } from './photo-caption.js';
+import { emphasisRanges } from './emphasis.js';
 
 export const LIBRARY_SCHEMA = 'ote.designcraft.templates.v1';
 export const ISSUE_SCHEMA = 'ote.designcraft.issue.v1';
@@ -300,6 +301,12 @@ export async function buildPage(options) {
           offset = end;
         }
       }
+    }
+    // Part of a headline in its own colour or size (the printed two-tone headlines). The words are
+    // counted, not quoted, so an edited headline keeps its treatment and its complete text.
+    if (slot?.emphasis && !rich) for (const range of emphasisRanges(text, slot.emphasis)) {
+      add('text.select', { story: ref(index, 'story'), anchor: utf8Length(text.slice(0, range.start)), focus: utf8Length(text.slice(0, range.end)) });
+      add('type.char', { attrs: range.chars });
     }
     if (slot) labelFrame(index, slot, article);
     return index;

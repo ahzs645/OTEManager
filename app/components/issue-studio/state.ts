@@ -73,3 +73,26 @@ export function reconcileDepartedStories(
       if (!allowed.has(id)) delete bundle.layoutPlan.articleFlows[id];
   return next;
 }
+
+/**
+ * The server refuses to change anything that is locked in the last saved revision, even when the new
+ * state unlocks it. Editors unlock and change in one sitting, so the unlock is saved first, as its
+ * own revision. Returns that intermediate state, or null when nothing was explicitly unlocked.
+ */
+export function unlockedState(saved: IssueStudioState, next: IssueStudioState): IssueStudioState | null {
+  let changed = false;
+  const release = <T extends { id: string; locked?: boolean }>(before: T[], after: T[]) =>
+    before.map((item) => {
+      const now = after.find((x) => x.id === item.id);
+      if (!item.locked || !now || now.locked) return item;
+      changed = true;
+      return { ...item, locked: false };
+    });
+  const result = {
+    ...saved,
+    pages: release(saved.pages, next.pages),
+    placements: release(saved.placements, next.placements),
+    reservations: release(saved.reservations, next.reservations),
+  };
+  return changed ? result : null;
+}

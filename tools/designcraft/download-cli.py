@@ -8,8 +8,8 @@ import subprocess
 import tempfile
 
 REPOSITORY = 'https://github.com/storytold/designcraft'
-REVISION = '31e26977dfc5d2bc3e35380386a37ff9727662bf'
-FONTS_REVISION = 'b076417b5880bd4154bd22f00695b1d28c6bea83'
+REVISION = 'e5000ffe675b4e0fc1b992e2ae81367c9e4034f3'
+FONTS_REVISION = '0a3de2629c4138c3afc0edba320e4cd3748d5300'
 
 
 def checkout(repository, revision, directory):

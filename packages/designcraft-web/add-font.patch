@@ -1,9 +1,9 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index c4aee46..4513e6e 100644
+index 52b763253..b1d65e0fa 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -2652,6 +2652,7 @@ name = "designcraft-web"
- version = "0.22.0"
+@@ -3033,6 +3033,7 @@ name = "designcraft-web"
+ version = "0.23.0"
  dependencies = [
   "designcraft-engine",
 + "designcraft-fonts",
@@ -11,7 +11,7 @@ index c4aee46..4513e6e 100644
   "designcraft-ui-egui",
   "eframe",
 diff --git a/apps/designcraft-web/Cargo.toml b/apps/designcraft-web/Cargo.toml
-index 1922096..e9c2275 100644
+index 49ace652d..60f2d5bb2 100644
 --- a/apps/designcraft-web/Cargo.toml
 +++ b/apps/designcraft-web/Cargo.toml
 @@ -17,6 +17,7 @@ path = "src/main.rs"
@@ -23,10 +23,10 @@ index 1922096..e9c2275 100644
  designcraft-ui-egui = { workspace = true }
  egui = { workspace = true }
 diff --git a/apps/designcraft-web/src/main.rs b/apps/designcraft-web/src/main.rs
-index c478d88..935ac4b 100644
+index b2a61625e..84e80e57d 100644
 --- a/apps/designcraft-web/src/main.rs
 +++ b/apps/designcraft-web/src/main.rs
-@@ -39,6 +39,14 @@ fn main() {
+@@ -44,6 +44,14 @@ fn main() {
      web::start();
  }
  

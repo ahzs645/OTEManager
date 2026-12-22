@@ -18,7 +18,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 const here = dirname(fileURLToPath(import.meta.url));
 const out = resolve(here, '../../public/designcraft/headless');
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
-const UPSTREAM = { repository: 'https://github.com/storytold/designcraft', version: '0.22.0+31e2697', rev: '31e26977dfc5d2bc3e35380386a37ff9727662bf' };
+const UPSTREAM = { repository: 'https://github.com/storytold/designcraft', version: '0.23.0+e5000ff', rev: 'e5000ffe675b4e0fc1b992e2ae81367c9e4034f3' };
 
 function verify() {
   const manifest = JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8'));
