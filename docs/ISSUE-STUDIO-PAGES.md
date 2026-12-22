@@ -26,7 +26,9 @@ Undo and Redo cover every change since the page was opened. On a phone, choices 
 
 A section is a block of content that sets itself: president answers, an interview, events, people, a fact box, figures, a timeline, voices, letters, a list, steps, a poll, contributors, a callout, or one of your own. Choose **Add a section** with nothing selected. On a story page it goes beside the story, which makes room. On an open page it fills the page or shares it.
 
-It has no fixed frames. It measures its words at the width it has, then picks a layout and a size that suit. Add a question or change the width and it is set again. The story runs round whatever depth it takes.
+It has no fixed frames. It measures its words, then picks a layout, an arrangement and a size that fill the space it has. One question becomes a feature, two share the space, three can run as one across and two below. Add a question or change the width and it is set again in the same space.
+
+**Space to fill** sets how deep it is: a quarter, a third, half, two thirds or all of the page. Without a choice it fills its page or, beside a story, what the story leaves. If the story runs over, the section gives some depth back. **Only what its words need** turns filling off. Words that need more than their share still get it.
 
 - **Words**: type each entry, or paste them. `Q:` and `A:` lines, dated lines, `Yes 61%` and blocks with a blank line between them are read into entries. **Use its text** reads a story.
 - **Layouts** adapt to the width. **Looks** are its box and rules. **Type** includes Salted for the heading or all of it.

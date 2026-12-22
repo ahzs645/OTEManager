@@ -202,7 +202,10 @@ function drawStory(ctx, box, obstacles, story, si, scale) {
       // A section sets itself at the width of its columns; the story runs round whatever depth it takes.
       const list = span(block.col, block.span), x0 = list[0].x0, wide = list.at(-1).x1 - x0, room = endOf(list) - startOf(list);
       if (!(room > 30)) { problems.push('No room for a section'); continue; }
-      const made = solveSection({ live, library: ctx.library, design, template, markdownit: live.markdownit }, block.section, wide, { height: room }), height = Math.min(room, made.height);
+      let made = solveSection({ live, library: ctx.library, design, template, markdownit: live.markdownit }, block.section, wide, { height: room }), height = Math.min(room, made.height);
+      // A set share of the column, or the depth the story leaves, is filled; words that need more still get it.
+      const share = typeof block.section.depth === 'number' ? block.section.depth * (box[3] - box[1]) : block.section.depth === 'words' ? 0 : height * (story.fill ?? 0), depth = Math.min(room, share);
+      if (made.ok && depth > 40) { const full = solveSection({ live, library: ctx.library, design, template, markdownit: live.markdownit }, block.section, wide, { height: depth, page: true }); if (full.ok) { made = full; height = Math.min(depth, full.height); } }
       if (!made.ok) problems.push('A section does not fit');
       place(list, height, block, (x, top, right) => { for (const slot of sectionSlots(made, [x, top, right, top + height], `section-${n}-${bi + 1}`, block.section)) slots.push(slot); });
     } else if (block.kind === 'quote') {
@@ -293,21 +296,36 @@ function solveStory(ctx, box, obstacles, story, si, { range = SCALE } = {}) {
     const slots = drawn.slots.map((s) => ({ ...s, articleIndex: 0 }));
     const { story: fit } = ctx.live.layoutPage({ template: { ...ctx.template, storyCount: 1, slots, bodyFlows: { 0: drawn.flows } }, articles: [story.article], pageNumber: ctx.pageNumber, starts: story.start ? { [story.article.id]: story.start } : {}, sizeOf: ctx.sizeOf, paint: false });
     const f = fit[story.article.id] ?? { overset: Infinity, freeLines: 0, capacity: 0, lines: 0, end: { p: 0 } };
-    return { ...drawn, scale, fit: f, fits: !drawn.problems.length && f.overset === 0 && f.freeLines >= Math.min(ctx.reserve, Math.ceil(f.capacity / 40)) };
+    return { ...drawn, scale, fit: f, fits: !drawn.problems.length && f.overset === 0 && f.freeLines >= Math.min(ctx.reserve + (drawn.columns > 3 ? 1 : 0), Math.ceil(f.capacity / 40)) };
+  };
+  const grow = (solved) => {
+    // What the story leaves goes to its sections, unless their depth is set. A story that runs over takes some back.
+    if (story.more || !(story.spec.blocks ?? []).some((b) => b.kind === 'section' && b.section && b.section.depth === undefined)) return { ...solved, evaluations };
+    if (!solved.fits) {
+      const sized = story; let kept = null;
+      for (let share = 0.9; share > 0.45 && !kept; share -= 0.1) { story = { ...sized, fill: share }; const trial = at(solved.scale); if (trial.fits) kept = trial; }
+      story = sized; return { ...(kept ?? solved), evaluations };
+    }
+    if (solved.fit.freeLines < 4) return { ...solved, evaluations };
+    let kept = solved, low = 1, high = 1 + Math.min(4, solved.fit.freeLines / 12);
+    const sized = story;
+    for (let i = 0; i < 6 && high - low > 0.02; i++) { const mid = i ? (low + high) / 2 : high; story = { ...sized, fill: mid }; const trial = at(solved.scale); if (trial.fits) { kept = trial; low = mid; if (!i) break; } else high = mid; }
+    story = sized;
+    return { ...kept, evaluations };
   };
   const flexible = (story.spec.blocks ?? []).some((b) => !['quote', 'section'].includes(b.kind) && !b.locked);
-  if (!flexible || story.more) { const only = at(story.scale ?? 1); return { ...only, evaluations }; }
+  if (!flexible || story.more) { return grow(at(story.scale ?? 1)); }
   let [lo, hi] = range;
   let best = at(hi);
-  if (best.fits) return { ...best, evaluations };
+  if (best.fits) return grow(best);
   const low = at(lo);
-  if (!low.fits) return { ...low, evaluations };
+  if (!low.fits) return grow(low);
   best = low;
   for (let i = 0; i < 7 && hi - lo > 0.008; i++) {
     const mid = (lo + hi) / 2, trial = at(mid);
     if (trial.fits) { best = trial; lo = mid; if (trial.fit.freeLines <= ctx.reserve) break; } else hi = mid;
   }
-  return { ...best, evaluations };
+  return grow(best);
 }
 
 /**
@@ -416,11 +434,11 @@ export function composeSections({ live, library, design = null, pageNumber = 2, 
   const box = clearArea(area.box, area.obstacles), [x, , r, b] = box, y = box[1] + 6, wide = r - x, results = [], slots = [], gap = STORY_GAP;
   const down = (list, x0, x1, top, bottom) => {
     if (!list.length) return;
-    const width = x1 - x0, room = bottom - top - gap * (list.length - 1), needs = list.map((i) => solveSection(ctx, sections[i], width, { height: room }).height), total = needs.reduce((m, n) => m + n, 0);
+    const width = x1 - x0, room = bottom - top - gap * (list.length - 1), held = (i) => typeof sections[i].depth === 'number', fixed = list.reduce((n, i) => n + (held(i) ? sections[i].depth * (bottom - top) : 0), 0), needs = list.map((i) => (held(i) ? 0 : solveSection(ctx, sections[i], width, { height: room }).height)), total = needs.reduce((m, n) => m + n, 0) || 1;
     let at = top, spare = 0;
     list.forEach((i, k) => {
-      const share = Math.max(30, room * needs[k] / total + spare), made = solveSection(ctx, sections[i], width, { height: share, page: true }), height = Math.min(share, made.height);
-      spare = share - height;
+      const set = sections[i].depth, share = typeof set === 'number' ? Math.min(bottom - at, Math.max(30, set * (bottom - top))) : Math.max(30, (room - fixed) * needs[k] / total + spare), made = solveSection(ctx, sections[i], width, { height: share, page: true }), height = Math.min(share, made.height);
+      if (typeof set !== 'number') spare = share - height;
       results[i] = { ...made, height };
       slots.push(...sectionSlots(made, [x0, at, x1, at + height], `section-${i + 1}`, sections[i]));
       at += height + gap;

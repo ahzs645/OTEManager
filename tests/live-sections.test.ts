@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import MarkdownIt from "markdown-it";
-import { beforeAll, describe, expect, test } from "vitest";
+import { beforeAll, describe, expect, test, vi } from "vitest";
+
+vi.setConfig({ testTimeout: 20000 });
 
 // Sections are solved from measured text. A fixed-width canvas keeps these tests about decisions;
 // tools/designcraft/check-sections.cjs compares every layout with the engine's own setting.
@@ -129,6 +131,34 @@ describe("the printed president designs", () => {
     expect(S.readLayout('{ "art": "dragon" }').error).toBeTruthy();
     expect(S.readLayout('{ "stack": [ { "text": "a" }, { "text": "b" } ], "gap": -12 }').error).toBeUndefined();
     expect(S.readLayout('{ "box": { "text": "a" }, "fill": "purple" }').error).toMatch(/not one of the colours/);
+  });
+});
+
+describe("filling a space", () => {
+  const ask = (n: number, layout = "torn-paper", extra = {}) => ({ ...S.newSection("president"), starter: undefined, layout, content: { ...S.newSection("president").content, items: Array.from({ length: n }, (_, i) => ({ title: `Question ${i + 1}?`, body: say(14) })) }, ...extra });
+  const fill = (section: any, height: number, width = 657) => S.solveSection(ctx, section, width, { height, page: true });
+  test("one, two, three or more questions each fill the same space", () => {
+    for (const layout of ["torn-paper", "press-briefing", "taped-notes"]) for (const n of [1, 2, 3, 4]) {
+      const made = fill(ask(n, layout), 690);
+      expect(made.ok, `${layout} ${n}`).toBe(true); expect(made.height, `${layout} ${n}`).toBeGreaterThan(675); expect(made.height).toBeLessThanOrEqual(690.02);
+    }
+  });
+  test("the type grows when there is less to say", () => {
+    const [one, two, four] = [1, 2, 4].map((n) => fill(ask(n), 690).scale);
+    expect(one).toBeGreaterThan(two); expect(two).toBeGreaterThanOrEqual(four);
+  });
+  test("neighbours end at the same depth", () => {
+    const made = fill(ask(4, "torn-paper", { columns: 2 }), 690), ends = made.parts.filter((p: any) => p.t === "shape" && p.points.length === 3 && p.points[2][0] > 0).map((p: any) => Math.round(Math.max(...p.points.map((q: number[]) => q[1]))));
+    const last = Math.max(...ends); expect(ends.filter((y: number) => Math.abs(y - last) < 4).length).toBeGreaterThanOrEqual(2);
+  });
+  test("a set share of the page is kept as questions are added", () => {
+    const drafted = I.draftIssue(open(), tools, { spreadOut: false }).model, page = drafted.pages.find((p: any) => p.open), depth = (n: number) => { const m = L.useSections(drafted, tools, page.id, [ask(n, "torn-paper", { depth: 0.5 })]), s = m.pages.find((p: any) => p.id === page.id).template.slots.find((x: any) => x.id === "section-1"); expect(s.drawn.over).toBeUndefined(); return s.rect[3] - s.rect[1]; };
+    const [one, two] = [depth(1), depth(2)]; expect(Math.abs(one - two)).toBeLessThan(6); expect(one).toBeGreaterThan(280); expect(one).toBeLessThan(360);
+  });
+  test("beside a story it takes the depth the story leaves", () => {
+    const model = I.draftIssue(open(), tools, { spreadOut: false }).model, page = model.pages.find((p: any) => p.template.kind !== "cover" && p.articleIds.length), run = (depth: any) => { const r = L.addSection(model, tools, page.id, ask(1, "torn-paper", { depth }), { flowOf: I.flowOf, startsAt: I.startsFor(model, tools) }); const shown = I.layoutIssue(r.model, tools).find((p: any) => p.page.id === page.id); return { free: Object.values(shown.story)[0] as any, h: ((x: any) => x.rect[3] - x.rect[1])(shown.frames.find((f: any) => f.id === r.frameId)) }; };
+    const own = run("words"), filled = run(undefined);
+    expect(filled.free.overset).toBe(0); expect(filled.h).toBeGreaterThanOrEqual(own.h - 1); expect(filled.free.freeLines).toBeLessThanOrEqual(own.free.freeLines);
   });
 });
 

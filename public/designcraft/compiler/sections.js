@@ -25,14 +25,14 @@ export const SECTION_VERSION = 1;
 export const SECTION_LIMITS = { items: 60, parts: 400, code: 40000 };
 const round = (v) => Math.round(v * 100) / 100;
 const INKS = { 'ote-2025': 'OTE 2025 Ink Green', 'ote-2024': 'OTE 2024 Green' };
-const SIZES = { story: [1, 0.94, 0.88], page: [1.6, 1.45, 1.32, 1.24, 1.16, 1.1, 1.05, 1, 0.94, 0.88] };
+const SIZES = { story: [1, 0.94, 0.88] };
 
 // ---- the layout language ------------------------------------------------------------------------------
 
 const COMMON = ['from', 'to', 'if', 'unless', 'front'];
 const NODES = {
   text: ['as', 'align', 'ink', 'gap', 'size', 'leading', 'font', 'caps', 'accent'], lines: ['align', 'ink'], flow: ['columns', 'min', 'max', 'ink'], stack: ['gap'], row: ['widths', 'gap', 'align'],
-  each: ['take', 'columns', 'min', 'max', 'gap', 'gutter', 'order', 'rule', 'first', 'equal'], box: ['fill', 'tint', 'stroke', 'radius', 'pad', 'width', 'align', 'line', 'weight', 'dot', 'tail', 'ink', 'shape', 'grid', 'art', 'turn'],
+  each: ['take', 'columns', 'min', 'max', 'gap', 'gutter', 'order', 'rule', 'first', 'equal'], box: ['fill', 'tint', 'stroke', 'radius', 'pad', 'width', 'align', 'line', 'weight', 'dot', 'tail', 'ink', 'shape', 'grid', 'art', 'turn', 'grow'],
   rule: ['fill', 'width', 'tint', 'dash'], space: [], photo: ['ratio', 'width', 'align', 'stand', 'scene', 'with', 'pad', 'taped'], art: ['width', 'align', 'with', 'pad', 'turn'], bar: ['fill', 'height', 'of'], use: ['align'], choose: [],
 };
 export const TEXT_ROLES = { kicker: 'Small line above', heading: 'Heading', intro: 'Introduction', title: 'Large title', lead: 'Question or name', body: 'Text', quote: 'Spoken words', meta: 'Detail', value: 'Figure', huge: 'Very large figure', number: 'Entry number', small: 'Small print' };
@@ -58,7 +58,7 @@ export function readLayout(source) {
     if (!key) { const guess = Object.keys(node).map((k) => [k, closest(k, Object.keys(NODES))]).find(([, g]) => g); throw new Error(guess ? `“${guess[0]}” is not a part. Did you mean “${guess[1]}”?` : `${where} needs one of: ${Object.keys(NODES).join(', ')}.`); }
     if (keys.length > 1) throw new Error(`One part has both “${keys[0]}” and “${keys[1]}”. Give each its own braces.`);
     for (const option of Object.keys(node)) if (option !== key && !NODES[key].includes(option) && !COMMON.includes(option)) { const guess = closest(option, [...NODES[key], ...COMMON]); throw new Error(`“${option}” does not work on “${key}”.${guess ? ` Did you mean “${guess}”?` : ` It takes: ${[...NODES[key], ...COMMON].join(', ')}.`}`); }
-    for (const option of ['from', 'to', 'leading', 'gutter', 'min', 'max', 'radius', 'ratio', 'height', 'of', 'size']) if (option in node && !(Number.isFinite(node[option]) && node[option] >= 0)) throw new Error(`“${option}” should be a number.`);
+    for (const option of ['from', 'to', 'leading', 'grow', 'gutter', 'min', 'max', 'radius', 'ratio', 'height', 'of', 'size']) if (option in node && !(Number.isFinite(node[option]) && node[option] >= 0)) throw new Error(`“${option}” should be a number.`);
     for (const option of ['gap', 'turn']) if (option in node && !(Number.isFinite(node[option]) && Math.abs(node[option]) <= 200)) throw new Error(`“${option}” should be a number.`);
     for (const option of ['fill', 'ink']) if (option in node && !COLOURS.includes(node[option])) throw new Error(`“${node[option]}” is not one of the colours: ${COLOURS.join(', ')}.`);
     if (node.shape !== undefined && !BUBBLES[node.shape]) throw new Error(`“${node.shape}” is not a shape. Use one of: ${Object.keys(BUBBLES).join(', ')}.`);
@@ -161,9 +161,9 @@ export function readEntries(source, kindKey) {
 
 const PLAIN = { composer: 'singleLine', hyphenate: false };
 /** The styles a section prints in. Lines are broken one at a time and without hyphens, so the page view and the engine agree. */
-function typeSheet({ design, library, section, scale }) {
+function typeSheet({ design, library, section, scale, most = 1.2 }) {
   const set = typeOf(section.type), houseBody = library.designs?.[design]?.styles?.['OTE Body'] ?? { fontFamily: 'Source Serif 4', fontStyle: 'Regular', size: 10, leading: 12 };
-  const sans = design ? 'Helvetica Neue' : 'Source Sans 3', text = Math.min(scale, 1.2), display = scale, accent = section.accent === 'black' ? '[Black]' : INKS[design] ?? 'OTE Green';
+  const sans = design ? 'Helvetica Neue' : 'Source Sans 3', text = Math.min(scale, most), display = scale, accent = section.accent === 'black' ? '[Black]' : INKS[design] ?? 'OTE Green';
   const pick = (key) => { const f = fontChoice(!design && ['barlow-black', 'helvetica-bold', 'helvetica-condensed', 'helvetica-black', 'barlow-extra'].includes(key) && set.key === 'house' ? 'source-sans' : key); return { fontFamily: f.family, fontStyle: f.face, k: f.scale ?? 1 }; };
   const face = (key, size, leading, chars = {}, para = {}) => { const { k, ...f } = pick(key); return { ...f, size: round(size * k), leading: round(size * k * leading), chars, para: { ...PLAIN, spaceAfter: 0, ...para } }; };
   const plain = (fontFamily, fontStyle, size, leading, chars = {}, para = {}) => ({ fontFamily, fontStyle, size: round(size), leading: round(leading), chars, para: { ...PLAIN, spaceAfter: 0, ...para } });
@@ -209,9 +209,18 @@ const moved = (part, x, y) => ({ ...part, ...(part.rect ? { rect: [part.rect[0] 
 const at = (made, x, y) => made.parts.map((p) => moved(p, x, y));
 
 /** Set a section once: one layout, one size. Returns {height, parts, styles, widest, cards}. */
-function setSection(ctx, section, code, width, scale, spread) {
-  const { live, template, markdownit } = ctx, sheet = typeSheet({ design: ctx.design, library: ctx.library, section, scale }), look = lookOf(section.look), styles = {}, measures = [];
-  const content = section.content, items = (content.items ?? []).filter((item) => Object.values(item).some(filled)), top = Object.fromEntries(Object.entries(content).filter(([k]) => k !== 'items')), unit = Math.min(1.25, Math.max(0.9, scale)), gapOf = (n) => (n < 0 ? n * unit : n * Math.min(1.25, Math.max(0.85, scale)) * spread), printed = Boolean(section.code) || section.type === 'printed';
+/** Layouts made of artwork or printed bubbles grow as a whole; others grow in type and air. */
+const measurements = new WeakMap();
+const once = (fn) => { const known = new WeakMap(); return (code) => { if (!known.has(code)) known.set(code, fn(JSON.stringify(code))); return known.get(code); }; };
+const crafted = once((text) => /"(shape|art)":/.test(text));
+/** The smallest a layout may be set: its answers stay near 9 points. The printed designs start large, so they have further to go. */
+const smallest = once((text) => { const sizes = [...text.matchAll(/"as":"body"[^{}]*?"size":([\d.]+)/g)].map((m) => Number(m[1])); return sizes.length ? Math.min(0.88, Math.max(0.6, 8.8 / Math.min(...sizes))) : 0.88; });
+/** `space` is set when there is a depth to fill: {stretch: points each bubble may add, even: line up neighbours, columns, lead: the first entry runs across}. */
+function setSection(ctx, section, code, width, scale, spread, space = null) {
+  const whole = Boolean(space) && crafted(code), least = crafted(code) ? smallest(code) : 0.9, most = whole ? 1.8 : space ? 1.45 : 1.2;
+  let measured = measurements.get(ctx.live); if (!measured) measurements.set(ctx.live, measured = new Map());
+  const { live, template, markdownit } = ctx, sheet = typeSheet({ design: ctx.design, library: ctx.library, section, scale, most }), look = lookOf(section.look), styles = {}, measures = [];
+  const content = section.content, items = (content.items ?? []).filter((item) => Object.values(item).some(filled)), top = Object.fromEntries(Object.entries(content).filter(([k]) => k !== 'items')), unit = Math.min(whole ? 2.2 : 1.25, Math.max(least, scale)), gapOf = (n) => (n < 0 ? n * unit : n * Math.min(1.25, Math.max(0.85, scale)) * spread), printed = Boolean(section.code) || section.type === 'printed';
   const swatch = (name, fallback = sheet.accent) => (!name ? fallback : name === 'accent' ? sheet.accent : name === 'black' ? '[Black]' : name === 'paper' ? '[Paper]' : NOTES[name] ?? name);
   let ragged = 0, cramped = false;
   const multi = new Set([...sectionFieldsCached(section)].filter((f) => f.multiline).map((f) => f.key));
@@ -226,7 +235,7 @@ function setSection(ctx, section, code, width, scale, spread) {
     if (node.gap !== undefined) para.spaceAfter = round(gapOf(node.gap));
     if (node.space) para.spaceBefore = round(node.space);
     if (node.last) para.spaceAfter = 0;
-    const s = size ?? (node.as === 'heading' && section.headingSize ? section.headingSize : node.size ? node.size * Math.min(scale, 1.2) : base.size), def = { ...base, ...(own ? { fontFamily: own.family, fontStyle: own.face } : {}), size: round(s), leading: round(node.leading ? s * Math.min(2, Math.max(0.9, node.leading)) : base.leading * s / base.size), chars, para };
+    const s = size ?? (node.as === 'heading' && section.headingSize ? section.headingSize : node.size ? Math.max(node.as === 'heading' ? Math.min(15, node.size) : 0, node.size * Math.min(scale, node.as === 'heading' ? Math.max(1.2, most * 0.9) : most)) : base.size), def = { ...base, ...(own ? { fontFamily: own.family, fontStyle: own.face } : {}), size: round(s), leading: round(node.leading ? s * Math.min(2, Math.max(0.9, node.leading)) : base.leading * s / base.size), chars, para };
     const id = JSON.stringify(def), known = Object.keys(styles).find((k) => styles[k].id === id);
     if (known) return known;
     const name = node.as ?? 'body'; let key = name; for (let i = 2; styles[key]; i++) key = `${name} ${i}`;
@@ -267,13 +276,20 @@ function setSection(ctx, section, code, width, scale, spread) {
     const accented = (span, size) => {
       if (span.kind !== 'accent') return span;
       const { node, scope: own } = span, face = node.accent.font ? fontChoice(node.accent.font) : null, base = size ?? styles[styleFor(node, own)].def.size, ink = own.ink ?? (node.accent.ink ? swatch(node.accent.ink) : undefined);
-      return { start: span.start, end: span.end, kind: 'accent', attrs: { ...(face ? { fontFamily: face.family, fontStyle: face.face } : {}), size: round(node.accent.size ? node.accent.size * Math.min(scale, 1.2) : base * (face?.scale ?? 1)), ...(ink ? { fill: ink } : {}) } };
+      return { start: span.start, end: span.end, kind: 'accent', attrs: { ...(face ? { fontFamily: face.family, fontStyle: face.face } : {}), size: round(node.accent.size ? node.accent.size * Math.min(scale, most) : base * (face?.scale ?? 1)), ...(ink ? { fill: ink } : {}) } };
     };
     const build = (size) => ({ columns, text, spans: spans.map((s) => accented(s, size)), paras: paras.map((p, i) => {
       const gap = starts?.has(p.scope) && p.first && p.node === firstOf(paras, p.scope) && i ? starts.get(p.scope) : 0;
       return { start: p.start, end: p.end, style: p.style === 'OTE Body' || !['OTE Quote', 'OTE Code'].includes(p.style) ? styleFor({ ...p.node, ...(gap ? { space: gap } : {}), ...(i === paras.length - 1 ? { last: true } : {}) }, p.scope, size) : p.style };
     }) });
-    const measure = (part, width) => live.measureRich(part, Object.fromEntries(Object.entries(styles).map(([k, v]) => [k, v.def])), template, width);
+    // Filling a space asks for the same text at the same size many times over, so each answer is kept.
+    const measure = (part, width) => {
+      const used = Object.fromEntries([...new Set(part.paras.map((p) => p.style))].filter((k) => styles[k]).map((k) => [k, styles[k].def])), key = `${ctx.design}|${width.toFixed(2)}|${JSON.stringify([part, used])}`, known = measured.get(key);
+      if (known) return known;
+      const out = live.measureRich(part, used, template, width);
+      if (measured.size > 6000) measured.clear();
+      measured.set(key, out); return out;
+    };
     let size;
     if (only) {
       const base = sheet.roles[only], sizes = only === 'heading' ? [section.headingSize ? section.headingSize : null, ...[1.7, 1.45, 1.25, 1.1, 1, 0.88, 0.76, 0.66, 0.56].map((k) => base.size * k)].filter(Boolean) : [1, 0.85, 0.72, 0.6, 0.5, 0.42].map((k) => base.size * k);
@@ -281,13 +297,13 @@ function setSection(ctx, section, code, width, scale, spread) {
       size = sizes.find((s) => (s === section.headingSize) || ((only !== 'heading' || s <= Math.max(17, w / 7.5)) && measure(build(s), w).lines <= (only === 'heading' ? 2 : 1) && whole(build(s)))) ?? sizes.at(-1);
     }
     const part = build(size), result = columns > 1 ? live.balanceRich(part, stylesOf(styles), template, w) : measure(part, w);
-    if (paras.some((p) => (p.node.as ?? 'body') === 'body')) measures.push((w - (columns - 1) * live.gutter) / columns / (sheet.roles.body.size * 0.47));
+    if (paras.some((p) => (p.node.as ?? 'body') === 'body')) { const own = whole && paras.find((p) => (p.node.as ?? 'body') === 'body'); measures.push((w - (columns - 1) * live.gutter) / columns / ((own ? styles[styleFor(own.node, own.scope)].def.size : sheet.roles.body.size) * 0.47)); }
     return { h: result.height, wide: result.widest, parts: [{ t: 'text', rect: [0, 0, w, result.height], ...part }] };
   };
   const firstOf = (paras, scope) => paras.find((p) => p.scope === scope)?.node;
   const allowed = (node, scope, w) => (node.from === undefined || w >= node.from) && (node.to === undefined || w < node.to) && (node.if === undefined || Boolean(fill(node.if, scope) || (scope.values[node.if] && !WORDS.test(node.if)))) && (node.unless === undefined || !(fill(node.unless, scope) || scope.values[node.unless]));
   const columnsFor = (node, w, count) => {
-    const gutter = node.gutter ?? live.gutter + 2, wanted = node.columns === 'auto' && section.columns ? section.columns : node.columns;
+    const gutter = node.gutter ?? live.gutter + 2, wanted = node.columns === 'auto' ? section.columns ?? (space?.columns ? Math.min(space.columns, node.max ?? 12, Math.max(1, Math.floor((w + gutter) / ((node.min ?? 160) * 0.78 + gutter)))) : 'auto') : node.columns;
     const n = wanted === 'auto' ? Math.floor((w + gutter) / ((node.min ?? 160) * Math.min(1.2, Math.max(0.9, scale)) + gutter)) : wanted ?? 1;
     return Math.max(1, Math.min(n, node.max && wanted === 'auto' ? node.max : 12, count, Math.max(1, Math.floor((w + gutter) / (54 + gutter)))));
   };
@@ -310,7 +326,7 @@ function setSection(ctx, section, code, width, scale, spread) {
       const taped = node.taped ? 9 : 0, wide = Math.min(w, node.width ? (node.width <= 1 ? w * node.width : node.width * unit) : w), ratio = node.stand ? PRINTED_PORTRAITS[path]?.ratio ?? section.aspect?.[path] ?? 1 : node.ratio || 1;
       if (node.with || taped) {
         // Words on a photo: it grows when they need more room than its own shape gives.
-        const pw = wide - taped * 2, pad = padOf(node.pad ?? 0.06).map((p) => p * pw), inner = node.with ? build(node.with, pw - pad[1] - pad[3], scope) : null, ph = Math.max(pw / ratio, inner ? inner.h + pad[0] + pad[2] : 0), rect = [taped, taped, taped + pw, taped + ph];
+        const pw = wide - taped * 2, pad = padOf(node.pad ?? 0.06).map((p) => p * pw), inner = node.with ? build(node.with, pw - pad[1] - pad[3], scope) : null, ph = Math.max(pw / ratio * Math.min(1, unit), inner ? inner.h + pad[0] + pad[2] : 0) + (scope.stretch ?? 0) * 1.5, rect = [taped, taped, taped + pw, taped + ph];
         const tape = (cx, cy, deg) => { const { width, height } = SECTION_ART.tape; return { t: 'art', art: 'tape', rect: [cx - width / 2, cy - height / 2, cx + width / 2, cy + height / 2], turn: deg }; };
         return { h: ph + taped * 2, parts: [{ t: 'box', rect, fill: sheet.accent, tint: 0.14 }, { t: 'photo', rect, path }, ...(inner ? at(inner, taped + pad[3], taped + Math.max(pad[0], (ph - inner.h) * (pad[0] / (pad[0] + pad[2] || 1)))) : []), ...(taped ? [tape(42, 23, -24), tape(wide - 34, ph + taped * 2 - 38, -49)] : [])] };
       }
@@ -329,7 +345,7 @@ function setSection(ctx, section, code, width, scale, spread) {
     }
     if (key === 'row') {
       const gap = node.gap ?? 12; let list = node.row.map((child, i) => ({ child, width: node.widths?.[i] ?? 1 })), made;
-      const split = () => { const fixed = list.reduce((n, c) => n + (typeof c.width === 'string' ? parseFloat(c.width) * Math.min(1.25, Math.max(0.9, scale)) : 0), 0), shares = list.reduce((n, c) => n + (typeof c.width === 'string' ? 0 : c.width), 0), room = w - gap * (list.length - 1) - fixed; return list.map((c) => (typeof c.width === 'string' ? parseFloat(c.width) * Math.min(1.25, Math.max(0.9, scale)) : room * c.width / (shares || 1))); };
+      const split = () => { const fixed = list.reduce((n, c) => n + (typeof c.width === 'string' ? parseFloat(c.width) * unit : 0), 0), shares = list.reduce((n, c) => n + (typeof c.width === 'string' ? 0 : c.width), 0), room = w - gap * (list.length - 1) - fixed; return list.map((c) => (typeof c.width === 'string' ? parseFloat(c.width) * unit : room * c.width / (shares || 1))); };
       // An empty part, such as a missing portrait, gives its width to the others.
       for (;;) { const widths = split(); made = list.map((c, i) => build(c.child, widths[i], scope)); const empty = made.map((m) => !m); if (!empty.includes(true)) { list = list.map((c, i) => ({ ...c, w: widths[i] })); break; } list = list.filter((_, i) => !empty[i]); if (!list.length) return null; if (list.every((c) => typeof c.width === 'string')) list.at(-1).width = 1; }
       const h = Math.max(...made.map((m) => m.h)), parts = [], front = []; let x = 0;
@@ -346,16 +362,29 @@ function setSection(ctx, section, code, width, scale, spread) {
       const shapes = Array.isArray(node.each) ? node.each : [node.each], scopes = items.map((values, i) => ({ ...scope, values: { ...top, ...values }, n: i + 1 })).filter((own) => !node.take || (node.take === 'first') === (own.n === 1)), gap = gapOf(node.gap ?? 11), gutter = node.gutter ?? live.gutter + 2;
       const parts = []; let y = 0, rest = scopes;
       if (node.first && scopes.length > 1) { const made = build(node.first, w, scopes[0]); if (made) { parts.push(...at(made, 0, 0)); y = made.h + gap * 1.2; rest = scopes.slice(1); } }
+      // With an odd one out, the first entry can run across and the others share the columns below it.
+      if (space?.lead && node.columns === 'auto' && !node.take && !node.first && rest.length > 2 && columnsFor(node, w, rest.length) > 1) { const made = build(shapes[0], w, rest[0]); if (made) { parts.push(...at(made, 0, 0)); y = made.h + gap; rest = rest.slice(1); } }
       const count = columnsFor(node, w, Math.max(1, rest.length)), cw = (w - gutter * (count - 1)) / count, made = rest.map((own, i) => build(shapes[i % shapes.length], cw, own)).filter(Boolean);
+      // Neighbours end at the same depth: the shorter ones let their bubbles grow.
+      const even = (from, size, target) => {
+        const own = rest.slice(from, from + size), base = made.slice(from, from + size), sum = (list) => list.reduce((n, m) => n + m.h, gap * (size - 1)), set = (more) => own.map((o, i) => build(shapes[(from + i) % shapes.length], cw, { ...o, stretch: (o.stretch ?? 0) + more }));
+        if (!space.even || target - sum(base) < 1 || made.length !== rest.length) return;
+        let lo = 0, hi = (target - sum(base)) * 1.2, best = null;
+        if (sum(set(hi)) - sum(base) < 1) return;
+        for (let i = 0; i < 8; i++) { const mid = (lo + hi) / 2, tried = set(mid); if (sum(tried) <= target) { best = tried; lo = mid; } else hi = mid; }
+        if (best) made.splice(from, size, ...best);
+      };
       if (!made.length) return parts.length ? { h: y, parts } : null;
       const rule = node.rule ? (typeof node.rule === 'number' ? node.rule : 0.5) : 0, between = rule ? gap / 2 : gap, line = (x, top) => ({ t: 'box', rect: [x, top, x + cw, top + rule], fill: scope.ink ?? sheet.accent });
       if (node.order === 'down' && count > 1) {
-        const columns = balance(made.map((m) => m.h), count, gap); let k = 0; const start = y;
+        const columns = balance(made.map((m) => m.h), count, gap); let k = 0; const start = y, depths = columns.map((size, c) => { const from = columns.slice(0, c).reduce((a, b) => a + b, 0); return { from, size, h: made.slice(from, from + size).reduce((n, m) => n + m.h, gap * (size - 1)) }; }), deepest = Math.max(...depths.map((d) => d.h));
+        if (whole) { ragged = Math.max(ragged, Math.min(1, 1.6 * (1 - Math.min(...depths.map((d) => d.h)) / deepest)), columns.length < count ? 1 : 0); for (const d of depths) even(d.from, d.size, deepest); }
         columns.forEach((size, c) => { let top = start; for (let i = 0; i < size; i++, k++) { if (i) { top += gap; if (rule) parts.push(line(c * (cw + gutter), top - gap / 2)); } parts.push(...at(made[k], c * (cw + gutter), top)); top += made[k].h; } y = Math.max(y, top); });
         return { h: y, parts };
       }
       if (count > 1 && made.length % count) ragged = Math.max(ragged, 1 - (made.length % count) / count);
       for (let i = 0; i < made.length; i += count) {
+        if (whole && count > 1) for (let c = i; c < Math.min(made.length, i + count); c++) even(c, 1, Math.max(...made.slice(i, i + count).map((m) => m.h)));
         const rowItems = made.slice(i, i + count), h = Math.max(...rowItems.map((m) => m.h));
         if (i) { y += between; if (rule) { rowItems.forEach((_, c) => parts.push(line(c * (cw + gutter), y))); y += between; } }
         rowItems.forEach((m, c) => parts.push(...at(node.equal && m.grow ? { parts: m.parts.map((p, k) => (p.grow && !k ? { ...p, rect: [p.rect[0], p.rect[1], p.rect[2], p.rect[3] + h - m.h] } : p)) } : m, c * (cw + gutter), y)));
@@ -390,12 +419,12 @@ function setSection(ctx, section, code, width, scale, spread) {
     if (node.width === 'fit' && inner.wide) { bw = Math.min(w, inner.wide + 1.5 + pad[1] + pad[3]); inner = build(node.box, bw - pad[1] - pad[3], own); }
     const x = node.align === 'right' ? w - bw : node.align === 'center' ? (w - bw) / 2 : 0, parts = [], colour = paint ? swatch(paint) : null, tint = node.tint !== undefined ? { tint: node.tint } : {};
     if (shape) {
-      const h = Math.max(inner.h + pad[0] + pad[2], shape.size[1] * 0.94 * unit), made = bubble(shape, bw - edge * 2, h - edge * 2), put = (p) => p && [p[0] + x + edge, p[1] + edge], line = stroke ? { stroke: { weight: stroke, swatch: scope.ink ?? shape.ink ?? sheet.accent } } : {};
+      const h = Math.max(inner.h + pad[0] + pad[2], shape.size[1] * 0.94 * unit * Math.min(1, unit)) + (scope.stretch ?? 0) * (node.grow ?? 1), made = bubble(shape, bw - edge * 2, h - edge * 2), put = (p) => p && [p[0] + x + edge, p[1] + edge], line = stroke ? { stroke: { weight: stroke, swatch: scope.ink ?? shape.ink ?? sheet.accent } } : {};
       parts.push({ t: 'shape', points: made.body.map(put), ...(made.curve ? { curve: made.curve.map((c) => c.map(put)) } : {}), fill: colour, ...tint, ...line });
       if (made.tail) parts.push({ t: 'shape', points: made.tail.map(put), fill: stroke ? scope.ink ?? sheet.accent : colour, ...(stroke ? {} : tint) });
       return { h, parts: [...parts, ...at(inner, x + pad[3], pad[0] + (h - inner.h - pad[0] - pad[2]) / 2)] };
     }
-    const h = inner.h + pad[0] + pad[2], tail = node.tail ? 9 : 0;
+    const h = inner.h + pad[0] + pad[2] + (node.grow ? (scope.stretch ?? 0) * node.grow : 0), tail = node.tail ? 9 : 0;
     if (paint || stroke) parts.push({ t: 'box', grow: true, rect: [x + edge, edge, x + bw - edge, h - edge], ...(colour ? { fill: colour, ...tint } : {}), ...(stroke ? { stroke: { weight: stroke, swatch: scope.ink ?? sheet.accent } } : {}), ...(node.radius ? { radius: Math.min(node.radius, h / 2, bw / 2) } : {}) });
     if (node.grid) {
       // The squared paper of the printed pages, drawn again for this size: whole squares, whatever the depth.
@@ -420,7 +449,7 @@ function setSection(ctx, section, code, width, scale, spread) {
     return { stack: [T('{kicker}', 'kicker', aligned), title, T('{intro}', 'intro', aligned)], gap: 5 };
   };
   const inside = look.top || look.bottom ? { stack: [...(look.top ? [look.top] : []), code, ...(look.bottom ? [look.bottom] : [])], gap: look.tab ? 0.01 : 8 } : code;
-  const made = build(look.wrap ? { box: inside, ...look.wrap } : inside, width, { values: top }) ?? { h: 0, parts: [] };
+  const made = build(look.wrap ? { box: inside, ...look.wrap } : inside, width, { values: top, stretch: space?.stretch ?? 0 }) ?? { h: 0, parts: [] };
   return { height: round(made.h), parts: made.parts, styles: stylesOf(styles), measures, ragged, cramped };
 }
 const T = (value, as, extra) => ({ text: value, as, ...extra });
@@ -436,9 +465,51 @@ function balance(heights, count, gap) {
   return cut(hi);
 }
 
+const lineCost = (made) => { const cpl = made.measures.length ? made.measures.reduce((a, b) => a + b, 0) / made.measures.length : 45; return Math.max(0, 30 - cpl) * 0.07 + Math.max(0, cpl - 80) * 0.035; };
+/** The largest value in a range that still fits, to within a step. `test` returns the setting, or null when it is too deep. */
+function largest(lo, hi, steps, test) {
+  let best = test(hi); if (best) return best;
+  best = null;
+  for (let i = 0; i < steps; i++) { const mid = (lo + hi) / 2, made = test(mid); if (made) { best = made; lo = mid; } else hi = mid; }
+  return best;
+}
+/**
+ * Fill a space of a set depth. For each layout and each way of arranging its entries, the type and artwork
+ * grow until the depth is used; then the air, and last the bubbles, take what is left. The arrangement
+ * that fills best with comfortable lines wins, so one, two or five entries each find their own.
+ */
+function fillSpace(ctx, section, list, width, height) {
+  const count = (section.content.items ?? []).filter((item) => Object.values(item).some(filled)).length, tries = [];
+  const cost = (t) => t.index * 0.1 + lineCost(t) * (t.whole ? 0.45 : 1) + t.ragged * 0.6 + (t.fits ? 0 : 60 + t.height / height * 10) + Math.max(0, 0.985 - Math.min(1, t.height / height)) * 1.8 + Math.max(0, 1 - t.scale) * (t.whole ? 0.5 : 3) + Math.max(0, t.spread - 1) * 0.12 + t.stretch / height * 1.2;
+  let least = Infinity;
+  for (const [index, [layout, code]] of list.entries()) {
+    if (index * 0.1 >= least) break;
+    const whole = crafted(code), auto = JSON.stringify(code).includes('"columns":"auto"') && !section.columns, ways = [{ columns: 0 }];
+    if (auto) for (let c = 1; c <= Math.min(4, count); c++) { ways.push({ columns: c }); if (whole && c > 1 && count > c && (count - 1) % c === 0) ways.push({ columns: c, lead: true }); }
+    const seen = new Set();
+    for (const way of ways) {
+      const set = (scale, spread = 1, stretch = 0) => { const made = setSection(ctx, section, code, width, scale, spread, { ...way, stretch }); return { ...made, layout, code, index, whole, way, scale, spread, stretch, fits: made.height <= height + 0.01 && !made.cramped }; };
+      let made;
+      if (section.size) made = set(section.size);
+      else { const bottom = smallest(code), low = set(round(bottom)); if (!low.fits) made = low; else made = largest(bottom, whole ? 2.2 : 1.6, 6, (v) => { const t = set(round(v)); return t.fits ? t : null; }) ?? low; }
+      const same = `${round(made.height)}|${made.scale}`; if (seen.has(same)) continue; seen.add(same); // two ways that came to the same thing
+      if (made.fits && cost({ ...made, height }) >= least) continue; // even filled to the edge it would not win
+      if (made.fits && made.height < height * 0.995) {
+        const wider = largest(1, whole ? 1.7 : 2.4, 6, (v) => { const t = set(made.scale, round(v)); return t.fits ? t : null; }); if (wider && wider.height > made.height) made = wider;
+        if (whole && made.height < height * 0.995) { const taller = largest(0, 170, 8, (v) => { const t = set(made.scale, made.spread, round(v)); return t.fits ? t : null; }); if (taller && taller.height > made.height) made = taller; }
+      }
+      made.cost = cost(made); tries.push(made); if (made.fits) least = Math.min(least, made.cost);
+    }
+  }
+  const best = tries.sort((a, b) => a.cost - b.cost)[0];
+  if (!best.whole || !best.fits) return best;
+  const level = setSection(ctx, section, best.code, width, best.scale, best.spread, { ...best.way, stretch: best.stretch, even: true });
+  return level.height <= height + 0.01 ? { ...best, ...level } : best;
+}
+
 const solved = new WeakMap();
 /**
- * Set a section in a space. ctx: {live, library, design, template, markdownit}. options: {height (most it may take), page (it has a page to fill)}.
+ * Set a section in a space. ctx: {live, library, design, template, markdownit}. options: {height (most it may take), page (fill that height)}.
  * Returns {ok, height, need, parts, styles, layout, scale, problem?}. The same question is answered from a cache.
  */
 export function solveSection(ctx, section, width, { height = Infinity, page = false } = {}) {
@@ -448,25 +519,27 @@ export function solveSection(ctx, section, width, { height = Infinity, page = fa
   const own = section.code ? readLayout(section.code) : null;
   if (own?.error) { const out = { ok: false, height: 40, need: 40, parts: [], styles: {}, layout: 'code', scale: 1, problem: own.error }; cache.set(key, out); return out; }
   const list = own ? [['code', own.code]] : (section.layout && section.layout !== 'auto' && SECTION_LAYOUTS[section.layout] ? [section.layout] : layoutsFor(section)).map((k) => [k, layoutCode(k)]);
-  const sizes = section.size ? [section.size] : page ? SIZES.page : SIZES.story, tries = [];
-  let least = Infinity;
-  const attempt = (index, layout, code, scale) => {
-    const made = setSection(ctx, section, code, width, scale, 1), fits = made.height <= height + 0.01 && !made.cramped, fill = Number.isFinite(height) ? made.height / height : 1;
-    const cpl = made.measures.length ? made.measures.reduce((a, b) => a + b, 0) / made.measures.length : 45;
-    const cost = index * 0.14 + Math.max(0, 30 - cpl) * 0.07 + Math.max(0, cpl - 80) * 0.035 + made.ragged * 0.5 + (fits ? 0 : 60 + fill * 10) + (page ? Math.max(0, 0.94 - Math.min(1, fill)) * 1.6 : 0) + Math.abs(1 - Math.min(scale, 1)) * 3 + Math.max(0, scale - 1.2) * 0.4;
-    tries.push({ ...made, layout, code, scale, fits, cost });
-    if (fits) least = Math.min(least, cost);
-    return fits;
-  };
-  for (const [index, [layout, code]] of list.entries()) {
-    if (index * 0.14 >= least) break; // no later layout can do better than one already found
-    // What is too long at the smallest size is too long at every size.
-    if (sizes.length > 1 && !attempt(index, layout, code, sizes.at(-1))) continue;
-    for (const scale of sizes.length > 1 ? sizes.slice(0, -1) : sizes) if (attempt(index, layout, code, scale)) break;
+  let best;
+  if (page && Number.isFinite(height)) best = fillSpace(ctx, section, list, width, height);
+  else {
+    const sizes = section.size ? [section.size] : SIZES.story, tries = [];
+    let least = Infinity;
+    const attempt = (index, layout, code, scale) => {
+      const made = setSection(ctx, section, code, width, scale, 1), fits = made.height <= height + 0.01 && !made.cramped, fill = Number.isFinite(height) ? made.height / height : 1;
+      const cost = index * 0.14 + lineCost(made) + made.ragged * 0.5 + (fits ? 0 : 60 + fill * 10) + Math.abs(1 - Math.min(scale, 1)) * (crafted(code) ? 1 : 3) + Math.max(0, scale - 1.2) * 0.4;
+      tries.push({ ...made, layout, code, scale, fits, cost });
+      if (fits) least = Math.min(least, cost);
+      return fits;
+    };
+    for (const [index, [layout, code]] of list.entries()) {
+      if (index * 0.14 >= least) break; // no later layout can do better than one already found
+      // What is too long at the smallest size is too long at every size.
+      const low = smallest(code), own = sizes.length > 1 && low < 0.88 ? [...sizes, ...[0.8, 0.72, 0.66, 0.6].filter((v) => v > low + 0.02), round(low)] : sizes;
+      if (own.length > 1 && !attempt(index, layout, code, own.at(-1))) continue;
+      for (const scale of own.length > 1 ? own.slice(0, -1) : own) if (attempt(index, layout, code, scale)) break;
+    }
+    best = tries.sort((a, b) => a.cost - b.cost)[0];
   }
-  let best = tries.sort((a, b) => a.cost - b.cost)[0];
-  // On a page of its own a short section opens its spacing before it leaves white below.
-  if (page && best.fits && best.height < height * 0.97) for (const spread of [2.2, 1.9, 1.6, 1.4, 1.2]) { const open = setSection(ctx, section, best.code, width, best.scale, spread); if (open.height <= height) { best = { ...best, ...open }; break; } }
   const out = { ok: best.fits && best.parts.length > 0, height: best.height, need: best.height, parts: best.parts, styles: best.styles, layout: best.layout, scale: best.scale, ...(best.parts.length ? {} : { problem: 'This section is empty' }) };
   if (cache.size > 1500) cache.clear();
   cache.set(key, out);

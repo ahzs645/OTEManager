@@ -54,6 +54,15 @@ A: September. The first two floors are finished.`;
     assert.deepEqual(await page.locator('.live-stage .live-page image').evaluateAll(async (all) => (await Promise.all(all.map((i) => new Promise((done) => { const t = new Image(); t.onload = () => done(null); t.onerror = () => done(i.getAttribute('href')); t.src = i.getAttribute('href'); })))).filter(Boolean)), [], 'artwork loads');
     await shot(name); step(`sets it as printed: ${name}`);
   }
+  // A set space is filled by one question or by three.
+  const depth = () => section.first().evaluate((e) => { const page = document.querySelector('.live-stage .live-page').getBoundingClientRect(); return e.getBoundingClientRect().height / page.height; });
+  await chip('section-layout'); await pick('section-layout:torn-paper'); await chip('section-depth'); await pick('section-depth:0.5'); await page.waitForTimeout(900);
+  const three = await depth(); await shot('half-three');
+  if (phone) await page.locator('[data-chip="edit"]').click();
+  for (const n of [3, 2]) await page.getByRole('button', { name: `Remove entry ${n}`, exact: true }).click();
+  await page.waitForTimeout(900); const one = await depth(); await shot('half-one');
+  assert.ok(Math.abs(three - one) < 0.03 && one > 0.3, `fills the same depth: ${three} and ${one}`); step('fills half the page with three questions, then with one');
+  for (let n = 0; n < 2; n++) await page.getByRole('button', { name: 'Undo', exact: true }).click(); await page.waitForTimeout(500);
   await chip('section-layout'); await pick('section-layout:bubbles'); await page.waitForTimeout(400); await shot('bubbles'); step('changes to speech bubbles');
   await chip('section-look'); await pick('section-look:tint-round'); await chip('section-type'); await pick('section-type:hand'); await page.waitForTimeout(400); await shot('look'); step('changes the look and the type');
 
