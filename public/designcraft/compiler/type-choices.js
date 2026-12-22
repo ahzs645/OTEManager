@@ -9,6 +9,7 @@ export const FONT_CHOICES = [
   { key: 'helvetica-black', label: 'Helvetica Condensed Black', family: 'Helvetica Neue', face: 'Condensed Black' },
   { key: 'helvetica-condensed', label: 'Helvetica Condensed Bold', family: 'Helvetica Neue', face: 'Condensed Bold' },
   { key: 'helvetica-bold', label: 'Helvetica Bold', family: 'Helvetica Neue', face: 'Bold' },
+  { key: 'helvetica', label: 'Helvetica', family: 'Helvetica Neue', face: 'Regular' },
   { key: 'helvetica-medium', label: 'Helvetica Medium', family: 'Helvetica Neue', face: 'Medium' },
   { key: 'helvetica-italic', label: 'Helvetica Italic', family: 'Helvetica Neue', face: 'Italic' },
   { key: 'serif-bold', label: 'Source Serif Bold', family: 'Source Serif 4', face: 'Bold' },

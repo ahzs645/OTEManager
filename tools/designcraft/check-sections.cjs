@@ -32,8 +32,10 @@ const server = http.createServer((req, res) => {
     const looks = K.SECTION_LOOKS, faces = K.SECTION_TYPES, cases = [];
     let turn = 0;
     for (const k of K.SECTION_KINDS) for (const l of k.layouts) if ((!kind || k.key === kind) && (!layout || l === layout)) for (const arrangement of ['one-two', 'stack']) {
-      const own = () => { const n = turn++; return { ...S.newSection(k.key), content: content(k.key), layout: l, look: looks[n % looks.length].key, type: faces[(n * 7) % faces.length].key, starter: undefined }; };
-      const made = composeSections({ live, library, design: design === 'classic' ? null : design, pageNumber: 4, sections: arrangement === 'stack' ? [own()] : [own(), own()], arrangement });
+      const own = () => { const n = turn++; return { ...S.newSection(k.key), content: { ...content(k.key), ...(k.key === 'president' ? { name: 'The president', sign: 'Press briefing', photo: S.newSection(k.key).content.photo } : {}) }, layout: l, look: looks[n % looks.length].key, type: faces[(n * 7) % faces.length].key, starter: undefined }; };
+      const list = arrangement === 'stack' ? [own()] : [own(), own()], compose = () => composeSections({ live, library, design: design === 'classic' ? null : design, pageNumber: 4, sections: list, arrangement });
+      let made = compose(); // too much for the space: take entries off until every layout can be built
+      while (made.sections.some((s, i) => !s.ok && list[i].content.items.length > 1)) { made.sections.forEach((s, i) => { if (!s.ok && list[i].content.items.length > 1) list[i].content.items.pop(); }); made = compose(); }
       cases.push({ name: `${k.key}/${l}/${arrangement}`, made });
     }
     const mine = cases.filter((_, i) => i % parts === part - 1), worker = new Worker('/compiler/worker.js'), waiting = new Map(); let next = 0;
@@ -45,6 +47,7 @@ const server = http.createServer((req, res) => {
       const over = made.sections.map((s, i) => (s.ok ? null : `${i}: needs ${Math.round(s.need)}`)).filter(Boolean), about = made.sections.map((s) => `${s.layout}@${s.scale} ${Math.round(s.height)}pt`).join(', ');
       if (over.length) { out.push({ name, about, live: 'over', over: over.join(' ') }); continue; }
       const zip = new JSZip(), { template } = made;
+      for (const asset of new Set(template.slots.filter((s) => s.asset && s.sectionPhoto).map((s) => s.asset))) zip.file(asset, await (await fetch('/' + asset)).arrayBuffer());
       zip.file('issue.json', JSON.stringify({ schemaVersion: 'ote.designcraft.issue.v1', issue: { id: 'x', volume: 32, number: 2, date: '2025-10-16', year: 2025, title: '' }, articles: [], layoutPlan: { fontProfile: 'portable', pages: [] } }));
       zip.file('templates.json', JSON.stringify({ ...library, templates: [template] })); zip.file('page-plan.json', JSON.stringify({ templateId: template.id, articleIds: [], pageNumber: 4 }));
       try { const built = await call({ type: 'compile', mode: 'page', recipe: await zip.generateAsync({ type: 'uint8array' }) }); out.push({ name, about, live: 'fits', engine: built.status, message: built.status === 'completed' ? '' : ((built.message ?? '').slice(0, 60) + ' ' + JSON.stringify((built.preflight?.issues ?? []).filter((i) => i.severity === 'error')).slice(0, 900)), pdf: shots && built.pdf ? await base64(built.pdf) : null }); } catch (error) { out.push({ name, about, live: 'fits', engine: 'error', message: error.message.slice(0, 300) }); }

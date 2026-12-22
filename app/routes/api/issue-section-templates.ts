@@ -11,7 +11,7 @@ const template = z.object({
     required: z.boolean(),
   })).min(1).max(12),
   revision: z.number().int().nonnegative(),
-  definition: z.string().max(20000).refine((text) => { try { const value = JSON.parse(text); return !!value && typeof value === "object" && typeof value.kind === "string"; } catch { return false; } }).optional(),
+  definition: z.string().max(50000).refine((text) => { try { const value = JSON.parse(text); return !!value && typeof value === "object" && typeof value.kind === "string"; } catch { return false; } }).optional(),
 });
 
 export const Route = createFileRoute("/api/issue-section-templates")({

@@ -35,7 +35,7 @@ export const save = mutation({
       fields.some((item) => !item.label || item.label.length > 80) ||
       new Set(fields.map((item) => item.label.toLocaleLowerCase())).size !== fields.length
     ) throw new Error("Use a section name and 1–12 uniquely named inputs.");
-    if (input.definition && input.definition.length > 20000) throw new Error("This section's layout is too long to save.");
+    if (input.definition && input.definition.length > 50000) throw new Error("This section's layout is too long to save.");
     const previous = await ctx.db.query("issueSectionTemplates")
       .withIndex("by_legacy_id", (q) => q.eq("id", input.id)).unique();
     if ((previous?.revision ?? 0) !== input.revision)

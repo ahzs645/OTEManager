@@ -349,7 +349,7 @@ function Field({ label, value, placeholder, rows = 2, onChange, action }: { labe
 }
 
 /** The words and exact values of the selected thing. Print wording stays with this issue. */
-function Fields({ model, V, I, S, library, page, frame, protectedPage, edit, textDrafts, setTextDrafts, onArticleText, onNotice, sources, phone }: InspectorProps & { frame: LiveFrame }) {
+function Fields({ model, tools, V, I, S, library, page, frame, protectedPage, edit, textDrafts, setTextDrafts, onArticleText, onNotice, sources, phone }: InspectorProps & { frame: LiveFrame }) {
   const [saving, setSaving] = useState(false), disabled = protectedPage, cover = page.template.kind === "cover";
   const article: LiveArticle | undefined = cover ? undefined : model.articles.get(page.articleIds[frame.articleIndex ?? 0]), source = sources.find((s) => s.id === article?.id), placement = model.placements.find((p) => p.articleId === article?.id);
   if (frame.id === "cover-line") return <Field label="Cover line" value={model.cover.line ?? ""} onChange={(line) => edit((m) => V.setCover(m, { line }), "change the cover line", { key: "cover-line" })} />;
@@ -374,7 +374,7 @@ function Fields({ model, V, I, S, library, page, frame, protectedPage, edit, tex
       {!cover && <><Field label="Printed caption" value={photo.rawCaption} onChange={(caption) => choose({ caption }, "change the caption")} /><Field label="Photo credit" rows={1} value={photo.rawCredit} placeholder="Name of the photographer" onChange={(credit) => choose({ credit: credit.replace(/\n/g, " ") }, "change the credit")} /></>}
     </fieldset>;
   }
-  if (frame.section) return <SectionPanel key={page.id + frame.id} {...{ model, page, frame, disabled, S, V, I, edit, onNotice, library, phone }} />;
+  if (frame.section) return <SectionPanel key={page.id + frame.id} {...{ model, page, frame, disabled, S, V, I, edit, onNotice, library, phone, sizeOf: tools.sizeOf }} />;
   if (frame.role === "piece" && frame.structured) {
     const fields: Record<string, unknown> = frame.slot?.fields ?? {};
     return <fieldset disabled={disabled}>{Object.entries(fields).filter((entry): entry is [string, string] => typeof entry[1] === "string").map(([key, value]) => <Field key={key} label={({ body: "Text (Markdown)", president: "Name" } as Record<string, string>)[key] ?? key[0].toUpperCase() + key.slice(1)} rows={key === "body" ? 12 : key === "answer" ? 5 : 2} value={value} onChange={(next) => edit((m) => I.setFeature(m, page.id, frame.id, { [key]: next }), "edit the feature", { settle: false, key: "piece" + frame.id })} />)}</fieldset>;

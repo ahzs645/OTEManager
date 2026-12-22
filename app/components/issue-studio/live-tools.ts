@@ -5,13 +5,13 @@ import { designCraftPhotoFields } from "../../../shared/designcraft-photo";
 // served as they are from /public, so they are imported by address rather than bundled.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type LiveRun = { x: number; text: string; family: string; size: number; spacing: number; colour: string };
-export type LiveLine = { x: number; y: number; right: number; width: number; word: number; runs: LiveRun[] };
+export type LiveLine = { turn?: [number, number, number]; x: number; y: number; right: number; width: number; word: number; runs: LiveRun[] };
 export type LiveFrame = {
   id: string; role: string; rect: [number, number, number, number]; slot: any; text?: string; articleIndex?: number; articleId?: string | null;
   lines?: LiveLine[]; overset?: number; last?: boolean; first?: boolean; type?: any; photo?: LivePhoto | null; photoIndex?: number | null; path?: string | null; assetRoot?: string;
   fit?: string; focus?: { x: number; y: number }; zoom?: number; crop?: number; ppi?: number; soft?: boolean; size?: { width: number; height: number };
   stroke?: { weight: number; colour: string } | null; label?: string; structured?: boolean;
-  section?: boolean; over?: number | null; problem?: string; decor?: { rect?: [number, number, number, number]; points?: [number, number][]; colour?: string | null; stroke?: { weight: number; colour: string } | null; radius?: number; open?: boolean }[];
+  section?: boolean; over?: number | null; problem?: string; decor?: { rect?: [number, number, number, number]; points?: [number, number][]; colour?: string | null; stroke?: { weight: number; colour: string; dash?: number[] } | null; radius?: number; open?: boolean; curve?: ((number[] | null)[] | null)[] }[];
 };
 export type LivePhoto = { id: string; path: string; url: string; name: string; caption?: string; captionText?: string; credit?: string; rawCaption: string; rawCredit: string };
 export type LiveArticle = { id: string; title: string; body: string; author: string; photos: LivePhoto[]; spare: LivePhoto[] };

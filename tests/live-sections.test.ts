@@ -74,6 +74,64 @@ describe("setting a section", () => {
   });
 });
 
+describe("the printed president designs", () => {
+  const ask = (layout: string, n = 1, body = say(12), extra = {}) => ({ ...S.newSection("president"), starter: undefined, layout, content: { heading: "President Answers", photo: "assets/sections/president-2025.png", sign: "OTE press briefing", name: "The president", items: Array.from({ length: n }, (_, i) => ({ title: `Question ${i + 1}?`, body })) }, ...extra });
+  const slots = (section: any, width: number) => { const made = S.solveSection(ctx, section, width, { height: 5000 }); expect(made.problem).toBeUndefined(); return { made, all: S.sectionSlots(made, [36, 40, 36 + width, 40 + made.height], "section-1", section) as any[] }; };
+  test("a bubble grows with its words and keeps its corners and tail", () => {
+    const shape = (n: number) => slots(ask("torn-paper", 1, say(n)), 343).all.flatMap((s) => s.drawn?.parts ?? []).filter((p: any) => p.t === "shape" && !p.open && p.fill === "OTE 2025 Ink Green").map((p: any) => p.points);
+    const small = shape(22), big = shape(60), deep = (p: number[][]) => Math.max(...p.map((q) => q[1])) - Math.min(...p.map((q) => q[1]));
+    const [body, tail] = small.slice(-2), [body2, tail2] = big.slice(-2);
+    expect(deep(body2)).toBeGreaterThan(deep(body) + 60);
+    expect(deep(tail2)).toBeCloseTo(deep(tail), 0);
+    expect(body2[1][1] - body2[0][1]).toBeCloseTo(body[1][1] - body[0][1], 0);
+  });
+  test("the answer lies over the portrait, and the portrait over the paper", () => {
+    const { all } = slots(ask("torn-paper"), 343), ids = all.map((s) => s.id), portrait = ids.indexOf("section-1-photo-1"), over = all.findIndex((s) => s.sectionLayer && s.drawn.parts.some((p: any) => p.fill === "OTE 2025 Ink Green"));
+    expect(portrait).toBeGreaterThan(0); expect(over).toBeGreaterThan(portrait);
+    expect(all[portrait]).toMatchObject({ assetRoot: "library", asset: "assets/sections/president-2025.png" });
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of ids) expect(L.sectionAt({ template: { sections: { list: ["it"] } } }, id)?.section, id).toBe("it");
+  });
+  test("the mascot, podium and portrait appear once, however many questions there are", () => {
+    for (const [layout, art] of [["torn-paper", "mascot"], ["press-briefing", "podium"]]) for (const width of [211, 447, 684]) {
+      const { all } = slots(ask(layout, 4), width);
+      expect(all.filter((s) => s.sectionArt === art), layout).toHaveLength(1);
+      expect(all.filter((s) => s.id.includes("-photo-")), layout).toHaveLength(1);
+    }
+  });
+  test("many taped notes run below the photo, which keeps its printed shape", () => {
+    for (const n of [1, 3, 5]) { const { made, all } = slots(ask("taped-notes", n), 684), [x, y, r, b] = all.find((s) => s.id.includes("-photo-")).rect; expect((r - x) / (b - y), String(n)).toBeCloseTo(1.95, 1); expect(made.parts.filter((p: any) => /^Question \d/.test(p.text ?? "") || /Question \d\?/.test(p.text ?? ""))).toHaveLength(n); }
+  });
+  test("a photo of someone else keeps its own shape", () => {
+    const own = { ...ask("torn-paper"), aspect: { "media/a.png": 0.5 } }; own.content.photo = "media/a.png";
+    const slot = slots(own, 343).all.find((s) => s.id.includes("-photo-")), [x, y, r, b] = slot.rect;
+    expect(slot.assetRoot).toBe("issue"); expect((r - x) / (b - y)).toBeCloseTo(0.5, 1);
+  });
+  test("the printed fonts are used only when the type is As printed", () => {
+    const fonts = (type: string) => Object.values(slots(ask("torn-paper", 1, say(12), { type }), 343).all.reduce((o, s) => ({ ...o, ...s.drawn?.styles }), {} as any)).map((d: any) => `${d.fontFamily} ${d.fontStyle}`);
+    expect(fonts("printed")).toEqual(expect.arrayContaining(["Barlow Black", "Source Serif 4 Regular"])); expect(fonts("hand")).not.toContain("Barlow Black");
+  });
+  test("words with no room are reported, and a long note leans less", () => {
+    const code = '{ "stack": [ { "text": "{heading}" }, { "box": { "text": "{intro}" }, "pad": 150 } ] }', tight = S.solveSection(ctx, { ...ask("bubbles"), code, content: { heading: "Here", intro: "There" } }, 211, { height: 700 });
+    expect(tight.ok).toBe(false);
+    for (const layout of ["press-briefing", "taped-notes"]) { const { made } = slots(ask(layout, 1, say(400)), 211); expect(made.ok).toBe(true); expect(made.parts.filter((p: any) => p.t === "text").map((p: any) => p.text).join(" ")).toContain(say(400)); }
+  });
+  test("bold and italic survive in a printed bubble", () => {
+    const spans = slots(ask("torn-paper", 1, "No, **never** in *any* year."), 343).all.flatMap((s) => s.drawn?.parts ?? []).filter((p: any) => p.text?.startsWith("No, never")).flatMap((p: any) => p.spans.map((x: any) => x.attrs?.fontStyle));
+    expect(spans).toEqual(["Bold", "Italic"]);
+  });
+  test("double spaces are set as one, so the preview and the engine break lines alike", () => {
+    const text = slots(ask("torn-paper", 1, "One.  Two."), 343).all.flatMap((s) => s.drawn?.parts ?? []).map((p: any) => p.text).filter(Boolean);
+    expect(text).toContain("One. Two.");
+  });
+  test("mistakes in shapes and artwork are explained", () => {
+    expect(S.readLayout('{ "box": { "text": "a" }, "shape": "round" }').error).toMatch(/not a shape/);
+    expect(S.readLayout('{ "art": "dragon" }').error).toBeTruthy();
+    expect(S.readLayout('{ "stack": [ { "text": "a" }, { "text": "b" } ], "gap": -12 }').error).toBeUndefined();
+    expect(S.readLayout('{ "box": { "text": "a" }, "fill": "purple" }').error).toMatch(/not one of the colours/);
+  });
+});
+
 describe("reading pasted text", () => {
   test("questions and answers", () => {
     expect(S.readEntries("Q: Will fees rise?\nA: No.\n\nNot this year.\n\nQ: Why?\nA: Budget.", "president")).toEqual([{ title: "Will fees rise?", body: "No.\n\nNot this year." }, { title: "Why?", body: "Budget." }]);

@@ -298,7 +298,7 @@ export function consequence(model, pages, pageId, frameId = null, before = null)
   }
   if (shown.frames.some((f) => f.role === 'headline' && f.overset)) { ok = false; notes.push('Headline too long'); }
   const f = frameId && shown.frames.find((x) => x.id === frameId);
-  for (const p of f?.role === 'photo' ? [f] : shown.frames.filter((x) => x.role === 'photo' && x.size)) { if (p.crop > 0.12) notes.push(`${Math.round(p.crop * 100)}% cropped`); if (p.soft) notes.push(`${p.ppi} ppi`); }
+  for (const p of f?.role === 'photo' ? [f] : shown.frames.filter((x) => x.role === 'photo' && x.size && !x.slot?.sectionArt)) { if (p.crop > 0.12) notes.push(`${Math.round(p.crop * 100)}% cropped`); if (p.soft) notes.push(`${p.ppi} ppi`); }
   if (shown.frames.some((x) => x.section && x.over != null)) notes.unshift('Section too long');
   const hard = shown.warnings.filter((w) => w.level === 'error' && !/^“.*” still has sample wording/.test(w.text)).length;
   if (hard) ok = false;

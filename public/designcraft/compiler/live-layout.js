@@ -346,8 +346,9 @@ export function createLiveLayout({ pretext, markdownit, hyphenate = (t) => t, li
           const lines = [], decor = [], tinted = (name, tint = 1) => mixWhite(colour(name), tint);
           let overset = 0;
           for (const part of slot.drawn.parts) {
-            if (part.t !== 'text') { decor.push({ ...(part.points ? { points: part.points } : { rect: part.rect }), colour: part.fill ? tinted(part.fill, part.tint) : null, stroke: part.stroke ? { weight: part.stroke.weight, colour: colour(part.stroke.swatch) } : null, radius: part.radius ?? 0, open: part.open }); continue; }
+            if (part.t !== 'text') { decor.push({ ...(part.points ? { points: part.points } : { rect: part.rect }), colour: part.fill ? tinted(part.fill, part.tint) : null, stroke: part.stroke ? { weight: part.stroke.weight, colour: tinted(part.stroke.swatch, part.stroke.tint), dash: part.stroke.dash } : null, radius: part.radius ?? 0, open: part.open, curve: part.curve }); continue; }
             const set = flow(richParagraphs(part, drawnTypes(slot.drawn.styles, sheet)), columnsOf({ id: slot.id, rect: part.rect, columns: part.columns ?? 1 }), { paint });
+            if (part.turn) for (const line of set.lines ?? []) line.turn = [part.turn, (part.rect[0] + part.rect[2]) / 2, (part.rect[1] + part.rect[3]) / 2];
             overset += set.overset; lines.push(...(set.lines ?? []));
           }
           frames.push({ id: slot.id, role: 'piece', rect: slot.rect, slot, text: slot.text, lines, decor, overset, over: slot.drawn.over ?? null, problem: slot.drawn.problem, count: lines.length, structured: true, section: true });
@@ -370,7 +371,7 @@ export function createLiveLayout({ pretext, markdownit, hyphenate = (t) => t, li
           frames.push({ id: slot.id, role: slot.role, rect: slot.rect, slot, lines, overset, count: lines.length, structured: true });
           continue;
         }
-        const size = photo ? sizeOf(photo) : null, record = photo ?? {};
+        const size = photo ? sizeOf(photo) : slot.size ?? null, record = photo ?? {};
         const zoom = slot.zoom ?? (slot.asset ? undefined : record.zoom) ?? 1, focus = slot.focus ?? (slot.asset ? undefined : record.focus) ?? { x: 0.5, y: 0.5 };
         const fit = slot.fit ?? (slot.role === 'photo' ? 'cover' : 'contain');
         const frame = { id: slot.id, role: slot.role, rect: slot.rect, slot, path, assetRoot: slot.asset && slot.assetRoot !== 'issue' ? 'library' : 'issue', photo, photoIndex: index, articleIndex: slot.articleIndex, articleId: article?.id ?? null, fit, focus, zoom, stroke: slot.stroke ? { weight: slot.stroke.weight, colour: colour(slot.stroke.swatch) } : null, label: slot.text ?? '' };

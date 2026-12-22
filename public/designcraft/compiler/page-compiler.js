@@ -14,6 +14,7 @@ import { pageBindings, structuredContent } from './structured-content.js';
 import { imageSize, jpegOrientation } from './photo-fit.js';
 import { closePhotoText } from './photo-caption.js';
 import { emphasisRanges } from './emphasis.js';
+import { NOTE_COLOURS } from './section-art.js';
 
 export const LIBRARY_SCHEMA = 'ote.designcraft.templates.v1';
 export const ISSUE_SCHEMA = 'ote.designcraft.issue.v1';
@@ -323,6 +324,7 @@ export async function buildPage(options) {
   add('swatch.create', { name: 'OTE Green', color: { c: 70, m: 30, y: 75, k: 40 } });
   add('swatch.create', { name: 'OTE Placeholder', color: { c: 10, m: 3, y: 8, k: 0 } });
   for (const swatch of family?.swatches ?? []) add('swatch.create', { name: swatch.name, color: swatch.color });
+  for (const [name, color] of Object.entries(NOTE_COLOURS)) if (template.slots.some((slot) => slot.drawn?.parts?.some((part) => part.fill === name))) add('swatch.create', { name, color });
   const styles = {
     'OTE Headline': ['Source Sans 3', 'Bold', 24, 27],
     'OTE Body': ['Source Serif 4', 'Regular', 10, 12],
@@ -425,6 +427,7 @@ export async function buildPage(options) {
     sectionStyles.set(key, name);
     return name;
   };
+  const turnFrame = (index, degrees) => { if (degrees) add('transform.rotate', { ids: [ref(index)], angle: -degrees, ref: 4 }); }; // the engine turns anticlockwise
   const drawSection = (slot) => {
     const { styles: roles, parts } = checkDrawn(slot, width, height);
     let shapes = 0, texts = 0;
@@ -432,12 +435,13 @@ export async function buildPage(options) {
       const part4 = { id: `${slot.id}-${part.t === 'text' ? 'text-' + ++texts : 'shape-' + ++shapes}`, role: part.t === 'text' ? 'piece-text' : 'piece-shape', blockId: slot.id };
       if (part.t === 'text') {
         const names = Object.fromEntries([...new Set(part.paras.map((p) => p.style))].map((role) => [role, roles[role] ? sectionStyle(role, roles[role]) : role]));
-        styledText(part.rect, part.text, names[part.paras[0].style], part.columns ?? 1, part4, null, { text: part.text, paragraphs: part.paras.map((p) => ({ ...p, style: names[p.style] })), spans: part.spans ?? [] });
+        const index = styledText(part.rect, part.text, names[part.paras[0].style], part.columns ?? 1, part4, null, { text: part.text, paragraphs: part.paras.map((p) => ({ ...p, style: names[p.style] })), spans: part.spans ?? [] });
+        turnFrame(index, part.turn);
         continue;
       }
-      const index = part.t === 'shape' ? add('path.create', { anchors: part.points.map((p) => ({ p })), closed: !part.open }) : add('frame.create', { rect: part.rect, content: 'unassigned' });
+      const index = part.t === 'shape' ? add('path.create', { anchors: part.points.map((p, i) => ({ p, ...(part.curve?.[i]?.[0] ? { in: part.curve[i][0] } : {}), ...(part.curve?.[i]?.[1] ? { out: part.curve[i][1] } : {}) })), closed: !part.open }) : add('frame.create', { rect: part.rect, content: 'unassigned' });
       add('object.fill', { ids: [ref(index)], swatch: part.fill ?? '[None]', ...(part.fill && part.tint !== undefined ? { tint: part.tint } : {}) });
-      add('object.stroke', { ids: [ref(index)], weight: part.stroke?.weight ?? 0, ...(part.stroke ? { swatch: part.stroke.swatch } : {}) });
+      add('object.stroke', { ids: [ref(index)], weight: part.stroke?.weight ?? 0, ...(part.stroke ? { swatch: part.stroke.swatch, ...(part.stroke.tint !== undefined ? { tint: part.stroke.tint } : {}), ...(part.stroke.dash ? { type: { kind: 'dashed', pattern: part.stroke.dash } } : {}) } : {}) });
       if (part.radius) add('object.cornerOptions', { ids: [ref(index)], shape: 'rounded', size: part.radius });
       labelFrame(index, part4, null);
     }
@@ -535,8 +539,9 @@ export async function buildPage(options) {
         if (fitting !== 'cover' && fitting !== 'contain') throw new Error('Image fit must be cover or contain');
         add('object.fittingOptions', { ids: [ref(index)], fitting: fitting === 'cover' ? 'fillProportionally' : 'fitProportionally', autoFit: true, align: 4 });
         if (slot.stroke) add('object.stroke', { ids: [ref(index)], weight: slot.stroke.weight, swatch: slot.stroke.swatch });
-        if (fitting === 'cover') focusRequests.push({ slotId: slot.id, requestedFocus: focus ?? { x: 0.5, y: 0.5 }, ...(zoom ? { requestedZoom: zoom } : {}), nativeCrop: 'pending', exactFocusApplied: false });
+        if (fitting === 'cover' && !slot.turn) focusRequests.push({ slotId: slot.id, requestedFocus: focus ?? { x: 0.5, y: 0.5 }, ...(zoom ? { requestedZoom: zoom } : {}), nativeCrop: 'pending', exactFocusApplied: false });
         labelFrame(index, slot, article);
+        turnFrame(index, slot.turn);
       } else {
         const fields = { ...(slot.fields ?? {}), ...(role === 'piece' ? bindings.blocks[slot.id]?.fields ?? {} : {}) };
         const structured = role === 'piece' ? structuredContent(slot, fields, markdownit) : null;

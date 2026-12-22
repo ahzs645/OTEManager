@@ -47,6 +47,13 @@ A: September. The first two floors are finished.`;
 
   // Wider, another layout, another look.
   await chip('section-place'); await page.locator('[data-variant^="section-place:full-"]').first().waitFor({ timeout: 40000 }); await page.locator('[data-variant^="section-place:full-"]:not([disabled])').first().click(); await page.waitForTimeout(500); step('makes it as wide as the page');
+  // The paper's own designs, with their artwork.
+  for (const name of ['torn-paper', 'press-briefing', 'taped-notes']) {
+    await chip('section-layout'); await pick('section-layout:' + name); await page.waitForTimeout(900);
+    assert.match(await words(), /cafeteria contract/i); assert.ok(await page.locator('.live-stage .live-page image[href*="assets/sections/"]').count(), name + ' has its artwork');
+    assert.deepEqual(await page.locator('.live-stage .live-page image').evaluateAll(async (all) => (await Promise.all(all.map((i) => new Promise((done) => { const t = new Image(); t.onload = () => done(null); t.onerror = () => done(i.getAttribute('href')); t.src = i.getAttribute('href'); })))).filter(Boolean)), [], 'artwork loads');
+    await shot(name); step(`sets it as printed: ${name}`);
+  }
   await chip('section-layout'); await pick('section-layout:bubbles'); await page.waitForTimeout(400); await shot('bubbles'); step('changes to speech bubbles');
   await chip('section-look'); await pick('section-look:tint-round'); await chip('section-type'); await pick('section-type:hand'); await page.waitForTimeout(400); await shot('look'); step('changes the look and the type');
 
@@ -68,9 +75,10 @@ A: September. The first two floors are finished.`;
   await page.locator('.live-thumb').nth(at).click(); if (phone) await page.locator('.live-page-options').click();
   await chip('add-section'); await page.locator('.live-variant', { hasText: 'Numbered answers' }).first().click(); await section.first().waitFor(); step('starts a saved section on another page');
   if (phone) await page.locator('[data-chip="edit"]').click(); await open('section-paste'); await page.locator('details[data-group="section-paste"] textarea').fill(TALK); await page.getByRole('button', { name: 'Replace the entries' }).click(); await page.waitForTimeout(600); await shot('section-page');
+  const printed = phone ? 'taped-notes' : 'torn-paper'; await chip('section-layout'); await pick('section-layout:' + printed); await chip('section-type'); await pick('section-type:printed'); await page.waitForTimeout(900); await shot('printed-page'); step(`gives a printed design the page: ${printed}`);
   await close();
   await page.getByRole('button', { name: /^(Save|Save changes|Save issue)$/ }).first().click(); await page.waitForTimeout(2500); await page.reload(); await page.locator('.live-main').waitFor({ timeout: 40000 });
-  await page.locator('.live-thumb').nth(at).click(); assert.match(await words(), /cafeteria contract/); step('is still there after saving and reloading');
+  await page.locator('.live-thumb').nth(at).click(); assert.match(await words(), /cafeteria contract/i); step('is still there after saving and reloading');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 0, 'nothing runs off the side');
   if (process.argv.includes('--indesign')) {
     // A section can push its story over. Fix it the way the checks suggest, or take the section off.

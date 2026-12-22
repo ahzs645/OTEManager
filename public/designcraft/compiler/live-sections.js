@@ -6,6 +6,7 @@ import { patternsFor } from './layout-patterns.js';
 import { pageBlocks } from './reservations.js';
 import { SECTION_KINDS, SECTION_LAYOUTS, SECTION_LOOKS, SECTION_TYPES, kindOf } from './section-kinds.js';
 import { TEXT_ROLES, layoutCode, layoutsFor, newSection, printLayout, readEntries, readLayout, sectionFields, sectionWords, solveSection } from './sections.js';
+import { BUBBLES, PRINTED_PORTRAITS, SECTION_ART } from './section-art.js';
 import { FONT_CHOICES } from './type-choices.js';
 
 const clone = (v) => structuredClone(v), pageOf = (model, id) => model.pages.find((p) => p.id === id);
@@ -13,7 +14,7 @@ export const isSectionPage = (page) => Boolean(page?.template?.sections);
 
 /** Where a section lives, from its frame id: {story, block} or {index}. */
 export function sectionAt(page, frameId) {
-  const m = /^section-(\d+)(?:-(\d+))?(?:-photo-\d+)?$/.exec(frameId ?? '');
+  const m = /^section-(\d+)(?:-(\d+))?(?:-(?:photo|art|over)-\d+)?$/.exec(frameId ?? '');
   if (!m) return null;
   if (isSectionPage(page)) { const index = Number(m[1]) - 1, section = page.template.sections.list[index]; return section ? { index, section } : null; }
   const story = Number(m[1]) - 1, block = Number(m[2]) - 1, found = page.template.composer?.stories[story]?.blocks?.[block];
@@ -113,7 +114,7 @@ export function splitSection(model, tools, pageId, frameId, target) {
     while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (solveSection(ctx, { ...at.section, content: { ...at.section.content, items: items.slice(0, mid) } }, width, { height }).ok) lo = mid; else hi = mid - 1; }
     keep = lo;
   }
-  const { closing, ...top } = at.section.content, rest = { ...clone(at.section), id: newSection('custom').id, content: { heading: `${top.heading ?? ''} (continued)`.trim(), ...(closing ? { closing } : {}), items: clone(items.slice(keep)) } };
+  const { closing, ...top } = at.section.content, kept = Object.fromEntries(['name', 'sign', 'photo'].filter((k) => top[k]).map((k) => [k, top[k]])), rest = { ...clone(at.section), id: newSection('custom').id, content: { heading: `${top.heading ?? ''} (continued)`.trim(), ...kept, ...(closing ? { closing } : {}), items: clone(items.slice(keep)) } };
   const first = setSection(model, pageId, frameId, { content: { ...top, items: items.slice(0, keep) } });
   return { model: useSections(first, tools, target.id, [...(isSectionPage(target) ? target.template.sections.list : []), rest], isSectionPage(target) ? target.template.sections.arrangement : 'stack'), error: null };
 }
@@ -153,4 +154,4 @@ export function sectionGroups(model, tools, pageId, frameId, group, { openPage, 
 
 /** Every kind of section as something to add to this page, with any the paper has saved first. */
 export const sectionChoices = (saved = []) => [...saved.map((s) => ({ key: 'saved-' + s.id, label: s.name, detail: 'Saved section', make: () => newSection(s.section.kind, { ...clone(s.section), id: newSection('custom').id, starter: true }) })), ...SECTION_KINDS.map((k) => ({ key: k.key, label: k.label, detail: k.about, make: () => newSection(k.key) }))];
-export { FONT_CHOICES, SECTION_KINDS, SECTION_LAYOUTS, TEXT_ROLES, kindOf, printLayout, readEntries, readLayout, layoutCode, newSection, sectionFields, sectionWords };
+export { BUBBLES, FONT_CHOICES, PRINTED_PORTRAITS, SECTION_ART, SECTION_KINDS, SECTION_LAYOUTS, TEXT_ROLES, kindOf, printLayout, readEntries, readLayout, layoutCode, newSection, sectionFields, sectionWords };

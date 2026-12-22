@@ -92,7 +92,9 @@ export function slotType(slot, sheet) {
 export const namedType = (name, sheet) => declared(name, sheet.styles[name] ?? sheet.styles['OTE Body']);
 
 const hex = (v) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0');
-const BUILT_IN = { '[Black]': '#000000', '[Paper]': '#ffffff', 'OTE Green': '#2f6b3c', 'OTE Placeholder': '#d8e4dc' };
+const BUILT_IN = { '[Black]': '#000000', '[Paper]': '#ffffff', 'OTE Green': '#2f6b3c', 'OTE Placeholder': '#d8e4dc', 'OTE Mint': '#e3f0d1', 'OTE Cream': '#fffbf2',
+  // Process greens as the engine's PDF shows them; the plain conversion below is far too bright for these.
+  'OTE 2025 Ink Green': '#185427', 'C=81 M=42 Y=91 K=41': '#28532f' };
 /** Screen colour for a swatch name; an approximation, since presses and screens differ. */
 export function swatchColour(name, design) {
   if (!name) return '#000000';

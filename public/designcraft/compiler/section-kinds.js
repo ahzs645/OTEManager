@@ -2,6 +2,8 @@
 // the layouts use the same small language an editor can write (see sections.js), so any of them can be
 // opened as code, changed and kept.
 
+import { DEFAULT_PORTRAIT } from './section-art.js';
+
 const line = (key, label) => ({ key, label }), text = (key, label) => ({ key, label, multiline: true }), photo = (label = 'Photo') => ({ key: 'photo', label, photo: true });
 const TOP = [line('heading', 'Heading'), line('kicker', 'Small line above'), text('intro', 'Introduction'), text('closing', 'Closing note')];
 const ALL = ['flow', 'beside', 'cards', 'stacked', 'lead-first', 'heading-left', 'numbered', 'ruled', 'centred'];
@@ -9,9 +11,9 @@ const ALL = ['flow', 'beside', 'cards', 'stacked', 'lead-first', 'heading-left',
 /** `item`: the parts of one entry. Keys are shared between kinds, so a layout works for any of them. */
 export const SECTION_KINDS = [
   {
-    key: 'president', label: 'President answers', about: 'Students ask, the president answers', one: 'question', many: 'questions', type: 'house', look: 'tint', layouts: ['bubbles', 'flow', 'beside', 'stacked', 'cards', 'question-bands', 'lead-first', 'heading-left', 'q-and-a', 'ruled', 'numbered', 'centred'],
-    top: [...TOP, photo('Portrait')], item: [text('title', 'Question'), text('body', 'Answer'), line('meta', 'Asked by')],
-    sample: { heading: 'President answers', intro: 'We ask, the president delivers', closing: 'Send your question to the newspaper', items: [{ title: 'Your question?', body: 'The president’s answer' }, { title: 'Another question?', body: 'The answer' }] },
+    key: 'president', label: 'President answers', about: 'Students ask, the president answers', one: 'question', many: 'questions', type: 'printed', look: 'plain', layouts: ['torn-paper', 'press-briefing', 'taped-notes', 'bubbles', 'flow', 'beside', 'stacked', 'cards', 'question-bands', 'lead-first', 'heading-left', 'q-and-a', 'ruled', 'numbered', 'centred'],
+    top: [...TOP, line('name', 'Who answers'), line('sign', 'Words on the podium'), photo('Portrait')], item: [text('title', 'Question'), text('body', 'Answer'), line('meta', 'Asked by')],
+    sample: { heading: 'President Answers', intro: 'Getting the Answers You Crave: We Ask, the President Delivers!', name: 'The president', sign: 'OTE press briefing', photo: DEFAULT_PORTRAIT, items: [{ title: 'Your question?', body: 'The president’s answer' }] },
   },
   {
     key: 'interview', label: 'Interview', about: 'Questions and answers with one person', one: 'question', many: 'questions', type: 'serif', look: 'plain', layouts: ['q-and-a', 'flow', 'beside', 'heading-left', 'lead-first', 'stacked', 'question-bands', 'ruled', 'bubbles', 'cards', 'numbered', 'centred'],
@@ -91,7 +93,29 @@ const T = (value, as, extra) => ({ text: value, as, ...extra });
 const entry = [T('{value}', 'meta'), T('{title}', 'lead'), T('{meta}', 'meta'), T('{body}', 'body')];
 const signed = [T('{body}', 'quote'), T('{title}', 'lead', { gap: 3 }), T('{meta}', 'small')];
 
+// The three designs the president's question has been printed in, built from the original artwork.
+const centred = (value, as, extra) => T(value, as, { align: 'center', ...extra });
+const tornHead = (size, intro) => ({ box: { stack: [centred('{kicker}', 'kicker'), centred('{heading}', 'heading', { size }), centred('{intro}', 'intro', { font: 'helvetica', size: intro, leading: 1.2 })], gap: 6 }, art: 'torn-paper', pad: [6, 44, 34, 44] });
+const slantAsk = { box: T('{title}', 'lead', { font: 'serif', size: 15, leading: 1.33 }), shape: 'slant-left' }, slantAnswer = { box: T('{body}', 'body', { font: 'serif', size: 15, leading: 1.33 }), shape: 'slant-right' };
+const mascot = { art: 'mascot', front: true }, tornExchange = { choose: [
+  { from: 270, stack: [{ choose: [{ if: '{first}', row: [{ stack: [mascot, slantAsk], gap: -14 }, { photo: '{photo}', stand: true, width: 150 }], widths: [1.65, 1], gap: 0, align: 'bottom' }, { ...slantAsk, width: 0.8 }] }, { ...slantAnswer, width: 0.72, align: 'right' }], gap: -31 },
+  { stack: [{ if: '{first}', row: [mascot, { photo: '{photo}', stand: true, width: 112, align: 'right' }], widths: ['74pt', 1], align: 'bottom' }, slantAsk, { ...slantAnswer, align: 'right', width: 0.94 }], gap: -14 }] };
+const handAnswer = { box: T('{body}', 'body', { font: 'helvetica-italic', size: 12.4, leading: 1.4 }), shape: 'hand-left' }, handAsk = { row: [{ box: { lines: [centred('{meta}', 'lead', { font: 'salted', size: 13, ink: 'accent' }), centred('{title}', 'lead', { font: 'helvetica-medium', size: 13 })] }, shape: 'hand-right', turn: -3 }, { art: 'hand' }], widths: [1, '47pt'], gap: 4, align: 'bottom' };
+const briefing = { stack: [{ photo: '{photo}', stand: true, width: 119, align: 'center' }, { art: 'podium', align: 'center', with: centred('{sign}', 'lead', { font: 'barlow-black', size: 13.5, caps: true, ink: 'paper' }), pad: [0.47, 0.16, 0, 0.16] }], gap: -82 };
+const twoToneAt = (extra) => T('{heading}', 'heading', { ...extra, accent: { words: -1, font: 'salted', ink: 'accent' } }), twoTone = { choose: [twoToneAt({ from: 430, size: 35 }), twoToneAt({})] };
+const note = (words, fill, turn, extra) => ({ box: words, fill, art: 'creases', turn, pad: [9, 10, 12, 12], ...extra });
+const askNote = note({ row: [{ stack: [T('Over the Edge is asking...', 'lead', { font: 'salted', size: 12, accent: { words: 3, font: 'barlow-extra', size: 14, ink: 'black' } }), { rule: 0.5, dash: true }, T('{title}', 'lead', { font: 'helvetica-medium', size: 10.5, caps: true })], gap: 4 }, T('?', 'number', { font: 'salted', size: 74 })], widths: [1, '34pt'], gap: 6 }, 'mint', 3.5, { width: 0.8, align: 'right', front: true });
+const answerNote = note({ stack: [T('{name} is thinking...', 'lead', { font: 'salted', size: 12, accent: { words: -2, font: 'barlow-extra', size: 15, ink: 'black' } }), { rule: 0.5, dash: true }, T('{body}', 'body', { font: 'helvetica', size: 11 }), { rule: 0.5, dash: true }], gap: 6 }, 'cream', -4.5, { width: 0.86 });
+const exchange = { stack: [askNote, answerNote], gap: -14 }, notes = { each: exchange, gap: 4 }, scene = (extra) => ({ photo: '{photo}', scene: true, taped: true, ...extra });
+
 export const SECTION_LAYOUTS = {
+  'torn-paper': { label: 'Torn paper, as printed 2024–25', about: 'The original President Answers: squared paper, the mascot and slanted bubbles', code: { box: { stack: [{ choose: [{ from: 480, ...tornHead(30, 14) }, tornHead(20, 12)] }, { box: { stack: [{ each: tornExchange, columns: 'auto', min: 290, max: 2, order: 'down', gap: 20 }, T('{closing}', 'small')], gap: 10 }, pad: [0, 9, 14, 9] }], gap: 4 }, grid: 'lines', pad: 0 } },
+  'press-briefing': { label: 'Press briefing, as printed fall 2025', about: 'The podium, a raised hand and hand-drawn bubbles', code: { stack: [T('{kicker}', 'kicker'), twoTone, T('{intro}', 'intro'), { box: { each: { choose: [{ from: 430, if: '{first}', row: [briefing, { stack: [{ ...handAnswer, width: 0.8 }, { ...{ box: handAsk, pad: 0 }, width: 0.86, align: 'right' }], gap: 12 }], widths: ['160pt', 1], gap: 2, align: 'middle' }, { from: 430, unless: '{first}', row: [handAnswer, handAsk], widths: [1.15, 1], gap: 8, align: 'middle' }, { stack: [handAsk, handAnswer, { if: '{first}', ...briefing }], gap: 8 }] }, columns: 'auto', min: 430, gap: 20 }, grid: 'dashes', pad: [14, 12, 14, 12] }, T('{closing}', 'small')], gap: 6 } },
+  'taped-notes': { label: 'Taped notes, as printed December 2025', about: 'Two notes on a taped-up photograph. It needs a photo with its background', code: { stack: [T('{kicker}', 'kicker'), twoTone, T('{intro}', 'intro'), { choose: [
+    { from: 430, if: '{photo}', unless: '{many}', ...scene({ ratio: 1.95, with: notes, pad: [0.05, 0.04, 0.04, 0.45] }) },
+    { from: 430, if: '{photo}', stack: [scene({ ratio: 1.95, with: { each: exchange, take: 'first' }, pad: [0.05, 0.04, 0.04, 0.45] }), { each: exchange, take: 'rest', columns: 'auto', min: 240, max: 3, gap: 8 }], gap: 6 },
+    { if: '{photo}', stack: [scene({ ratio: 1.25 }), notes], gap: -34 }, notes] }, T('{closing}', 'small')], gap: 5 } },
+
   flow: { label: 'Running columns', about: 'One text that runs through as many columns as the width allows', code: page({ flow: entry, columns: 'auto', min: 165 }) },
   beside: { label: 'Label beside text', about: 'Label on the left where there is room, above where there is not', code: page({ each: { choose: [{ from: 270, row: [{ lines: [T('{value}', 'meta'), T('{title}', 'lead'), T('{meta}', 'meta')] }, T('{body}', 'body')], widths: [1, 2], gap: 16 }, { lines: entry }] }, rule: true }) },
   cards: { label: 'Cards', about: 'A grid that adds columns as it widens', code: page({ each: { box: { stack: [{ photo: '{photo}', ratio: 1.3 }, { lines: entry }], gap: 6 }, tint: 0.08, fill: 'accent', pad: 9 }, columns: 'auto', min: 150, equal: true }) },
@@ -146,6 +170,7 @@ export const lookOf = (key) => SECTION_LOOKS.find((l) => l.key === key) ?? SECTI
 
 /** Faces that go together: for the heading, and for questions, names and figures. */
 export const SECTION_TYPES = [
+  { key: 'printed', label: 'As printed', heading: 'barlow-black', lead: 'helvetica-bold' },
   { key: 'house', label: 'House', heading: 'barlow-black', lead: 'helvetica-bold' },
   { key: 'poster', label: 'Poster', heading: 'barlow-black', lead: 'barlow-extra' },
   { key: 'condensed', label: 'Condensed', heading: 'helvetica-black', lead: 'helvetica-condensed' },

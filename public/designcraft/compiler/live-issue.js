@@ -6,6 +6,7 @@ import { composePage, photoOutcome, photosOf, usableArea } from './layout-compos
 import { ARRANGEMENTS, defaultSpec, patternsFor } from './layout-patterns.js';
 import { assignPhotos } from './photo-fit.js';
 import { carrySections, isSectionPage, sectionsOn } from './live-sections.js';
+import { PRINTED_PORTRAITS } from './section-art.js';
 import { kindOf } from './section-kinds.js';
 import { composeSections } from './layout-composer.js';
 
@@ -144,12 +145,15 @@ function pageWarnings(model, page, set, starts) {
     const f = set.frames.find((x) => x.id === frameId), name = (section.content.heading || kindOf(section.kind).label).slice(0, 40);
     if (!f) { if (!page.template.sections?.noRoom) add('error', `There is no room for the section “${name}”`); continue; }
     if (f.problem) add('error', `The layout code of “${name}” has a mistake: ${f.problem}`, frameId, 'code');
-    else if (f.over != null || f.overset) add('error', `“${name}” is too long for its space`, frameId, 'section');
+    else if (f.over != null || f.overset || set.frames.some((o) => o.slot?.sectionLayer === frameId && o.overset)) add('error', `“${name}” is too long for its space`, frameId, 'section');
     if (section.starter) add('error', `“${name}” still has sample wording. Write its copy`, frameId);
     for (const p of set.frames) if (p.slot?.sectionPhoto && p.id.startsWith(frameId + '-photo-') && p.path?.startsWith('media/') && !p.photo) add('error', `A photo in “${name}” is no longer chosen for print`, frameId);
+    // A bundled portrait shows whoever held the office when it was printed.
+    const old = set.frames.find((p) => p.slot?.sectionPhoto === frameId && p.assetRoot === 'library' && PRINTED_PORTRAITS[p.path]);
+    if (old) add('look', `“${name}” shows the portrait printed in ${PRINTED_PORTRAITS[old.path].printed}. Check that this person gave the answers`, frameId);
   }
   for (const f of set.frames) {
-    if (f.section) continue;
+    if (f.section || f.slot?.sectionArt) continue;
     if (f.role === 'text' && f.overset && page.template.kind === 'cover') add('error', 'Some cover text does not fit', f.id);
     if (f.structured && f.overset) add('error', 'This text does not fit its space', f.id);
     if (f.role === 'headline' && f.overset) add('error', 'The headline does not fit its frame', f.id);

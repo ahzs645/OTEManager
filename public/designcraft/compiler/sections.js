@@ -11,27 +11,32 @@
 //   each part          the part once per entry, in `columns` ("auto" adds one per `min` points)
 //   box part           a box round a part: fill, tint, stroke, radius, pad, width, align, line, tail
 //   photo "{photo}"    rule 1    bar "{value}"    space 8    use "head" / "foot"
+//   art "mascot"       a piece of the paper's own artwork (section-art.js), with words on it when `with` is given
+// A box can also take a printed bubble `shape`, a paper `grid`, `art` behind it and a `turn` in degrees. A gap
+// below zero lays one part over the next, and `front` keeps a part on top.
 //   choose [part…]     the first one whose `from` / `to` (points of width) and `if` are met
 // Any part can carry from, to, if and unless. That is how one layout serves a column and a full page.
 import { composeSource, utf8Length } from './markdown-story.js';
 import { SECTION_LAYOUTS, kindOf, lookOf, typeOf } from './section-kinds.js';
+import { BUBBLES, PRINTED_PORTRAITS, SECTION_ART } from './section-art.js';
 import { fontChoice } from './type-choices.js';
 
 export const SECTION_VERSION = 1;
-export const SECTION_LIMITS = { items: 60, parts: 400, code: 12000 };
+export const SECTION_LIMITS = { items: 60, parts: 400, code: 40000 };
 const round = (v) => Math.round(v * 100) / 100;
 const INKS = { 'ote-2025': 'OTE 2025 Ink Green', 'ote-2024': 'OTE 2024 Green' };
 const SIZES = { story: [1, 0.94, 0.88], page: [1.6, 1.45, 1.32, 1.24, 1.16, 1.1, 1.05, 1, 0.94, 0.88] };
 
 // ---- the layout language ------------------------------------------------------------------------------
 
-const COMMON = ['from', 'to', 'if', 'unless'];
+const COMMON = ['from', 'to', 'if', 'unless', 'front'];
 const NODES = {
-  text: ['as', 'align', 'ink', 'gap', 'size', 'font', 'caps'], lines: ['align', 'ink'], flow: ['columns', 'min', 'max', 'ink'], stack: ['gap'], row: ['widths', 'gap', 'align'],
-  each: ['columns', 'min', 'max', 'gap', 'gutter', 'order', 'rule', 'first', 'equal'], box: ['fill', 'tint', 'stroke', 'radius', 'pad', 'width', 'align', 'line', 'weight', 'dot', 'tail', 'ink'],
-  rule: ['fill', 'width', 'tint'], space: [], photo: ['ratio', 'width', 'align'], bar: ['fill', 'height', 'of'], use: ['align'], choose: [],
+  text: ['as', 'align', 'ink', 'gap', 'size', 'leading', 'font', 'caps', 'accent'], lines: ['align', 'ink'], flow: ['columns', 'min', 'max', 'ink'], stack: ['gap'], row: ['widths', 'gap', 'align'],
+  each: ['take', 'columns', 'min', 'max', 'gap', 'gutter', 'order', 'rule', 'first', 'equal'], box: ['fill', 'tint', 'stroke', 'radius', 'pad', 'width', 'align', 'line', 'weight', 'dot', 'tail', 'ink', 'shape', 'grid', 'art', 'turn'],
+  rule: ['fill', 'width', 'tint', 'dash'], space: [], photo: ['ratio', 'width', 'align', 'stand', 'scene', 'with', 'pad', 'taped'], art: ['width', 'align', 'with', 'pad', 'turn'], bar: ['fill', 'height', 'of'], use: ['align'], choose: [],
 };
 export const TEXT_ROLES = { kicker: 'Small line above', heading: 'Heading', intro: 'Introduction', title: 'Large title', lead: 'Question or name', body: 'Text', quote: 'Spoken words', meta: 'Detail', value: 'Figure', huge: 'Very large figure', number: 'Entry number', small: 'Small print' };
+const COLOURS = ['accent', 'black', 'paper', 'mint', 'cream'], NOTES = { mint: 'OTE Mint', cream: 'OTE Cream' };
 const isNode = (v) => v && typeof v === 'object' && !Array.isArray(v), keyOf = (node) => Object.keys(NODES).find((k) => k in node);
 const closest = (word, list) => list.map((w) => [w, distance(word, w)]).sort((a, b) => a[1] - b[1]).find(([, d]) => d <= 2)?.[0];
 function distance(a, b) { let row = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); row = next; } return row[b.length]; }
@@ -53,7 +58,14 @@ export function readLayout(source) {
     if (!key) { const guess = Object.keys(node).map((k) => [k, closest(k, Object.keys(NODES))]).find(([, g]) => g); throw new Error(guess ? `“${guess[0]}” is not a part. Did you mean “${guess[1]}”?` : `${where} needs one of: ${Object.keys(NODES).join(', ')}.`); }
     if (keys.length > 1) throw new Error(`One part has both “${keys[0]}” and “${keys[1]}”. Give each its own braces.`);
     for (const option of Object.keys(node)) if (option !== key && !NODES[key].includes(option) && !COMMON.includes(option)) { const guess = closest(option, [...NODES[key], ...COMMON]); throw new Error(`“${option}” does not work on “${key}”.${guess ? ` Did you mean “${guess}”?` : ` It takes: ${[...NODES[key], ...COMMON].join(', ')}.`}`); }
-    for (const option of ['from', 'to', 'gap', 'gutter', 'min', 'max', 'radius', 'ratio', 'height', 'of', 'size']) if (option in node && !(Number.isFinite(node[option]) && node[option] >= 0)) throw new Error(`“${option}” should be a number.`);
+    for (const option of ['from', 'to', 'leading', 'gutter', 'min', 'max', 'radius', 'ratio', 'height', 'of', 'size']) if (option in node && !(Number.isFinite(node[option]) && node[option] >= 0)) throw new Error(`“${option}” should be a number.`);
+    for (const option of ['gap', 'turn']) if (option in node && !(Number.isFinite(node[option]) && Math.abs(node[option]) <= 200)) throw new Error(`“${option}” should be a number.`);
+    for (const option of ['fill', 'ink']) if (option in node && !COLOURS.includes(node[option])) throw new Error(`“${node[option]}” is not one of the colours: ${COLOURS.join(', ')}.`);
+    if (node.shape !== undefined && !BUBBLES[node.shape]) throw new Error(`“${node.shape}” is not a shape. Use one of: ${Object.keys(BUBBLES).join(', ')}.`);
+    if (node.take !== undefined && !['first', 'rest'].includes(node.take)) throw new Error('“take” is "first" or "rest".');
+    if (node.grid !== undefined && !['lines', 'dashes'].includes(node.grid)) throw new Error('“grid” takes "lines" or "dashes".');
+    if (node.art !== undefined && !SECTION_ART[node.art]) throw new Error(`“${node.art}” is not one of the pieces of artwork: ${Object.keys(SECTION_ART).join(', ')}.`);
+    if (node.accent !== undefined && !(isNode(node.accent) && Number.isInteger(node.accent.words) && (!node.accent.font || fontChoice(node.accent.font)))) throw new Error('“accent” needs a number of words, such as { "words": 2, "font": "salted" }. Below zero it counts from the end.');
     if ('tint' in node && !(node.tint >= 0 && node.tint <= 1)) throw new Error('“tint” goes from 0 to 1.');
     if (node.as && !TEXT_ROLES[node.as]) throw new Error(`“${node.as}” is not a kind of text. Use one of: ${Object.keys(TEXT_ROLES).join(', ')}.`);
     if (node.font && !fontChoice(node.font)) throw new Error(`“${node.font}” is not one of the fonts.`);
@@ -68,6 +80,7 @@ export function readLayout(source) {
     if (key === 'each') for (const child of Array.isArray(node.each) ? node.each : [node.each]) check(child, '“each”');
     if (key === 'each' && node.first) check(node.first, '“first”');
     if (key === 'box') check(node.box, '“box”');
+    if (node.with) check(node.with, '“with”');
   };
   try { check(code, 'The layout'); } catch (error) { return { error: error.message }; }
   return { code };
@@ -83,7 +96,7 @@ export function printLayout(value, depth = 0) {
 
 // ---- content ----------------------------------------------------------------------------------------
 
-const WORDS = /\{([a-zA-Z][a-zA-Z0-9_-]{0,31})\}/g, COUNTERS = new Set(['n', 'count']);
+const WORDS = /\{([a-zA-Z][a-zA-Z0-9_-]{0,31})\}/g, COUNTERS = new Set(['n', 'count', 'first', 'only', 'many']);
 /** Every part an editor can fill: the kind's own, and any new name used in the section's code. */
 export function sectionFields(section) {
   const kind = kindOf(section.kind), top = [...kind.top], item = section.fields?.item ? [...section.fields.item] : [...kind.item], read = section.code ? readLayout(section.code) : null;
@@ -176,20 +189,35 @@ function typeSheet({ design, library, section, scale }) {
 
 // ---- solving ----------------------------------------------------------------------------------------
 
+const turned = ([x, y], deg, [cx, cy]) => { const a = deg * Math.PI / 180, dx = x - cx, dy = y - cy; return [cx + dx * Math.cos(a) - dy * Math.sin(a), cy + dx * Math.sin(a) + dy * Math.cos(a)]; };
+/** Turn a part, clockwise in degrees, about a point. Frames keep their size and carry the angle; outlines are turned themselves. */
+function turnPart(part, deg, about) {
+  const spin = (p) => p && turned(p, deg, about);
+  if (part.points) return { ...part, points: part.points.map(spin), ...(part.curve ? { curve: part.curve.map((h) => h.map(spin)) } : {}) };
+  const [x, y, r, b] = part.rect;
+  if (part.t === 'box') { const { rect, radius, grow, ...rest } = part; return { ...rest, t: 'shape', points: [[x, y], [r, y], [r, b], [x, b]].map(spin) }; }
+  const [cx, cy] = spin([(x + r) / 2, (y + b) / 2]), w = (r - x) / 2, h = (b - y) / 2;
+  return { ...part, rect: [cx - w, cy - h, cx + w, cy + h], turn: (part.turn ?? 0) + deg };
+}
+/** A printed bubble at another size: everything keeps its distance from the nearest edge. */
+function bubble(shape, w, h) {
+  const [W, H] = shape.size, kx = Math.min(1, w / W), ky = Math.min(1, h / H), fit = (p) => p && [p[0] <= W / 2 ? p[0] * kx : w - (W - p[0]) * kx, p[1] <= H / 2 ? p[1] * ky : h - (H - p[1]) * ky];
+  return { body: shape.body.map(fit), curve: shape.curve?.map((c) => c.map(fit)), tail: shape.tail?.map(fit) };
+}
 const padOf = (pad = 0) => (Array.isArray(pad) ? (pad.length === 2 ? [pad[0], pad[1], pad[0], pad[1]] : [0, 1, 2, 3].map((i) => pad[i] ?? 0)) : [pad, pad, pad, pad]);
-const moved = (part, x, y) => ({ ...part, ...(part.rect ? { rect: [part.rect[0] + x, part.rect[1] + y, part.rect[2] + x, part.rect[3] + y] } : {}), ...(part.points ? { points: part.points.map(([a, b]) => [a + x, b + y]) } : {}) });
+const moved = (part, x, y) => ({ ...part, ...(part.rect ? { rect: [part.rect[0] + x, part.rect[1] + y, part.rect[2] + x, part.rect[3] + y] } : {}), ...(part.points ? { points: part.points.map(([a, b]) => [a + x, b + y]) } : {}), ...(part.curve ? { curve: part.curve.map((h) => h.map((p) => p && [p[0] + x, p[1] + y])) } : {}) });
 const at = (made, x, y) => made.parts.map((p) => moved(p, x, y));
 
 /** Set a section once: one layout, one size. Returns {height, parts, styles, widest, cards}. */
 function setSection(ctx, section, code, width, scale, spread) {
   const { live, template, markdownit } = ctx, sheet = typeSheet({ design: ctx.design, library: ctx.library, section, scale }), look = lookOf(section.look), styles = {}, measures = [];
-  const content = section.content, items = (content.items ?? []).filter((item) => Object.values(item).some(filled)), top = Object.fromEntries(Object.entries(content).filter(([k]) => k !== 'items')), gapOf = (n) => n * Math.min(1.25, Math.max(0.85, scale)) * spread;
-  const swatch = (name, fallback = sheet.accent) => (!name ? fallback : name === 'accent' ? sheet.accent : name === 'black' ? '[Black]' : name === 'paper' ? '[Paper]' : name);
-  let ragged = 0;
+  const content = section.content, items = (content.items ?? []).filter((item) => Object.values(item).some(filled)), top = Object.fromEntries(Object.entries(content).filter(([k]) => k !== 'items')), unit = Math.min(1.25, Math.max(0.9, scale)), gapOf = (n) => (n < 0 ? n * unit : n * Math.min(1.25, Math.max(0.85, scale)) * spread), printed = Boolean(section.code) || section.type === 'printed';
+  const swatch = (name, fallback = sheet.accent) => (!name ? fallback : name === 'accent' ? sheet.accent : name === 'black' ? '[Black]' : name === 'paper' ? '[Paper]' : NOTES[name] ?? name);
+  let ragged = 0, cramped = false;
   const multi = new Set([...sectionFieldsCached(section)].filter((f) => f.multiline).map((f) => f.key));
 
   const styleFor = (node, scope, size) => {
-    const base = sheet.roles[node.as ?? 'body'], own = node.font ? fontChoice(node.font) : null, chars = { ...base.chars }, para = { ...base.para };
+    const base = sheet.roles[node.as ?? 'body'], own = node.font && printed ? fontChoice(node.font) : null, chars = { ...base.chars }, para = { ...base.para };
     if (node.ink) chars.fill = swatch(node.ink);
     if (scope.ink && node.ink !== 'paper') chars.fill = scope.ink; // on a dark box every text is light
     if (chars.fill === undefined) delete chars.fill;
@@ -198,7 +226,7 @@ function setSection(ctx, section, code, width, scale, spread) {
     if (node.gap !== undefined) para.spaceAfter = round(gapOf(node.gap));
     if (node.space) para.spaceBefore = round(node.space);
     if (node.last) para.spaceAfter = 0;
-    const s = size ?? (node.size ? node.size * Math.min(scale, 1.2) : base.size), def = { ...base, ...(own ? { fontFamily: own.family, fontStyle: own.face } : {}), size: round(s), leading: round(base.leading * s / base.size), chars, para };
+    const s = size ?? (node.as === 'heading' && section.headingSize ? section.headingSize : node.size ? node.size * Math.min(scale, 1.2) : base.size), def = { ...base, ...(own ? { fontFamily: own.family, fontStyle: own.face } : {}), size: round(s), leading: round(node.leading ? s * Math.min(2, Math.max(0.9, node.leading)) : base.leading * s / base.size), chars, para };
     const id = JSON.stringify(def), known = Object.keys(styles).find((k) => styles[k].id === id);
     if (known) return known;
     const name = node.as ?? 'body'; let key = name; for (let i = 2; styles[key]; i++) key = `${name} ${i}`;
@@ -207,7 +235,7 @@ function setSection(ctx, section, code, width, scale, spread) {
   };
   const fill = (value, scope) => {
     let any = false, keys = 0;
-    const out = value.replace(WORDS, (_, key) => { keys++; const v = key === 'n' ? String(scope.n ?? '') : key === 'count' ? String(items.length) : scope.values[key]; if (COUNTERS.has(key) ? scope.n : filled(v)) any = true; return typeof v === 'string' ? v.trim() : ''; });
+    const out = value.replace(WORDS, (_, key) => { keys++; const v = key === 'n' ? String(scope.n ?? '') : key === 'count' ? String(items.length) : key === 'first' ? (scope.n === 1 ? '1' : '') : key === 'only' ? (items.length === 1 ? '1' : '') : key === 'many' ? (items.length > 2 ? '1' : '') : scope.values[key]; if (key === 'count' ? scope.n : filled(v)) any = true; return typeof v === 'string' ? v.trim() : ''; });
     return keys && !any ? '' : out.trim();
   };
   /** Several texts as one frame's rich text. Later parts keep their own styles. */
@@ -215,14 +243,18 @@ function setSection(ctx, section, code, width, scale, spread) {
     let text = '', bytes = 0; const paras = [], spans = [];
     for (const { node, scope: own } of nodes.map((n) => (n.scope ? n : { node: n, scope }))) {
       if (!allowed(node, own, Infinity)) continue;
-      const words = fill(node.text, own); if (!words) continue;
+      const words = fill(node.text, own).replace(/(\S)[ \u00a0]{2,}(?=\S)/g, '$1 '); if (!words) continue; // typed double spaces set as one
       const only = /^\{(\w[\w-]*)\}$/.exec(node.text), rich = only && multi.has(only[1]) ? composeSource(words, 'markdown', markdownit) : { text: words.replace(/\s*\n\s*/g, ' '), spans: [], paragraphs: [] };
       if (text) { text += '\n'; bytes += 1; }
       const list = rich.paragraphs.length ? rich.paragraphs : [{ start: 0, end: utf8Length(rich.text), style: 'OTE Body' }];
       paras.push(...list.map((p, i) => ({ start: p.start + bytes, end: p.end + bytes, node, scope: own, style: p.style, first: !i })));
       // Bold and italic keep their meaning only in faces that have them.
-      const plain = !['body', 'intro', 'small', 'quote'].includes(node.as ?? 'body') || node.font;
+      const plain = !['body', 'intro', 'small', 'quote'].includes(node.as ?? 'body') || (printed && node.font && !['serif', 'helvetica'].includes(node.font));
       spans.push(...rich.spans.filter((s) => s.kind === 'link' || !plain).map((s) => ({ ...s, start: s.start + bytes, end: s.end + bytes })));
+      if (node.accent) { // some of the words in another face or colour, counted so an edit keeps them
+        const all = [...rich.text.matchAll(/\S+/g)], n = node.accent.words < 0 ? all.length + node.accent.words : Math.min(all.length, node.accent.words);
+        if (n > 0) spans.push({ kind: 'accent', start: bytes, end: bytes + utf8Length(rich.text.slice(0, all[n - 1].index + all[n - 1][0].length)), node, scope: own });
+      }
       text += rich.text; bytes += utf8Length(rich.text);
     }
     return { text, paras, spans };
@@ -232,7 +264,12 @@ function setSection(ctx, section, code, width, scale, spread) {
     if (!text) return null;
     // A heading takes the largest size that sets it in two lines.
     const only = nodes.length === 1 && !nodes[0].scope && !nodes[0].size && ['heading', 'value', 'huge'].includes(nodes[0].as) ? nodes[0].as : null;
-    const build = (size) => ({ columns, text, spans, paras: paras.map((p, i) => {
+    const accented = (span, size) => {
+      if (span.kind !== 'accent') return span;
+      const { node, scope: own } = span, face = node.accent.font ? fontChoice(node.accent.font) : null, base = size ?? styles[styleFor(node, own)].def.size, ink = own.ink ?? (node.accent.ink ? swatch(node.accent.ink) : undefined);
+      return { start: span.start, end: span.end, kind: 'accent', attrs: { ...(face ? { fontFamily: face.family, fontStyle: face.face } : {}), size: round(node.accent.size ? node.accent.size * Math.min(scale, 1.2) : base * (face?.scale ?? 1)), ...(ink ? { fill: ink } : {}) } };
+    };
+    const build = (size) => ({ columns, text, spans: spans.map((s) => accented(s, size)), paras: paras.map((p, i) => {
       const gap = starts?.has(p.scope) && p.first && p.node === firstOf(paras, p.scope) && i ? starts.get(p.scope) : 0;
       return { start: p.start, end: p.end, style: p.style === 'OTE Body' || !['OTE Quote', 'OTE Code'].includes(p.style) ? styleFor({ ...p.node, ...(gap ? { space: gap } : {}), ...(i === paras.length - 1 ? { last: true } : {}) }, p.scope, size) : p.style };
     }) });
@@ -256,17 +293,28 @@ function setSection(ctx, section, code, width, scale, spread) {
   };
 
   const build = (node, w, scope) => {
-    if (!node || !allowed(node, scope, w) || w < 8) return null;
+    if (!node || !allowed(node, scope, w)) return null;
+    if (w < 8) { if (JSON.stringify(node).includes('"text":') && filled(fill(JSON.stringify(node).match(/\{\w+\}/g)?.join('') ?? '', scope))) cramped = true; return null; } // words with no room are reported, never dropped
     const key = keyOf(node);
     if (key === 'text') return setText([node], scope, w);
     if (key === 'lines') return setText(node.lines.map((n) => ({ ...n, align: n.align ?? node.align, ink: n.ink ?? node.ink })), scope, w);
     if (key === 'use') return build(node.use === 'head' ? headOf(node.align) : T('{closing}', 'small', node.align ? { align: node.align } : {}), w, scope);
     if (key === 'choose') { for (const option of node.choose) if (allowed(option, scope, w)) return build(option, w, scope); return null; }
     if (key === 'space') return { h: gapOf(node.space), parts: [] };
+    if (key === 'rule' && node.dash) return { h: node.rule, parts: [{ t: 'shape', open: true, points: [[0, node.rule / 2], [w * (node.width ?? 1), node.rule / 2]], stroke: { weight: node.rule, swatch: scope.ink ?? swatch(node.fill, '[Black]'), dash: [5, 5] } }] };
+    if (key === 'art') return artPart(node, w, scope);
     if (key === 'rule') return { h: node.rule, parts: [{ t: 'box', rect: [0, 0, w * (node.width ?? 1), node.rule], fill: scope.ink ?? swatch(node.fill), ...(node.tint ? { tint: node.tint } : {}) }] };
     if (key === 'photo') {
-      const path = fill(node.photo, scope); if (!path) return null;
-      const wide = Math.min(w, node.width ? (node.width <= 1 ? w * node.width : node.width) : w), h = wide / (node.ratio || 1), x = node.align === 'right' ? w - wide : node.align === 'center' ? (w - wide) / 2 : 0;
+      let path = fill(node.photo, scope); if (!path) return null;
+      if (node.scene) path = PRINTED_PORTRAITS[path]?.scene ?? path;
+      const taped = node.taped ? 9 : 0, wide = Math.min(w, node.width ? (node.width <= 1 ? w * node.width : node.width * unit) : w), ratio = node.stand ? PRINTED_PORTRAITS[path]?.ratio ?? section.aspect?.[path] ?? 1 : node.ratio || 1;
+      if (node.with || taped) {
+        // Words on a photo: it grows when they need more room than its own shape gives.
+        const pw = wide - taped * 2, pad = padOf(node.pad ?? 0.06).map((p) => p * pw), inner = node.with ? build(node.with, pw - pad[1] - pad[3], scope) : null, ph = Math.max(pw / ratio, inner ? inner.h + pad[0] + pad[2] : 0), rect = [taped, taped, taped + pw, taped + ph];
+        const tape = (cx, cy, deg) => { const { width, height } = SECTION_ART.tape; return { t: 'art', art: 'tape', rect: [cx - width / 2, cy - height / 2, cx + width / 2, cy + height / 2], turn: deg }; };
+        return { h: ph + taped * 2, parts: [{ t: 'box', rect, fill: sheet.accent, tint: 0.14 }, { t: 'photo', rect, path }, ...(inner ? at(inner, taped + pad[3], taped + Math.max(pad[0], (ph - inner.h) * (pad[0] / (pad[0] + pad[2] || 1)))) : []), ...(taped ? [tape(42, 23, -24), tape(wide - 34, ph + taped * 2 - 38, -49)] : [])] };
+      }
+      const h = wide / ratio, x = node.align === 'right' ? w - wide : node.align === 'center' ? (w - wide) / 2 : 0;
       return { h, parts: [{ t: 'photo', rect: [x, 0, x + wide, h], path }] };
     }
     if (key === 'bar') {
@@ -275,43 +323,27 @@ function setSection(ctx, section, code, width, scale, spread) {
       return { h, parts: [scope.ink ? { t: 'box', rect: [0.25, 0.25, w - 0.25, h - 0.25], stroke: { weight: 0.5, swatch: colour } } : { t: 'box', rect: [0, 0, w, h], fill: colour, tint: 0.14 }, ...(full > 0.5 ? [{ t: 'box', rect: [0, 0, full, h], fill: colour }] : [])] };
     }
     if (key === 'stack') {
-      const parts = []; let y = 0;
-      for (const child of node.stack) { const made = build(child, w, scope); if (!made) continue; if (parts.length || y) y += gapOf(node.gap ?? 8); parts.push(...at(made, 0, y)); y += made.h; }
-      return y ? { h: y, parts } : null;
+      const parts = [], front = []; let y = 0;
+      for (const child of node.stack) { const made = build(child, w, scope); if (!made) continue; if (parts.length || front.length || y) y += gapOf(node.gap ?? 8); (child.front ? front : parts).push(...at(made, 0, y)); y += made.h; }
+      return y ? { h: y, parts: [...parts, ...front] } : null;
     }
     if (key === 'row') {
       const gap = node.gap ?? 12; let list = node.row.map((child, i) => ({ child, width: node.widths?.[i] ?? 1 })), made;
       const split = () => { const fixed = list.reduce((n, c) => n + (typeof c.width === 'string' ? parseFloat(c.width) * Math.min(1.25, Math.max(0.9, scale)) : 0), 0), shares = list.reduce((n, c) => n + (typeof c.width === 'string' ? 0 : c.width), 0), room = w - gap * (list.length - 1) - fixed; return list.map((c) => (typeof c.width === 'string' ? parseFloat(c.width) * Math.min(1.25, Math.max(0.9, scale)) : room * c.width / (shares || 1))); };
       // An empty part, such as a missing portrait, gives its width to the others.
       for (;;) { const widths = split(); made = list.map((c, i) => build(c.child, widths[i], scope)); const empty = made.map((m) => !m); if (!empty.includes(true)) { list = list.map((c, i) => ({ ...c, w: widths[i] })); break; } list = list.filter((_, i) => !empty[i]); if (!list.length) return null; if (list.every((c) => typeof c.width === 'string')) list.at(-1).width = 1; }
-      const h = Math.max(...made.map((m) => m.h)), parts = []; let x = 0;
-      made.forEach((m, i) => { const y = node.align === 'middle' ? (h - m.h) / 2 : node.align === 'bottom' ? h - m.h : 0; parts.push(...at(m, x, y)); x += list[i].w + gap; });
-      return { h, parts };
+      const h = Math.max(...made.map((m) => m.h)), parts = [], front = []; let x = 0;
+      made.forEach((m, i) => { const y = node.align === 'middle' ? (h - m.h) / 2 : node.align === 'bottom' ? h - m.h : 0; (list[i].child.front ? front : parts).push(...at(m, x, y)); x += list[i].w + gap; });
+      return { h, parts: [...parts, ...front] };
     }
-    if (key === 'box') {
-      const pad = padOf(node.pad ?? 10).map((p) => p * Math.min(1.25, Math.max(0.9, scale))), stroke = node.stroke ?? 0, edge = stroke / 2;
-      // Words on a solid colour are light, on a tint dark, whatever surrounds the box.
-      const light = !node.fill || node.fill === 'paper' || (node.tint !== undefined && node.tint < 0.55), ink = node.ink ? swatch(node.ink) : !node.fill ? scope.ink : light ? undefined : '[Paper]', own = { ...scope, ink };
-      let bw = Math.min(w, typeof node.width === 'string' && node.width !== 'fit' ? parseFloat(node.width) : (node.width === 'fit' ? 1 : node.width ?? 1) * w), inner = build(node.box, bw - pad[1] - pad[3], own); if (!inner) return null;
-      if (node.width === 'fit' && inner.wide) { bw = Math.min(w, inner.wide + 1.5 + pad[1] + pad[3]); inner = build(node.box, bw - pad[1] - pad[3], own); }
-      const x = node.align === 'right' ? w - bw : node.align === 'center' ? (w - bw) / 2 : 0, h = inner.h + pad[0] + pad[2], tail = node.tail ? 9 : 0, parts = [], colour = node.fill ? swatch(node.fill) : null;
-      if (node.fill || stroke) parts.push({ t: 'box', grow: true, rect: [x + edge, edge, x + bw - edge, h - edge], ...(colour ? { fill: colour, ...(node.tint !== undefined ? { tint: node.tint } : {}) } : {}), ...(stroke ? { stroke: { weight: stroke, swatch: scope.ink ?? sheet.accent } } : {}), ...(node.radius ? { radius: Math.min(node.radius, h / 2, bw / 2) } : {}) });
-      if (tail) { const tx = node.tail === 'right' ? x + bw - 26 : x + 14, tip = node.tail === 'right' ? tx + 14 : tx - 2, y = h - edge - (stroke ? stroke : 0.4); parts.push({ t: 'shape', points: [[tx, y], [tip, h + tail], [tx + 12, y]], fill: colour ?? '[Paper]', ...(node.tint !== undefined ? { tint: node.tint } : {}), ...(stroke ? { stroke: { weight: stroke, swatch: scope.ink ?? sheet.accent }, open: true } : {}) }); }
-      if (node.line) {
-        const weight = node.weight ?? 1, colour2 = scope.ink ?? sheet.accent, dot = node.dot ? 7 : 0, off = dot ? (dot - weight) / 2 : 0;
-        parts.push(node.line === 'top' ? { t: 'box', rect: [x, off, x + bw, off + weight], fill: colour2 } : { t: 'box', grow: true, rect: [x + off, 0, x + off + weight, h], fill: colour2 });
-        if (dot) parts.push({ t: 'box', rect: node.line === 'top' ? [x, 0, x + dot, dot] : [x, 2, x + dot, 2 + dot], fill: colour2, radius: dot / 2 });
-      }
-      parts.push(...at(inner, x + pad[3], pad[0]));
-      return { h: h + tail, parts, grow: tail ? null : h };
-    }
+    if (key === 'box') return node.turn ? turnedBox(node, w, scope) : boxPart(node, w, scope);
     if (key === 'flow') {
       if (!items.length) return null;
       const n = columnsFor(node, w, 6), scopes = items.map((values, i) => ({ ...scope, values: { ...top, ...values }, n: i + 1, ...(node.ink ? { ink: swatch(node.ink) } : {}) }));
       return setText(scopes.flatMap((own) => node.flow.map((child) => ({ node: child, scope: own }))), scope, w, { columns: n, starts: new Map(scopes.map((own) => [own, round(gapOf(7))])) });
     }
     if (key === 'each') {
-      const shapes = Array.isArray(node.each) ? node.each : [node.each], scopes = items.map((values, i) => ({ ...scope, values: { ...top, ...values }, n: i + 1 })), gap = gapOf(node.gap ?? 11), gutter = node.gutter ?? live.gutter + 2;
+      const shapes = Array.isArray(node.each) ? node.each : [node.each], scopes = items.map((values, i) => ({ ...scope, values: { ...top, ...values }, n: i + 1 })).filter((own) => !node.take || (node.take === 'first') === (own.n === 1)), gap = gapOf(node.gap ?? 11), gutter = node.gutter ?? live.gutter + 2;
       const parts = []; let y = 0, rest = scopes;
       if (node.first && scopes.length > 1) { const made = build(node.first, w, scopes[0]); if (made) { parts.push(...at(made, 0, 0)); y = made.h + gap * 1.2; rest = scopes.slice(1); } }
       const count = columnsFor(node, w, Math.max(1, rest.length)), cw = (w - gutter * (count - 1)) / count, made = rest.map((own, i) => build(shapes[i % shapes.length], cw, own)).filter(Boolean);
@@ -333,6 +365,55 @@ function setSection(ctx, section, code, width, scale, spread) {
     }
     return null;
   };
+  /** A piece of artwork at its printed size or a given width, with words over it. */
+  const artPart = (node, w, scope) => {
+    const piece = SECTION_ART[node.art], wide = Math.min(w, node.width ? (node.width <= 1 ? w * node.width : node.width * unit) : piece.width * unit), h = wide * piece.height / piece.width, x = node.align === 'right' ? w - wide : node.align === 'center' ? (w - wide) / 2 : 0;
+    const pad = padOf(node.pad ?? 0).map((p) => p * wide), inner = node.with ? build(node.with, wide - pad[1] - pad[3], scope) : null, part = { t: 'art', art: node.art, rect: [x, 0, x + wide, h] };
+    return { h, parts: [node.turn ? turnPart(part, node.turn, [x + wide / 2, h / 2]) : part, ...(inner ? at(inner, x + pad[3], pad[0]) : [])] };
+  };
+  /** A box set level, then turned about its middle. The space it takes is that of the turned box. */
+  const turnedBox = ({ turn, ...node }, w, scope) => {
+    const sin = Math.abs(Math.sin(turn * Math.PI / 180)), cos = Math.cos(turn * Math.PI / 180), share = typeof node.width === 'string' ? Math.min(1, parseFloat(node.width) / w) : node.width ?? 1;
+    const level = { ...node, width: 1, align: undefined }, flat = boxPart(level, w * share, scope); if (!flat) return null;
+    // A deep box leans less, so the lean never takes more than a tenth of its width.
+    if (flat.h * sin > w * share * 0.1) { const less = Math.asin(w * share * 0.1 / flat.h) * 180 / Math.PI * 0.8; return less < 0.3 ? boxPart({ ...node }, w, scope) : turnedBox({ ...node, turn: Math.sign(turn) * less }, w, scope); }
+    let bw = w * share, made = flat;
+    for (let i = 0; i < 3; i++) { bw = (w * share - made.h * sin) / cos; made = boxPart(level, bw, scope); }
+    const h = bw * sin + made.h * cos, x = node.align === 'right' ? w - w * share : node.align === 'center' ? (w - w * share) / 2 : 0;
+    return { h, parts: made.parts.map((p) => moved(turnPart(p, turn, [bw / 2, made.h / 2]), x + (w * share - bw) / 2, (h - made.h) / 2)) };
+  };
+  const boxPart = (node, w, scope) => {
+    const shape = node.shape ? BUBBLES[node.shape] : null, paint = node.fill ?? shape?.fill, pad = (shape && node.pad === undefined ? shape.inset : padOf(node.pad ?? 10)).map((p) => p * unit), stroke = node.stroke ?? shape?.line ?? 0, edge = stroke / 2;
+    // Words on a solid colour are light, on a tint dark, whatever surrounds the box.
+    const light = !paint || ['paper', 'mint', 'cream'].includes(paint) || (node.tint !== undefined && node.tint < 0.55), ink = node.ink ? swatch(node.ink) : !paint ? scope.ink : light ? undefined : '[Paper]', own = { ...scope, ink };
+    let bw = Math.min(w, typeof node.width === 'string' && node.width !== 'fit' ? parseFloat(node.width) : (node.width === 'fit' ? 1 : node.width ?? 1) * w), inner = build(node.box, bw - pad[1] - pad[3], own); if (!inner) return null;
+    if (node.width === 'fit' && inner.wide) { bw = Math.min(w, inner.wide + 1.5 + pad[1] + pad[3]); inner = build(node.box, bw - pad[1] - pad[3], own); }
+    const x = node.align === 'right' ? w - bw : node.align === 'center' ? (w - bw) / 2 : 0, parts = [], colour = paint ? swatch(paint) : null, tint = node.tint !== undefined ? { tint: node.tint } : {};
+    if (shape) {
+      const h = Math.max(inner.h + pad[0] + pad[2], shape.size[1] * 0.94 * unit), made = bubble(shape, bw - edge * 2, h - edge * 2), put = (p) => p && [p[0] + x + edge, p[1] + edge], line = stroke ? { stroke: { weight: stroke, swatch: scope.ink ?? shape.ink ?? sheet.accent } } : {};
+      parts.push({ t: 'shape', points: made.body.map(put), ...(made.curve ? { curve: made.curve.map((c) => c.map(put)) } : {}), fill: colour, ...tint, ...line });
+      if (made.tail) parts.push({ t: 'shape', points: made.tail.map(put), fill: stroke ? scope.ink ?? sheet.accent : colour, ...(stroke ? {} : tint) });
+      return { h, parts: [...parts, ...at(inner, x + pad[3], pad[0] + (h - inner.h - pad[0] - pad[2]) / 2)] };
+    }
+    const h = inner.h + pad[0] + pad[2], tail = node.tail ? 9 : 0;
+    if (paint || stroke) parts.push({ t: 'box', grow: true, rect: [x + edge, edge, x + bw - edge, h - edge], ...(colour ? { fill: colour, ...tint } : {}), ...(stroke ? { stroke: { weight: stroke, swatch: scope.ink ?? sheet.accent } } : {}), ...(node.radius ? { radius: Math.min(node.radius, h / 2, bw / 2) } : {}) });
+    if (node.grid) {
+      // The squared paper of the printed pages, drawn again for this size: whole squares, whatever the depth.
+      const dash = node.grid === 'dashes', step = dash ? [34.9, 34.9] : [27.3, 22.5], line = { stroke: dash ? { weight: 0.5, swatch: '[Black]', tint: 0.45, dash: [8.8, 8.8] } : { weight: 0.75, swatch: '[Black]', tint: 0.1 } };
+      const cut = (size, each) => { const n = Math.max(1, Math.min(48, Math.round(size / each))); return Array.from({ length: n }, (_, i) => (i + 0.5) * size / n); };
+      for (const gx of cut(bw, step[0])) parts.push({ t: 'shape', open: true, points: [[x + gx, 0], [x + gx, h]], ...line });
+      for (const gy of cut(h, step[1])) parts.push({ t: 'shape', open: true, points: [[x, gy], [x + bw, gy]], ...line });
+    }
+    if (node.art) parts.push({ t: 'art', art: node.art, rect: [x, 0, x + bw, h] });
+    if (tail) { const tx = node.tail === 'right' ? x + bw - 26 : x + 14, tip = node.tail === 'right' ? tx + 14 : tx - 2, y = h - edge - (stroke ? stroke : 0.4); parts.push({ t: 'shape', points: [[tx, y], [tip, h + tail], [tx + 12, y]], fill: colour ?? '[Paper]', ...tint, ...(stroke ? { stroke: { weight: stroke, swatch: scope.ink ?? sheet.accent }, open: true } : {}) }); }
+    if (node.line) {
+      const weight = node.weight ?? 1, colour2 = scope.ink ?? sheet.accent, dot = node.dot ? 7 : 0, off = dot ? (dot - weight) / 2 : 0;
+      parts.push(node.line === 'top' ? { t: 'box', rect: [x, off, x + bw, off + weight], fill: colour2 } : { t: 'box', grow: true, rect: [x + off, 0, x + off + weight, h], fill: colour2 });
+      if (dot) parts.push({ t: 'box', rect: node.line === 'top' ? [x, 0, x + dot, dot] : [x, 2, x + dot, 2 + dot], fill: colour2, radius: dot / 2 });
+    }
+    parts.push(...at(inner, x + pad[3], pad[0]));
+    return { h: h + tail, parts, grow: tail ? null : h };
+  };
   const headOf = (own) => {
     const align = section.headingAlign ?? own, heading = T('{heading}', 'heading', align ? { align } : {}), aligned = align ? { align } : {};
     const title = look.band ? { box: { ...heading, ink: 'paper' }, fill: 'accent', pad: [7, 9] } : look.tab ? { box: { ...heading, ink: 'paper', size: 14 }, fill: 'accent', pad: [4, 9], width: 'fit' } : heading;
@@ -340,7 +421,7 @@ function setSection(ctx, section, code, width, scale, spread) {
   };
   const inside = look.top || look.bottom ? { stack: [...(look.top ? [look.top] : []), code, ...(look.bottom ? [look.bottom] : [])], gap: look.tab ? 0.01 : 8 } : code;
   const made = build(look.wrap ? { box: inside, ...look.wrap } : inside, width, { values: top }) ?? { h: 0, parts: [] };
-  return { height: round(made.h), parts: made.parts, styles: stylesOf(styles), measures, ragged };
+  return { height: round(made.h), parts: made.parts, styles: stylesOf(styles), measures, ragged, cramped };
 }
 const T = (value, as, extra) => ({ text: value, as, ...extra });
 const stylesOf = (styles) => Object.fromEntries(Object.entries(styles).map(([k, v]) => [k, v.def]));
@@ -370,7 +451,7 @@ export function solveSection(ctx, section, width, { height = Infinity, page = fa
   const sizes = section.size ? [section.size] : page ? SIZES.page : SIZES.story, tries = [];
   let least = Infinity;
   const attempt = (index, layout, code, scale) => {
-    const made = setSection(ctx, section, code, width, scale, 1), fits = made.height <= height + 0.01, fill = Number.isFinite(height) ? made.height / height : 1;
+    const made = setSection(ctx, section, code, width, scale, 1), fits = made.height <= height + 0.01 && !made.cramped, fill = Number.isFinite(height) ? made.height / height : 1;
     const cpl = made.measures.length ? made.measures.reduce((a, b) => a + b, 0) / made.measures.length : 45;
     const cost = index * 0.14 + Math.max(0, 30 - cpl) * 0.07 + Math.max(0, cpl - 80) * 0.035 + made.ragged * 0.5 + (fits ? 0 : 60 + fill * 10) + (page ? Math.max(0, 0.94 - Math.min(1, fill)) * 1.6 : 0) + Math.abs(1 - Math.min(scale, 1)) * 3 + Math.max(0, scale - 1.2) * 0.4;
     tries.push({ ...made, layout, code, scale, fits, cost });
@@ -392,17 +473,44 @@ export function solveSection(ctx, section, width, { height = Infinity, page = fa
   return out;
 }
 
-/** The frames a solved section prints: one block with its text, rules and boxes, and its photos as ordinary picture frames. */
+/**
+ * The frames a solved section prints: a block with its text, rules and boxes, and its photos and artwork as
+ * ordinary picture frames. Parts that lie over a picture go in a further block above it, so what is in front
+ * on the page is in front in every file.
+ */
 export function sectionSlots(made, rect, id, section) {
-  const [x, y] = rect, box = (r) => [round(r[0] + x), round(r[1] + y), round(r[2] + x), round(r[3] + y)], parts = [], photos = [], used = new Set();
+  const [x, y] = rect, dot = ([a, b]) => [round(a + x), round(b + y)], box = (r) => [...dot(r), ...dot([r[2], r[3]])], layers = [[]], placed = [], counts = {};
+  const bounds = (p) => (p.points ? [Math.min(...p.points.map((q) => q[0])), Math.min(...p.points.map((q) => q[1])), Math.max(...p.points.map((q) => q[0])), Math.max(...p.points.map((q) => q[1]))] : p.rect);
   for (const part of made.parts) {
-    if (part.t === 'photo') { photos.push({ id: `${id}-photo-${photos.length + 1}`, role: 'photo', asset: part.path, assetRoot: 'issue', sectionPhoto: id, fit: 'cover', focus: section.focus?.[part.path] ?? { x: 0.5, y: 0.35 }, rect: box(part.rect) }); continue; }
-    if (part.t === 'text') { for (const p of part.paras) used.add(p.style); parts.push({ t: 'text', rect: box(part.rect), columns: part.columns, text: part.text, paras: part.paras, spans: part.spans }); continue; }
-    const { grow, ...rest } = part;
-    parts.push({ ...rest, ...(part.rect ? { rect: box(part.rect) } : { points: part.points.map(([a, b]) => [round(a + x), round(b + y)]) }) });
+    const picture = part.t === 'photo' || part.t === 'art', [l, t, r, b] = bounds(part);
+    let level = picture ? 1 : 0; // drawings on even levels, pictures on odd ones
+    for (const p of placed) if (p.level >= level && p.b[0] < r - 0.5 && p.b[2] > l + 0.5 && p.b[1] < b - 0.5 && p.b[3] > t + 0.5) level = p.picture === picture ? p.level : p.level + 1;
+    placed.push({ level, picture, b: [l, t, r, b] });
+    while (layers.length <= level) layers.push([]);
+    layers[level].push(part);
   }
-  const styles = Object.fromEntries(Object.entries(made.styles).filter(([k]) => used.has(k)));
-  return [{ id, role: 'piece', rect: box([0, 0, rect[2] - rect[0], rect[3] - rect[1]]), text: String(section.content.heading ?? ''), drawn: { v: SECTION_VERSION, layout: made.layout, scale: made.scale, styles, parts, ...(made.ok ? {} : { over: round(Math.max(0, made.need - (rect[3] - rect[1]))), ...(made.problem ? { problem: made.problem } : {}) }) } }, ...photos];
+  const next = (name) => `${id}-${name}-${counts[name] = (counts[name] ?? 0) + 1}`, whole = box([0, 0, rect[2] - rect[0], rect[3] - rect[1]]);
+  const drawing = (parts) => {
+    const used = new Set(parts.flatMap((p) => (p.t === 'text' ? p.paras.map((q) => q.style) : [])));
+    return { v: SECTION_VERSION, layout: made.layout, scale: made.scale, styles: Object.fromEntries(Object.entries(made.styles).filter(([k]) => used.has(k))), parts: parts.map(({ grow, ...part }) => (part.t === 'text' ? { t: 'text', rect: box(part.rect), columns: part.columns, text: part.text, paras: part.paras, spans: part.spans, ...(part.turn ? { turn: part.turn } : {}) }
+      : { ...part, ...(part.rect ? { rect: box(part.rect) } : { points: part.points.map(dot), ...(part.curve ? { curve: part.curve.map((h) => h.map((p) => p && dot(p))) } : {}) }) })) };
+  };
+  const slots = [{ id, role: 'piece', rect: whole, text: String(section.content.heading ?? ''), drawn: { ...drawing(layers[0]), ...(made.ok ? {} : { over: round(Math.max(0, made.need - (rect[3] - rect[1]))), ...(made.problem ? { problem: made.problem } : {}) }) } }];
+  layers.slice(1).forEach((parts, i) => {
+    if (i % 2) { if (parts.length) slots.push({ id: next('over'), role: 'piece', rect: whole, sectionLayer: id, text: '', drawn: drawing(parts) }); return; }
+    for (const part of parts) {
+      const turn = part.turn ? { turn: round(part.turn) } : {}, w = part.rect[2] - part.rect[0], h = part.rect[3] - part.rect[1];
+      if (part.t === 'art') {
+        const piece = SECTION_ART[part.art], [pw, ph] = piece.pixels, cover = Math.max(w / pw, h / ph);
+        // Torn paper keeps its printed size: a wider or deeper heading shows more of it.
+        slots.push({ id: next('art'), role: 'photo', asset: piece.asset, assetRoot: 'library', sectionPhoto: id, sectionArt: part.art, size: { width: pw, height: ph }, ...(piece.crop ? { fit: 'cover', focus: { x: 0.5, y: 1 }, zoom: round(Math.min(8, Math.max(1, piece.width / pw / cover))) } : { fit: piece.cover ? 'cover' : 'contain' }), ...turn, rect: box(part.rect) });
+        continue;
+      }
+      const own = PRINTED_PORTRAITS[part.path];
+      slots.push({ id: next('photo'), role: 'photo', asset: part.path, assetRoot: own ? 'library' : 'issue', sectionPhoto: id, ...(own ? { size: { width: own.pixels[0], height: own.pixels[1] } } : {}), fit: 'cover', focus: section.focus?.[part.path] ?? { x: 0.5, y: 0.35 }, ...turn, rect: box(part.rect) });
+    }
+  });
+  return slots;
 }
 
 /** What the engine needs from a frame drawn by this module; checked again before anything is built. */
@@ -411,7 +519,9 @@ export function checkDrawn(slot, width, height) {
   if (!drawn || drawn.v !== SECTION_VERSION || !Array.isArray(drawn.parts) || drawn.parts.length > SECTION_LIMITS.parts) throw new Error(`Section ${slot.id} has no valid drawing`);
   if (drawn.over !== undefined) throw new Error(`Section “${slot.text || slot.id}” does not fit its space${drawn.problem ? `: ${drawn.problem}` : ''}`);
   for (const part of drawn.parts) {
-    if (part.t === 'shape' ? !(Array.isArray(part.points) && part.points.length >= 3 && part.points.length <= 12 && part.points.every((p) => p.every(Number.isFinite) && p[0] >= 0 && p[0] <= width && p[1] >= 0 && p[1] <= height)) : !inside(part.rect)) throw new Error(`Section “${slot.text || slot.id}” runs off the page`);
+    const point = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && p[0] >= 0 && p[0] <= width && p[1] >= 0 && p[1] <= height;
+    if (part.turn !== undefined && !Number.isFinite(part.turn)) throw new Error(`Section “${slot.text || slot.id}” has a frame without an angle`);
+    if (part.t === 'shape' ? !(Array.isArray(part.points) && part.points.length >= (part.open ? 2 : 3) && part.points.length <= 24 && part.points.every(point) && (part.curve ?? []).every((h) => h.every((p) => p === null || point(p)))) : !inside(part.rect)) throw new Error(`Section “${slot.text || slot.id}” runs off the page`);
     if (part.t === 'text' && (typeof part.text !== 'string' || !part.text || part.paras.some((p) => !drawn.styles[p.style] && !['OTE Quote', 'OTE Code'].includes(p.style)))) throw new Error(`Section “${slot.text || slot.id}” has text without a style`);
   }
   return drawn;

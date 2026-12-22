@@ -8,6 +8,7 @@ type FieldDef = { key: string; label: string; multiline?: boolean; photo?: boole
 type Props = {
   model: LiveModel; page: LiveSavedPage; frame: LiveFrame; disabled: boolean; S: any; V: any; I: any; phone: boolean;
   edit: (change: (m: LiveModel) => any, label: string, options?: { settle?: boolean; key?: string; at?: string }) => void; onNotice: (text: string) => void;
+  sizeOf: (photo: LivePhoto) => { width: number; height: number } | null;
   library: { saved: SavedSection[]; save: (name: string, section: any, fields: FieldDef[]) => Promise<boolean> };
 };
 const Area = ({ label, value, rows = 2, onChange, placeholder }: { label: string; value: string; rows?: number; onChange: (value: string) => void; placeholder?: string }) =>
@@ -16,11 +17,12 @@ const Group = ({ title, name, count, open, children }: { title: string; name: st
   <details className="live-group" data-group={name} open={open || undefined}><summary>{title}{count !== undefined && <span>{count}</span>}</summary>{children}</details>;
 
 /** The words, photos and layout code of a section. The page is set again on every change. */
-export function SectionPanel({ model, page, frame, disabled, S, V, I, edit, onNotice, library, phone }: Props) {
+export function SectionPanel({ model, page, frame, disabled, S, V, I, edit, onNotice, library, phone, sizeOf }: Props) {
   const at = S.sectionAt(page, frame.id), section = at?.section;
   const [paste, setPaste] = useState(""), [story, setStory] = useState(""), [open, setOpen] = useState<number | null>(0);
   const photos = useMemo(() => [...model.articles.values()].flatMap((a) => [...a.photos.map((p) => ({ p, a, spare: false })), ...a.spare.map((p) => ({ p, a, spare: true }))]), [model.articles]);
   if (!section) return null;
+  const printed = S.PRINTED_PORTRAITS as Record<string, { label: string }>;
   const kind = S.kindOf(section.kind), { content } = section, items: Record<string, string>[] = content.items ?? [], fields: { top: FieldDef[]; item: FieldDef[] } = S.sectionFields(section);
   const change = (fn: (content: any) => void, label: string, key?: string) => edit((m) => S.setContent(m, page.id, frame.id, fn), label, { key: key ? `${key}${section.id}` : "" });
   const put = (fields: object, label: string, key?: string) => edit((m) => S.setSection(m, page.id, frame.id, fields), label, { key: key ? `${key}${section.id}` : "" });
@@ -32,13 +34,14 @@ export function SectionPanel({ model, page, frame, disabled, S, V, I, edit, onNo
   };
   const choosePhoto = (value: string, set: (c: any, path: string | undefined) => void) => {
     const found = photos.find((x) => x.p.path === value);
-    edit((m) => S.setContent(found?.spare ? V.editPlacement(m, found.a.id, { imageChoices: [...I.choicesOf(m, found.a.id), { attachmentId: found.p.id }] }) : m, page.id, frame.id, (c: any) => set(c, value || undefined)), value ? "choose a photo for the section" : "remove a photo from the section");
+    const size = found && sizeOf(found.p); // a photo that stands by itself keeps its own shape
+    edit((m) => { const next = S.setContent(found?.spare ? V.editPlacement(m, found.a.id, { imageChoices: [...I.choicesOf(m, found.a.id), { attachmentId: found.p.id }] }) : m, page.id, frame.id, (c: any) => set(c, value || undefined)); return size ? S.setSection(next, page.id, frame.id, { aspect: { ...section.aspect, [value]: Math.round(size.width / size.height * 1000) / 1000 } }) : next; }, value ? "choose a photo for the section" : "remove a photo from the section");
   };
   const photoField = (def: FieldDef, value: string | undefined, set: (c: any, path: string | undefined) => void) => {
     const current: LivePhoto | undefined = photos.find((x) => x.p.path === value)?.p, focus = section.focus?.[value ?? ""] ?? { x: 0.5, y: 0.35 };
     return <div className="live-section-photo" key={def.key}>
-      {current && <img src={`${current.url}?w=160`} alt="" />}
-      <label className="live-field">{def.label}<Combobox value={value ?? ""} onChange={(v) => choosePhoto(v, set)} placeholder="No photo" options={[{ value: "", label: "No photo" }, ...photos.map(({ p, a, spare }) => ({ value: p.path, label: `${a.title}: ${p.captionText || p.caption || p.name}${spare ? " (not chosen for print yet)" : ""}` }))]} /></label>
+      {current ? <img src={`${current.url}?w=160`} alt="" /> : printed[value ?? ""] && <img src={`/designcraft/${value}`} alt="" />}
+      <label className="live-field">{def.label}<Combobox value={value ?? ""} onChange={(v) => choosePhoto(v, set)} placeholder="No photo" options={[{ value: "", label: "No photo" }, ...(kind.key === "president" ? Object.entries(printed).map(([path, p]) => ({ value: path, label: `As printed: ${p.label}` })) : []), ...photos.map(({ p, a, spare }) => ({ value: p.path, label: `${a.title}: ${p.captionText || p.caption || p.name}${spare ? " (not chosen for print yet)" : ""}` }))]} /></label>
       {value && <label className="live-field">Keep the top or the bottom<input type="range" min={0} max={1} step={0.05} value={focus.y} onChange={(e) => put({ focus: { ...section.focus, [value]: { ...focus, y: Number(e.target.value) } } }, "move a photo in its frame", "focus" + value)} /></label>}
     </div>;
   };
@@ -89,8 +92,13 @@ const SNIPPETS: [string, string, string][] = [
   ["Side by side", "“widths” are shares, or points such as \"70pt\".", '{ "row": [ { "text": "{title}", "as": "lead" }, { "text": "{body}" } ], "widths": [1, 2] }'],
   ["Once per entry", "“auto” adds a column for every “min” points of width.", '{ "each": { "lines": [ { "text": "{title}", "as": "lead" }, { "text": "{body}" } ] }, "columns": "auto", "min": 180 }'],
   ["Box", "Fill, tint, line, rounded corners and a speech tail.", '{ "box": { "text": "{body}" }, "fill": "accent", "tint": 0.12, "radius": 6, "pad": 8 }'],
+  ["Printed bubble", "“turn” tilts it, in degrees. The corners and tail keep their shape as it grows.", '{ "box": { "text": "{body}" }, "shape": "slant-right", "turn": -2 }'],
+  ["Artwork", "From the paper’s own pages. “with” puts words on it.", '{ "art": "mascot", "width": 74 }'],
+  ["Overlap", "A gap below zero lays one part over the next. “front” keeps a part on top.", '{ "stack": [ { "art": "mascot", "front": true }, { "box": { "text": "{title}" }, "shape": "slant-left" } ], "gap": -14 }'],
+  ["Two-tone heading", "The first words, or all but the last with -1, in another font and colour.", '{ "text": "{heading}", "as": "heading", "accent": { "words": -1, "font": "salted", "ink": "accent" } }'],
   ["By width", "The first part that suits the width is used.", '{ "choose": [ { "row": [ { "text": "{title}" }, { "text": "{body}" } ], "from": 300 }, { "stack": [ { "text": "{title}" }, { "text": "{body}" } ] } ] }'],
   ["Photo", "Left out when an entry has none.", '{ "photo": "{photo}", "ratio": 1 }'],
+  ["Cut-out", "“stand” keeps a photo’s own shape, for a portrait with no background.", '{ "photo": "{photo}", "stand": true, "width": 120 }'],
   ["Bar", "Drawn to an entry’s figure.", '{ "bar": "{value}", "height": 8 }'],
 ];
 /** A layout is a small tree of parts. It is read on every key; the page keeps the last one that works. */
@@ -112,6 +120,7 @@ function CodeEditor({ section, frame, S, put }: { section: any; frame: LiveFrame
           <div><dt>Kinds of text</dt><dd>{Object.entries(S.TEXT_ROLES as Record<string, string>).map(([key, label]) => <span key={key}><code className="live-inline">{key}</code> {label.toLowerCase()}{"; "}</span>)}</dd></div>
           <div><dt>Only sometimes</dt><dd>Any part takes “from” and “to” (width in points), and “if” or “unless” with a field name.<code>{'{ "text": "{meta}", "as": "meta", "if": "meta", "from": 200 }'}</code></dd></div>
           <div><dt>Heading and closing</dt><dd>Use the section’s own heading block, or its closing note.<code>{'{ "use": "head" }'}</code></dd></div>
+          <div><dt>Shapes and artwork</dt><dd>“shape” takes {Object.keys(S.BUBBLES).join(", ")}. “art” takes {Object.keys(S.SECTION_ART).join(", ")}, and on a box goes behind the words. “grid” takes lines or dashes.</dd></div>
           <div><dt>Fonts</dt><dd>“font” on a text takes: {S.FONT_CHOICES.map((f: { key: string }) => f.key).join(", ")}.</dd></div></dl>
       </details>
     </Group>
@@ -122,7 +131,7 @@ function SaveSection({ section, S, library, onNotice, fields }: { section: any; 
   const [name, setName] = useState(""), [busy, setBusy] = useState(false), exists = library.saved.some((s) => s.name.toLocaleLowerCase() === name.trim().toLocaleLowerCase());
   const save = async () => {
     setBusy(true);
-    const { id: _id, starter: _starter, focus: _focus, content, ...look } = section, sample = S.newSection(section.kind).content;
+    const { id: _id, starter: _starter, focus: _focus, aspect: _aspect, content, ...look } = section, sample = S.newSection(section.kind).content;
     // The design is saved, not this issue's words: a new section starts with the heading and sample entries.
     const ok = await library.save(name.trim(), { ...look, content: { ...sample, ...(content.heading ? { heading: content.heading } : {}), ...(content.kicker ? { kicker: content.kicker } : {}) } }, [...fields.item, ...fields.top].filter((f) => !f.photo));
     setBusy(false);

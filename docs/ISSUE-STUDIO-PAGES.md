@@ -31,8 +31,21 @@ It has no fixed frames. It measures its words at the width it has, then picks a 
 - **Words**: type each entry, or paste them. `Q:` and `A:` lines, dated lines, `Yes 61%` and blocks with a blank line between them are read into entries. **Use its text** reads a story.
 - **Layouts** adapt to the width. **Looks** are its box and rules. **Type** includes Salted for the heading or all of it.
 - **Width and place** sets one, two or all columns. **Give it a page** and **Continue on another page** move it, or the entries that do not fit.
+- **President answers** starts from the paper's own designs. See [Printed designs](#printed-designs).
 - **Save this design for other issues** keeps the layout, look, type and heading for everyone, not the words.
 - Sample wording, text that is too long and mistakes in layout code are listed under **To fix**.
+
+### Printed designs
+
+| Layout | Printed |
+|---|---|
+| **Torn paper** | Every issue of 2024–25: torn paper, squared paper, the mascot and slanted bubbles |
+| **Press briefing** | October and November 2025: the podium, a raised hand and hand-drawn bubbles |
+| **Taped notes** | December 2025: two notes on a taped-up photograph |
+
+The artwork and bubble outlines come from the original pages (`tools/designcraft/extract-section-art.py`). Bubbles grow with their words and keep their corners, slant and tail. In one column the parts stack; across the page, exchanges run in two columns. Headings use Barlow Black, which stands in for Decalotype. The fonts are the printed ones only when **Type** is **As printed**.
+
+The portrait menu has the three printed portraits. **To fix** asks you to check that the person shown gave the answers. For anyone else, choose a photo of theirs; a PNG with no background works best.
 
 A section stays with its story when the layout changes or the issue is drafted again. Fixed library layouts have no room for one, and the choice says so before you use it.
 
@@ -53,16 +66,17 @@ A section stays with its story when the layout changes or the issue is drafted a
 
 | Part | What it does |
 |---|---|
-| `text` | Words. `{title}` is an entry's field, `{n}` its number. `as` sets the kind of text; `font`, `size`, `align`, `ink` and `caps` change it |
+| `text` | Words. `{title}` is an entry's field, `{n}` its number. `as` sets the kind of text; `font`, `size`, `leading`, `align`, `ink` and `caps` change it, and `accent` sets some of its words in another font or colour |
 | `lines`, `flow` | Several texts in one frame; every entry as running text in columns |
 | `stack`, `row` | One under another; side by side with `widths` (shares, or `"70pt"`) |
 | `each` | The part once per entry. `"columns": "auto"` adds a column for every `min` points |
-| `box` | A box: `fill`, `tint`, `stroke`, `radius`, `pad`, `line`, `tail` |
+| `box` | A box: `fill`, `tint`, `stroke`, `radius`, `pad`, `line`, `tail`. `shape` draws a printed bubble, `grid` squared paper, `art` puts artwork behind it and `turn` tilts it |
+| `art` | Artwork from the paper's pages: `mascot`, `podium`, `hand`, `tape`, `torn-paper`, `creases`. `with` puts words on it |
 | `photo`, `bar`, `rule`, `space` | A photo, a bar drawn to a figure, a line, a gap |
 | `choose` | The first part that suits |
 | `use` | The section's `"head"` or `"foot"` |
 
-Any part takes `from` and `to` (points of width) and `if` and `unless` (a field name). A new name in braces, such as `{topic}`, becomes a field to fill in.
+Any part takes `from` and `to` (points of width) and `if` and `unless` (a field name). In an entry, `first` is true for the first one; `many` is true with three or more. `each` takes `"take": "first"` or `"rest"`. A `gap` below zero overlaps parts, and `front` keeps one on top. A photo with `stand` keeps its own shape. A new name in braces, such as `{topic}`, becomes a field to fill in.
 
 ## Fonts
 
@@ -92,6 +106,7 @@ The page view sets type with [Pretext](https://github.com/chenglou/pretext) in t
 | `live-issue.js` | The issue as an editable model: drafting, page moves, checks, and the saved recipe |
 | `element-variants.js` | The choices for each kind of thing, and trying one |
 | `section-kinds.js`, `sections.js` | The kinds, layouts and looks of sections; the layout language; and setting one in a space |
+| `section-art.js` | The printed artwork, portraits and bubble outlines |
 | `live-sections.js` | Adding, moving, dividing and keeping sections in the issue |
 | `type-choices.js` | The fonts an editor can choose |
 | `live-engine.js` | Loads all of it in a browser |

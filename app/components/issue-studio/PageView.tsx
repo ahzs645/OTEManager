@@ -12,7 +12,11 @@ export function frameName(frame: LiveFrame) {
   return NAMES[frame.role] ?? "Frame";
 }
 /** Page furniture is part of the design; it is not a thing to pick. */
-export const selectable = (frame: LiveFrame) => !frame.slot?.sectionPhoto && frame.role !== "wrap" && frame.role !== "folio" && !(frame.role === "text" && !frame.id.startsWith("quote-") && !frame.id.startsWith("cover-"));
+export const selectable = (frame: LiveFrame) => !frame.slot?.sectionPhoto && !frame.slot?.sectionLayer && frame.role !== "wrap" && frame.role !== "folio" && !(frame.role === "text" && !frame.id.startsWith("quote-") && !frame.id.startsWith("cover-"));
+
+const turned = (frame: LiveFrame) => frame.slot?.turn ? `rotate(${frame.slot.turn} ${(frame.rect[0] + frame.rect[2]) / 2} ${(frame.rect[1] + frame.rect[3]) / 2})` : undefined;
+/** The outline of a hand-drawn shape: a curve between points that have handles, a line between those that do not. */
+const outline = (points: number[][], curve: ((number[] | null)[] | null)[]) => points.map((p, i) => { if (!i) return `M${p.join(" ")}`; const out = curve[i - 1]?.[1] ?? points[i - 1], into = curve[i]?.[0] ?? p; return `C${out.join(" ")} ${into.join(" ")} ${p.join(" ")}`; }).join("") + "Z";
 
 function Photo({ frame, width, id }: { frame: LiveFrame; width: number; id: string }) {
   const [x, y, r, b] = frame.rect, w = r - x, h = b - y, pdf = frame.path?.endsWith(".pdf");
@@ -28,16 +32,17 @@ function Photo({ frame, width, id }: { frame: LiveFrame; width: number; id: stri
     const { width: iw, height: ih } = frame.size, scale = Math.max(w / iw, h / ih) * (frame.zoom ?? 1), f = frame.focus ?? { x: 0.5, y: 0.5 };
     place = { x: x + Math.max(w - iw * scale, Math.min(0, w / 2 - f.x * iw * scale)), y: y + Math.max(h - ih * scale, Math.min(0, h / 2 - f.y * ih * scale)), width: iw * scale, height: ih * scale, preserveAspectRatio: "none" };
   }
-  return <g><clipPath id={id}><rect x={x} y={y} width={w} height={h} /></clipPath><g clipPath={`url(#${id})`}><image href={href} {...place} /></g>{border}</g>;
+  return <g transform={turned(frame)}><clipPath id={id}><rect x={x} y={y} width={w} height={h} /></clipPath><g clipPath={`url(#${id})`}><image href={href} {...place} /></g>{border}</g>;
 }
 
 const Lines = ({ frame, greek }: { frame: LiveFrame; greek: boolean }) => greek && (frame.role === "body" || frame.structured)
   ? <path d={(frame.lines ?? []).map((l) => `M${l.x.toFixed(1)} ${(l.y - 2.6).toFixed(1)}h${Math.max(2, Math.min(l.width + l.word * 8, l.right - l.x)).toFixed(1)}`).join("")} stroke="#8d938f" strokeWidth={3.6} />
-  : <>{(frame.lines ?? []).map((line, i) => <text key={i} y={line.y} style={{ whiteSpace: "pre" }}>{line.runs.map((run, k) => <tspan key={k} x={run.x} fontFamily={run.family} fontSize={run.size} fill={run.colour} {...(run.spacing ? { letterSpacing: run.spacing } : {})} {...(line.word ? { wordSpacing: line.word } : {})}>{run.text}</tspan>)}</text>)}</>;
+  : <>{(frame.lines ?? []).map((line, i) => <text key={i} y={line.y} transform={line.turn && `rotate(${line.turn.join(" ")})`} style={{ whiteSpace: "pre" }}>{line.runs.map((run, k) => <tspan key={k} x={run.x} fontFamily={run.family} fontSize={run.size} fill={run.colour} {...(run.spacing ? { letterSpacing: run.spacing } : {})} {...(line.word ? { wordSpacing: line.word } : {})}>{run.text}</tspan>)}</text>)}</>;
 
-/** A section's boxes, rules and bars. They sit under its photos and words. */
+/** A section's boxes, rules, bubbles and bars. Frames are drawn in order, so a bubble can lie over a portrait. */
 const Decor = ({ frame }: { frame: LiveFrame }) => <>{(frame.decor ?? []).map((d, i) => {
-  const paint = { fill: d.colour ?? "none", ...(d.stroke ? { stroke: d.stroke.colour, strokeWidth: d.stroke.weight } : {}) };
+  const paint = { fill: d.colour ?? "none", ...(d.stroke ? { stroke: d.stroke.colour, strokeWidth: d.stroke.weight, ...(d.stroke.dash ? { strokeDasharray: d.stroke.dash.join(" ") } : {}) } : {}) };
+  if (d.points && d.curve) return <path key={i} d={outline(d.points, d.curve)} {...paint} />;
   if (d.points) return d.open ? <polyline key={i} points={d.points.map((p) => p.join(",")).join(" ")} {...paint} /> : <polygon key={i} points={d.points.map((p) => p.join(",")).join(" ")} {...paint} />;
   const [x, y, r, b] = d.rect!;
   return <rect key={i} x={x} y={y} width={r - x} height={b - y} rx={d.radius ?? 0} {...paint} />;
@@ -60,8 +65,7 @@ export const PageView = memo(function PageView({ set, art, numberFamily, imageWi
       <rect className="live-paper" width={756} height={792} fill="#fff" />
       {layer && <image href={`/designcraft/page-art/${layer.file}`} width={756} height={792} style={{ pointerEvents: "none" }} />}
       {layer?.number && face && !template.source && <text x={layer.number.x} y={layer.number.top + face.ascent * layer.number.size} textAnchor="middle" fontFamily={face.name} fontSize={layer.number.size} fill="#fff">{set.pageNumber}</text>}
-      <g style={{ pointerEvents: "none" }}>{set.frames.filter((f) => f.decor?.length).map((f) => <Decor key={f.id} frame={f} />)}</g>
-      {images.map((f, i) => <Photo key={f.id} frame={f} width={imageWidth} id={`${uid}c${i}`} />)}
+      {set.frames.map((f, i) => images.includes(f) ? <Photo key={f.id} frame={f} width={imageWidth} id={`${uid}c${i}`} /> : f.decor?.length ? <g key={f.id} style={{ pointerEvents: "none" }}><Decor frame={f} /></g> : null)}
       {over && <image href={`/designcraft/page-art/${over.file}`} width={756} height={792} style={{ pointerEvents: "none" }} />}
       {template.border && <rect x={30} y={30} width={696} height={732} fill="none" stroke="#2f6b3c" strokeWidth={2} />}
       <g style={{ pointerEvents: "none" }}>{texts.map((f) => <Lines key={f.id} frame={f} greek={greek} />)}</g>
