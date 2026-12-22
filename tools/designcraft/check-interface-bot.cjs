@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Walks the app like an editor, on a desktop and a phone, and reports what breaks: page errors, failed
 // requests, sideways scrolling, undersized touch targets, then Publications → Issue Studio → layouts → editor → plan → composition.
-//   PLAYWRIGHT_CORE=/path/to/playwright-core node tools/designcraft/check-interface-bot.cjs [--base URL] [--out DIR]
+//   PLAYWRIGHT_CORE=/path/to/playwright-core node tools/designcraft/check-interface-bot.cjs [--base URL] [--out DIR] [--device desktop|mobile]
 // It clicks and saves, so it only runs against a local app and refuses every other host.
 const fs = require('node:fs'), path = require('node:path');
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
@@ -59,10 +59,25 @@ async function walk(browser, device, options, report) {
     const row = page.locator('div').filter({ hasText: /10 articles/ }).filter({ has: page.getByRole('button', { name: 'Design issue' }) }).last();
     await row.getByRole('button', { name: 'Design issue' }).click();
     await page.waitForURL(/publications\/issues\/.*\/studio/, { timeout: 30000 });
-    await page.getByRole('heading', { name: 'Issue map', exact: true }).waitFor({ timeout: 30000 });
+    await page.locator('.live-start, .live-main').first().waitFor({ timeout: 60000 });
+    await page.screenshot({ path: path.join(shots, 'studio-pages.png'), fullPage: true });
+    await page.getByRole('tab', { name: 'Plan', exact: true }).click();
+    await page.locator('#studio-panel-plan').waitFor();
     await page.screenshot({ path: path.join(shots, 'studio.png'), fullPage: true });
     return await page.evaluate(measure);
+  }) && await step('accept stories that changed after they were added', async () => {
+    const stale = () => page.locator('.studio-article').filter({ hasText: 'Stale source' });
+    let accepted = 0;
+    for (; accepted < 40 && await stale().count(); accepted++) {
+      await stale().first().click();
+      await page.getByRole('button', { name: 'Use current source', exact: true }).click();
+      const back = page.getByRole('button', { name: /All stories/ });
+      if (await back.isVisible()) await back.click();
+    }
+    if (accepted) { await page.getByRole('button', { name: 'Save issue', exact: true }).first().click(); await page.waitForTimeout(2500); }
+    return { accepted, left: await stale().count() };
   }) && await step('open the designer', async () => {
+    await page.getByRole('tab', { name: 'Proofs', exact: true }).click();
     await page.getByRole('button', { name: 'Open designer', exact: true }).first().click();
     const frame = await designer();
     await page.waitForTimeout(2000);
@@ -123,6 +138,18 @@ async function walk(browser, device, options, report) {
     const outcome = text.match(/Composition: (\w+)/)?.[1];
     if (outcome !== 'completed' && !/DesignCraft checked/.test(text)) throw new Error('Composition did not complete: ' + (text.match(/Composition failed.{0,220}/)?.[0] ?? outcome));
     return { outcome, overflow: (await page.evaluate(measure)).overflow, release: text.match(/Release checks: \d+ unresolved/)?.[0] };
+  }) && await step('compare photo choices on a page', async () => {
+    await page.getByRole('tab', { name: 'Pages', exact: true }).click();
+    await page.locator('.live-main').waitFor({ timeout: 60000 });
+    const photo = page.locator('.live-stage .live-hit[data-role="photo"]'), pages = page.locator('.live-thumb'), count = await pages.count();
+    for (let n = 1; n < count && !(await photo.count()); n++) { await pages.nth(n).click(); await page.waitForTimeout(400); }
+    await photo.first().click();
+    await page.locator('.live-variant').first().waitFor();
+    await page.waitForTimeout(2500);
+    await page.screenshot({ path: path.join(shots, 'studio-photo-choices.png') });
+    const pictures = await page.locator('.live-stage image[href*="/api/files/"], .live-variant image[href*="/api/files/"]').count();
+    if (!pictures) throw new Error('The photo choices show no photos');
+    return { pages: count, pictures, choices: await page.locator('.live-variant').count(), overflow: (await page.evaluate(measure)).overflow };
   });
   report[device] = { pages, flow, problems };
   return { page, context, step, shots, flow, problems };
@@ -131,7 +158,7 @@ module.exports = { walk, DEVICES, BASE, OUT };
 if (require.main === module) (async () => {
   const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || 'chrome', headless: true });
   const report = {};
-  for (const [device, options] of Object.entries(DEVICES)) { const { context } = await walk(browser, device, options, report); await context.close(); }
+  for (const [device, options] of Object.entries(DEVICES).filter(([name]) => !arg('--device') || name === arg('--device'))) { const { context } = await walk(browser, device, options, report); await context.close(); }
   await browser.close();
   fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 2));
   for (const [device, r] of Object.entries(report)) {

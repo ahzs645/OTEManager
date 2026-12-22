@@ -20,7 +20,7 @@ function Photo({ frame, width, id }: { frame: LiveFrame; width: number; id: stri
   const border = frame.stroke && <rect x={x} y={y} width={w} height={h} fill="none" stroke={frame.stroke.colour} strokeWidth={frame.stroke.weight} />;
   if (!href || (pdf && !frame.slot.previewAsset && frame.assetRoot === "library")) {
     const artwork = frame.slot.asset?.startsWith("assets/user-reservation-");
-    return <g><rect x={x} y={y} width={w} height={h} fill="#eef1ee" stroke="#9aa89d" strokeDasharray="5 4" /><text x={x + w / 2} y={y + h / 2} textAnchor="middle" dominantBaseline="middle" fontSize={Math.min(15, w / 14)} fill="#5c6a60" fontFamily="var(--font-sans)">{artwork ? "Ad artwork received" : frame.label || (frame.role === "photo" ? "No photo" : "Reserved space")}</text></g>;
+    return <g><rect x={x} y={y} width={w} height={h} fill="#eef1ee" stroke="#9aa89d" strokeDasharray="5 4" /><text x={x + w / 2} y={y + h / 2} textAnchor="middle" dominantBaseline="middle" fontSize={Math.min(15, w / 14)} fill="#5c6a60" fontFamily="var(--font-sans)">{artwork ? "Ad artwork received" : frame.id === "cover-photo" && /^assets\/(user-|cover-photo\.)/.test(frame.path ?? "") ? "Your uploaded cover photo" : frame.label || (frame.role === "photo" ? "No photo" : "Reserved space")}</text></g>;
   }
   let place: Record<string, number | string> = { x, y, width: w, height: h, preserveAspectRatio: frame.fit === "contain" ? "xMidYMid meet" : "xMidYMid slice" };
   if (frame.size && frame.fit !== "contain") {

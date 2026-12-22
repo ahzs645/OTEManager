@@ -48,4 +48,4 @@ Measured on the 19 live Draft articles with photos and text, on DesignCraft 0.17
 ## Checking it
 
 - `tests/designcraft-photo-fit.test.ts` covers size reading, matching, reshaping, and collisions across every story template and five photo shapes.
-- `tools/designcraft/check-interface-bot.cjs` walks the app on desktop and phone sizes, then runs Publications → planner → layouts → generate → editor against a local issue. It clicks and saves, so it refuses to run against anything but localhost. It runs Publications → Issue Studio → layouts → editor → whole-issue plan → composition, and expects an issue titled "Bot test issue" with 10 articles under Volume 33.
+- `tools/designcraft/check-interface-bot.cjs` walks the app on desktop and phone sizes, then runs Publications → planner → layouts → generate → editor against a local issue. It clicks and saves, so it refuses to run against anything but localhost. It runs Publications → Issue Studio → layouts → editor → whole-issue plan → composition → photo choices in the Pages tab, and expects an issue titled "Bot test issue" with 10 articles under Volume 33.

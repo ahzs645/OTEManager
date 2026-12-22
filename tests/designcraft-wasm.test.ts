@@ -36,8 +36,8 @@ afterAll(async () => { for (const directory of temporary) await rm(directory, { 
 
 test("committed headless engine passes its integrity manifest and runs a command script", async () => {
   const manifest = JSON.parse(await readFile(join(root, "public/designcraft/headless/manifest.json"), "utf8"));
-  expect(manifest.upstream).toMatchObject({ version: "0.22.0+31e2697", rev: "31e26977dfc5d2bc3e35380386a37ff9727662bf" });
-  expect(executor.version).toBe("designcraft-headless 0.22.0+31e2697 (WebAssembly)");
+  expect(manifest.upstream).toMatchObject({ version: "0.23.0+e5000ff", rev: "e5000ffe675b4e0fc1b992e2ae81367c9e4034f3" });
+  expect(executor.version).toBe("designcraft-headless 0.23.0+e5000ff (WebAssembly)");
   const run = await executor.run([
     { command: "file.new", params: { width: 300, height: 300, pages: 1 } },
     { command: "frame.create", params: { rect: [20, 20, 280, 80], content: "text", text: "Headless", caret: false } },
@@ -70,7 +70,7 @@ test("headless loader accepts a module decoded by HTTP Content-Encoding gzip", a
     const bytes = await readFile(new URL(name, base));
     return new Uint8Array(name.endsWith(".wasm.gz") ? gunzipSync(bytes) : bytes);
   });
-  expect(Engine.version()).toBe("0.22.0+31e2697");
+  expect(Engine.version()).toBe("0.23.0+e5000ff");
   expect(manifest.wasm.bytes).toBe(gunzipSync(await readFile(new URL(manifest.wasm.file, base))).length);
 });
 
@@ -180,7 +180,7 @@ test("server WASM engine produces the same job artifacts without a CLI or Python
   const service = createNativeService({ engine: "wasm", repository: root, root: directory, python: "/nonexistent", cli: "/nonexistent" });
   try {
     const capabilities = await service.capabilities();
-    expect(capabilities).toMatchObject({ available: true, engine: "wasm", version: "designcraft-headless 0.22.0+31e2697 (WebAssembly)" });
+    expect(capabilities).toMatchObject({ available: true, engine: "wasm", version: "designcraft-headless 0.23.0+e5000ff (WebAssembly)" });
     const zip = new JSZip();
     zip.file("issue.json", JSON.stringify(fixture)); zip.file("templates.json", JSON.stringify(library));
     for (const article of fixture.articles) for (const photo of article.photos) zip.file(photo.path, await readFile(join(fixtureDir, photo.path)));

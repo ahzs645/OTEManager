@@ -1,6 +1,6 @@
 # DesignCraft web inside OTEManager
 
-Use the browser editor for layout work, saving and PDF/IDML export. Staff do not install desktop DesignCraft or a local CLI. The DesignCraft web runtime from upstream commit `31e2697` is committed under `public/designcraft/editor/`: the pinned source plus an `add_font` export ([`packages/designcraft-web/add-font.patch`](../packages/designcraft-web/add-font.patch)) so fonts can be loaded into the editor, with its compressed WASM pieces, licences and provenance. It is served by the regular OTEManager build/Docker image, independently of Sites.
+Use the browser editor for layout work, saving and PDF/IDML export. Staff do not install desktop DesignCraft or a local CLI. The DesignCraft web runtime from upstream commit `e5000ff` is committed under `public/designcraft/editor/`: the pinned source plus an `add_font` export ([`packages/designcraft-web/add-font.patch`](../packages/designcraft-web/add-font.patch)) so fonts can be loaded into the editor, with its compressed WASM pieces, licences and provenance. It is served by the regular OTEManager build/Docker image, independently of Sites.
 
 ## Workflow
 
@@ -18,7 +18,7 @@ The standalone planner remains at `/designcraft/index.html`, with its archive an
 
 | Component | Requirement |
 |---|---|
-| DesignCraft web 0.22.0 (`31e2697`) (+ `add_font`) | The editor downloads about 41 MB of compressed WASM on first use. |
+| DesignCraft web 0.23.0 (`e5000ff`) (+ `add_font`) | The editor downloads about 54 MB of compressed WASM on first use. |
 | Existing IDML/native opening and editing | Browser only; no CLI installation. |
 | Automatic selected-article recipe composition and server preflight | Configured `/api/designcraft/native` worker; see `designcraft-native-service.md`. This runs on the server, not staff machines. |
 | Salted Regular | The supplied TrueType file is in `public/designcraft/assets/fonts/Salted-Regular.ttf`. The editor loads it automatically, and DesignCraft output includes it in Document Fonts. The font keeps its embedded copyright, and `LICENSE-Salted.txt` retains the previous distribution notice. |
@@ -27,7 +27,7 @@ The standalone planner remains at `/designcraft/index.html`, with its archive an
 | Standalone web editor | `public/designcraft/web-editor.zip`, also downloadable from the planner; serve it from HTTPS or localhost. |
 | Raw Drive archives | Needed for historical audits, not for opening the bundled web editor. |
 
-The server CLI, the headless compiler engine and the editor use the same DesignCraft commit (`31e2697`). Server outputs continue to use checked preflight. Browser editing/export should be checked in its own editor and freshly in Adobe/printer workflows (`tools/designcraft/check-print.py`, `check-idml.py`).
+The server CLI, the headless compiler engine and the editor use the same DesignCraft commit (`e5000ff`). Server outputs continue to use checked preflight. Browser editing/export should be checked in its own editor and freshly in Adobe/printer workflows (`tools/designcraft/check-print.py`, `check-idml.py`).
 
 ## Packaging and integrity
 

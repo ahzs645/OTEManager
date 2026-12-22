@@ -187,6 +187,21 @@ export function issueVerificationLevel(input: {
   return "DesignCraft checked";
 }
 
+/** The planner starts with a cover picture from an earlier issue; a new issue must replace it. */
+function usesSampleCoverPhoto(recipe: unknown) {
+  const saved = recipe as {
+    savedPages?: { template?: { kind?: string; sourceCover?: unknown } }[];
+    issueBundle?: { layoutPlan?: { cover?: { photoPath?: string } } };
+  } | null;
+  return (
+    saved?.issueBundle?.layoutPlan?.cover?.photoPath ===
+      "assets/source-cover-photo.jpeg" &&
+    !!saved.savedPages?.some?.(
+      (p) => p.template?.kind === "cover" && !p.template.sourceCover,
+    )
+  );
+}
+
 /** Final release is stricter than draft export. No output or draft is deleted by this guard. */
 export function evaluateIssueRelease(input: {
   state: IssueStudioState;
@@ -212,6 +227,11 @@ export function evaluateIssueRelease(input: {
         "booked-ad-artwork",
         `Booked advertisement ${ad.id} needs approved artwork.`,
       );
+  if (usesSampleCoverPhoto(state.plannerState))
+    block(
+      "sample-cover-photo",
+      "The front cover still shows the sample photo from an earlier issue. Choose a cover photo.",
+    );
   if (
     state.pages.length !== state.pageBudget ||
     state.pages.some((p, i) => p.pageNumber !== i + 1)

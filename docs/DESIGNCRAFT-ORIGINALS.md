@@ -93,9 +93,9 @@ The reconstructed recipes reserve a fixed headline band, so a short headline lef
 
 ![A one-line headline: as drawn (left), fitted (right)](designcraft-review/headline-band-fit.jpg)
 
-The engine measures every band and native preflight checks every fitted layout. In the planner, **Fit headline bands live (Pretext)** shows the fitted page instantly while you pick recipes and articles. It uses [Pretext](https://github.com/chenglou/pretext) 0.0.9 (vendored in `assets/pretext/`), which measures text with the browser's own font engine and the same open faces. **Keep the fitted layout** applies it; generating checks it in the engine.
+The engine measures every band and native preflight checks every fitted layout. In the planner, **Fit headline bands live (Pretext)** shows the fitted page instantly while you pick recipes and articles. It uses [Pretext](https://github.com/chenglou/pretext) 1.0.0 (vendored in `assets/pretext/`), which measures text with the browser's own font engine and the same open faces. **Keep the fitted layout** applies it; generating checks it in the engine.
 
-Pretext and the engine agreed on the line count of every headline tested: 468 real March 2025 headlines across all 228 story recipes, and 1,404 more title prefixes chosen to land near line breaks. In the live check, Pretext's fitted band (−19.4 pt) matched the engine's (−19.37 pt). Pretext took 0.25–0.7 s for the whole set against 1.5–3.5 s in the engine. Rerun with `tools/designcraft/check-pretext-fit.mjs`. Evidence: [`designcraft-review/pretext-fit-check.json`](designcraft-review/pretext-fit-check.json).
+Pretext and the engine agreed on the line count of every headline tested: 468 real March 2025 headlines across all 228 story recipes, and 1,404 more title prefixes chosen to land near line breaks. In the live check, Pretext's fitted band (−19.4 pt) matched the engine's (−19.37 pt). Pretext took 0.25–0.7 s for the whole set against 1.5–3.5 s in the engine. Rerun with `tools/designcraft/check-pretext-fit.mjs`. The 468 headlines still agree on Pretext 1.0.0 and DesignCraft 0.23.0. Evidence: [`designcraft-review/pretext-fit-check.json`](designcraft-review/pretext-fit-check.json).
 
 ## Photo focal points
 

@@ -51,6 +51,7 @@
 .live-field textarea { width: 100%; margin-top: 4px; padding: 7px; font: inherit; font-size: 13px; color: var(--fg-default); background: var(--bg-surface); border: 1px solid var(--border-strong); border-radius: 5px; resize: vertical; }
 .live-field input[type="range"] { width: 100%; margin-top: 4px; }
 .live-row { display: flex; gap: 8px; align-items: flex-end; margin: 10px 0; }
+.live-row > label > .app-combobox { width: 100%; max-width: none; margin-top: 4px; }
 .live-row > label { flex: 1; font-size: 11px; color: var(--fg-muted); min-width: 0; }
 .live-story { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; }
 .live-story strong { font-size: 12px; display: block; }
@@ -69,10 +70,65 @@
 .studio-tabs button { border: 0; background: none; padding: 9px 14px; font-size: 13px; color: var(--fg-muted); cursor: pointer; border-bottom: 2px solid transparent; }
 .studio-tabs button[aria-selected="true"] { color: var(--fg-default); border-color: var(--accent); font-weight: 600; }
 @media (max-width: 1250px) { .live-main { grid-template-columns: 92px minmax(0, 1fr) 310px; gap: 10px; } }
-@media (max-width: 900px) {
-  .live-main { grid-template-columns: minmax(0, 1fr); }
-  .live-strip { flex-direction: row; position: static; overflow-x: auto; }
-  .live-thumb { width: 84px; }
-  .live-inspector { position: static; max-height: none; }
-}
+.live-options { display: flex; flex: 1; align-items: center; gap: 8px; }
+.live-narrow { display: none !important; }
+.live-inspector[hidden] { display: none; }
 .live-notice { position: sticky; top: 108px; z-index: 4; margin: 0 0 8px; padding: 7px 12px; font-size: 12px; color: var(--fg-default); background: var(--accent-subtle); border-radius: 6px; }
+.live-chips { display: flex; gap: 6px; overflow-x: auto; margin: 0 -14px 4px; padding: 2px 14px 8px; scrollbar-width: none; }
+.live-chips button { flex: none; min-height: 38px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: 19px; background: var(--bg-surface); color: var(--fg-default); font-size: 13px; }
+.live-chips button[aria-pressed="true"] { background: var(--fg-default); border-color: var(--fg-default); color: var(--bg-surface); }
+@media (pointer: coarse) {
+  /* A thumb is wider than a byline: extend each target past its frame. */
+  .live-hit { pointer-events: all; stroke-width: 12; }
+  .live-hit:hover:not(.selected) { stroke: transparent; fill: transparent; }
+  .live-hit.selected { stroke-width: 3; }
+  .live-hit.selected[data-role="photo"] { touch-action: none; }
+}
+@media (max-width: 900px) {
+  .live { width: auto; margin-left: 0; }
+  .live[data-sheet="open"] { padding-bottom: 50vh; }
+  .live-narrow { display: inline-flex !important; }
+  .live-spacer.live-narrow { display: block !important; }
+  .live-wide, .live-facing { display: none; }
+  .live-toolbar { gap: 6px; padding: 8px 0; }
+  .live-toolbar > .btn { min-height: 42px; min-width: 42px; padding: 0 11px; justify-content: center; }
+  .live-options { display: none; position: absolute; top: 100%; left: 0; right: 0; flex-direction: column; align-items: stretch; gap: 14px; padding: 16px; background: var(--bg-surface); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: 0 8px 24px rgb(0 0 0 / 18%); }
+  .live-options[data-open="true"] { display: flex; }
+  .live-options .live-spacer { display: none; }
+  .live-options .btn { min-height: 44px; justify-content: center; }
+  .live-toggle, .live-style { font-size: 14px; color: var(--fg-default); }
+  .live-style { flex-direction: column; align-items: stretch; }
+  .live-notice { position: static; }
+  .live-main { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .live-strip { flex-direction: row; position: static; overflow-x: auto; gap: 6px; max-height: none; scrollbar-width: none; }
+  .live-thumb { width: 60px; padding: 3px 3px 0; }
+  .live-stage { padding: 6px 0 12px; border: 0; background: none; }
+  .live-stage-heading { align-items: center; gap: 6px; margin-bottom: 6px; }
+  .live-stage-heading span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .live-stage-heading .btn { min-width: 42px; min-height: 42px; justify-content: center; }
+  .live-sheets > .live-page { max-width: 640px; }
+  .live-sheets.large > .live-page { flex-basis: 760px; }
+  .live-page-options { width: 100%; min-height: 44px; justify-content: center; margin-top: 12px; }
+  .live-inspector { position: fixed; z-index: 30; top: auto; left: 0; right: 0; bottom: 0; height: 50vh; max-height: none; border-radius: 16px 16px 0 0; border-width: 1px 0 0; padding: 0; overflow: hidden; box-shadow: 0 -6px 24px rgb(0 0 0 / 18%); }
+  .live-inspector > fieldset { height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 10px 14px calc(14px + env(safe-area-inset-bottom)); }
+  .live-sheet-close { position: absolute; right: 10px; top: 8px; z-index: 2; min-width: 42px; min-height: 42px; justify-content: center; background: var(--bg-surface); }
+  .live-inspector-heading { min-height: 42px; margin: 0; }
+  .live-inspector-heading h2 { font-size: 16px; }
+  .live-group { border: 0; padding: 4px 0; }
+  .live-variants { display: flex; gap: 10px; overflow-x: auto; margin: 6px -14px 0; padding: 2px 14px 8px; align-items: flex-start; scroll-snap-type: x proximity; }
+  .live-variant { flex: 0 0 144px; scroll-snap-align: center; }
+  .live-variant strong { font-size: 12px; }
+  .live-variant small { font-size: 11px; }
+  .live-field { font-size: 13px; }
+  .live-field textarea { font-size: 16px; }
+  .live-field input[type="range"] { height: 32px; }
+  .live-inspector .live-row { flex-wrap: wrap; }
+  .live-inspector .live-row > label:not(.live-field) { flex: 1 1 100%; }
+  .live-inspector .live-row > .btn { flex: 1; justify-content: center; }
+  .live-inspector .live-row .btn, .live-tray .btn { min-height: 42px; }
+  .live-story .btn { min-width: 42px; min-height: 42px; justify-content: center; }
+  .live-checks button, .live-parts button { min-height: 46px; align-items: center; font-size: 14px; }
+  .live-start { padding: 18px; margin: 12px 0; }
+  .live-start .live-row { flex-direction: column; align-items: stretch; }
+  .live-start .btn { min-height: 44px; justify-content: center; }
+}

@@ -2,7 +2,7 @@
 // Studio does, then builds the whole issue in DesignCraft. It reports pages where the live view
 // said the text fits and the engine disagreed.
 //
-//   node tools/designcraft/check-live-edits.cjs --issue <folder with issue.json> [--seed 1] [--edits 4] [--library] [--pdf out.pdf]
+//   node tools/designcraft/check-live-edits.cjs --issue <folder with issue.json> [--seed 1] [--edits 4] [--library] [--only <part of a choice's key>] [--pdf out.pdf]
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
 const { chromium } = require('playwright');
 const option = (name, fallback) => { const at = process.argv.indexOf('--' + name); return at > 0 ? process.argv[at + 1] : fallback; };
@@ -21,7 +21,7 @@ const server = http.createServer((request, response) => {
   const browser = await chromium.launch(), page = await browser.newPage();
   page.on('pageerror', (e) => console.error(e));
   await page.goto(`http://127.0.0.1:${server.address().port}/check.html`);
-  const report = await page.evaluate(async ({ seed, edits, library, pdf }) => {
+  const report = await page.evaluate(async ({ seed, edits, library, pdf, only }) => {
     let state = seed * 7919 + 17;
     const random = () => (state = (state * 48271) % 2147483647) / 2147483647, pick = (list) => list[Math.floor(random() * list.length)];
     const [{ loadLiveEngine }, I, V] = await Promise.all([import('/compiler/live-engine.js'), import('/compiler/live-issue.js'), import('/compiler/element-variants.js')]);
@@ -37,7 +37,7 @@ const server = http.createServer((request, response) => {
       const set = I.layoutIssue(model, tools).find((p) => p.page.id === id), frame = library && n === 0 ? null : pick([null, ...set.frames.filter((f) => ['headline', 'byline', 'body', 'photo', 'caption', 'quote'].includes(f.role))]);
       const groups = V.variantGroups(model, tools, id, frame), wanted = library && n === 0 ? groups.filter((g) => g.key.startsWith('library')) : groups;
       for (let attempt = 0; attempt < 14; attempt++) {
-        const group = pick(wanted.length ? wanted : groups), item = group && pick(group.items);
+        const named = only && n === 0 ? groups.flatMap((g) => g.items).find((i) => i.key.includes(only)) : null, group = pick(wanted.length ? wanted : groups), item = named ?? (group && pick(group.items));
         if (!item || item.current) continue;
         const outcome = V.tryVariant(model, tools, item, id, { sources, frameId: frame?.id ?? null });
         if (outcome.ok && outcome.model) { model = outcome.model; (made[pageNumber] ??= []).push(item.key); break; }
@@ -52,7 +52,7 @@ const server = http.createServer((request, response) => {
     const built = await zip.generateAsync({ type: 'uint8array' }).then((data) => new Promise((resolve) => { worker.onmessage = ({ data: reply }) => reply.progress || resolve(reply.error ? { status: 'error', message: reply.error } : reply.result); worker.postMessage({ id: 1, type: 'compile', mode: 'issue', recipe: data }); }));
     const base64 = (data) => new Promise((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result.split(',')[1]); reader.readAsDataURL(new Blob([data])); });
     return { status: built.status, message: built.message ?? '', issues: (built.preflight?.issues ?? []).filter((i) => i.severity === 'error').map((i) => i.message), made, live: set.flatMap((p) => p.warnings.filter((w) => w.level === 'error').map((w) => `${p.pageNumber}: ${w.text}`)), pages: set.map((p) => `${p.pageNumber} ${p.page.template.name} [${p.page.templateId}] free ${Object.values(p.story).map((s) => s.freeLines).join('/')}`), pdf: pdf && built.pdf ? await base64(built.pdf) : null };
-  }, { seed: Number(option('seed', 1)), edits: Number(option('edits', 4)), library: process.argv.includes('--library'), pdf: !!option('pdf') });
+  }, { seed: Number(option('seed', 1)), edits: Number(option('edits', 4)), library: process.argv.includes('--library'), pdf: !!option('pdf'), only: option('only', '') });
   if (report.pdf) fs.writeFileSync(option('pdf'), Buffer.from(report.pdf, 'base64'));
   delete report.pdf;
   console.log(report.status, report.message.slice(0, 1500), report.issues);

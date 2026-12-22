@@ -101,6 +101,7 @@ export function layoutIssue(model, tools, { paint = true } = {}) {
         f.photo = photo ?? null;
         if (size) { f.size = size; const w = f.rect[2] - f.rect[0], h = f.rect[3] - f.rect[1]; f.ppi = Math.round(72 / (Math.max(w / size.width, h / size.height) * f.zoom)); f.soft = f.ppi < 150; }
       }
+      if (cover) for (const f of set.frames) if (f.role === 'photo' && f.path === SAMPLE_COVER) f.assetRoot = 'library';
       known = { key, articles, set }; settings.set(page.template, known);
     }
     if (!cover) for (const a of articles) if (known.set.story[a.id]) ends[a.id] = known.set.story[a.id].end;
@@ -129,6 +130,10 @@ function pageWarnings(model, page, set, starts) {
     const left = model.articles.get(id).photos.length - used.size;
     if (left > 0) add('look', `${left} photo${left === 1 ? '' : 's'} of “${model.articles.get(id).title}” ${left === 1 ? 'is' : 'are'} not used`, null, 'photos');
   }
+  const front = page.template.kind === 'cover' && !page.template.sourceCover && set.frames.find((f) => f.id === 'cover-photo');
+  if (front && front.path === SAMPLE_COVER) add('error', 'The cover shows a sample photo from an earlier issue. Choose a photo', front.id);
+  else if (front && !front.path) add('error', 'The cover has no photo', front.id);
+  else if (front && front.path.startsWith('media/') && !front.photo) add('error', 'The cover photo is no longer chosen for print. Choose a photo', front.id);
   if (page.template.starter) add('error', 'This page still has sample wording. Write its copy', set.frames.find((f) => f.role === 'piece')?.id);
   if (page.template.source && set.frames.some((f) => f.role === 'piece' && f.path)) add('look', 'This page uses artwork from an earlier issue. Check its date and page number', set.frames.find((f) => f.role === 'piece')?.id);
   for (const f of set.frames) {
@@ -296,6 +301,9 @@ export function openPage(model, tools, id, pageNumber, previous = null) {
   return pageEntry(model, { id, pageNumber, template, articleIds: [], blocks, sharedFields: previous?.sharedFields ?? {}, ...(open ? { open: true } : {}) });
 }
 
+/** The planner's stand-in cover picture, from an earlier issue. It is never a choice for a new one. */
+export const SAMPLE_COVER = 'assets/source-cover-photo.jpeg';
+
 /** A cover built on the house template with the strongest available photo. */
 export function coverPage(model, tools, id, { templateId, featured, photo } = {}) {
   const template = clone(tools.library.templates.find((t) => t.id === (templateId ?? (model.design ? `${model.design}-cover` : COVER_CLASSIC))) ?? tools.library.templates.find((t) => t.id === COVER_CLASSIC));
@@ -304,7 +312,7 @@ export function coverPage(model, tools, id, { templateId, featured, photo } = {}
   const rank = (a) => -(model.placements.find((p) => p.articleId === a.id)?.priority ?? 0);
   const photos = placed.flatMap((a) => a.photos.map((p, i) => ({ a, p, i, size: tools.sizeOf(p) }))).filter((x) => x.size);
   const best = photos.map((x) => ({ ...x, cost: rank(x.a) + Math.abs(Math.log(x.size.width / x.size.height / frame)) * 1.5 + Math.max(0, 1300 - x.size.width) / 500 + x.i * 0.15 })).sort((a, b) => a.cost - b.cost)[0];
-  const chosen = photo ?? model.cover.photoPath ?? best?.p.path, lead = photos.find((x) => x.p.path === chosen)?.a;
+  const chosen = [photo, model.cover.photoPath].find((path) => path && path !== SAMPLE_COVER) ?? best?.p.path, lead = photos.find((x) => x.p.path === chosen)?.a;
   const ids = featured ?? [...new Set([lead?.id, ...placed.sort((a, b) => rank(a) - rank(b)).map((a) => a.id)])].filter(Boolean).slice(0, 3);
   const own = { ...model.cover, mode: 'editable', articleIds: ids, line: model.cover.line ?? '', ...(chosen ? { photoPath: chosen } : {}) };
   return { page: pageEntry(model, { id, pageNumber: 1, template, articleIds: ids, blocks: [] }), cover: own };

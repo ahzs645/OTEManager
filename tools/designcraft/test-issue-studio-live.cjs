@@ -1,7 +1,7 @@
 // Actual app + local Convex smoke checks. Creates uniquely named synthetic QA records.
 // Start npm run dev and npx convex dev first. Uses .env.local without printing credentials.
 // REVIEW_PLAYWRIGHT_MODULE=/tmp/ote-studio-qa/node_modules/playwright-core node tools/designcraft/test-issue-studio-live.cjs
-const { chromium } = require(process.env.REVIEW_PLAYWRIGHT_MODULE || 'playwright-core');
+const { chromium } = require(process.env.REVIEW_PLAYWRIGHT_MODULE || 'playwright');
 const fs = require('node:fs/promises');
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
@@ -17,7 +17,7 @@ function backend(code, args={}) {
 (async()=>{
  const fixture=backend('const stamp=Date.now();const {volume}=await mutate("createVolume",{volumeNumber:900000000+(stamp%100000000),year:2026,description:"Synthetic Issue Studio browser QA"});const {issue}=await mutate("createIssue",{volumeId:volume.id,issueNumber:1,title:"Synthetic Issue Studio QA "+stamp});return {stamp,volumeId:volume.id,issueId:issue.id,title:"QA story "+stamp,email:"qa-"+stamp+"@example.test"}');
  await fs.writeFile('/tmp/ote-studio-live-fixture.json',JSON.stringify(fixture));
- const browser=await chromium.launch({executablePath:process.env.REVIEW_CHROMIUM || '/usr/bin/chromium',headless:true,args:['--no-sandbox']});
+ const browser=await chromium.launch({...(process.env.REVIEW_CHROMIUM ? { executablePath: process.env.REVIEW_CHROMIUM } : {}),headless:true,args:['--no-sandbox']});
  const results={passed:false,checks:{},pageErrors:[],fixture};
  const out=process.env.ISSUE_STUDIO_APP_QA_OUTPUT || '/tmp/ote-studio-live-qa';await fs.mkdir(out,{recursive:true});
  let page;
@@ -25,7 +25,7 @@ function backend(code, args={}) {
   page=await browser.newPage({viewport:{width:1600,height:1100}});page.setDefaultTimeout(30000);
   page.on('pageerror',e=>results.pageErrors.push(e.message));
   await page.goto(base+'/publications/issues/'+fixture.issueId+'/studio');
-  await page.getByRole('heading',{name:'Issue map',exact:true}).waitFor();
+  await page.getByRole('tab',{name:'Plan',exact:true}).click();await page.getByRole('heading',{name:'Issue map',exact:true}).waitFor();
   assert(await page.getByText('Start with the page budget and ad reservations. Add articles whenever they are ready.').isVisible());
   await page.getByLabel('Page budget',{exact:true}).fill('1');
   await page.getByRole('button',{name:'Quarter-page ad',exact:true}).click();
@@ -33,7 +33,7 @@ function backend(code, args={}) {
   await page.waitForFunction(()=>!document.body.textContent.includes('Unsaved changes')&&!document.body.textContent.includes('Saving…'));
   let view=backend('return query("getIssueStudio",{issueId:args.issueId})',fixture);
   assert.equal(view.state.reservations.length,1);assert.equal(view.state.pageBudget,1);
-  await page.reload();await page.getByRole('heading',{name:'Issue map',exact:true}).waitFor();
+  await page.reload();await page.getByRole('tab',{name:'Plan',exact:true}).click();await page.getByRole('heading',{name:'Issue map',exact:true}).waitFor();
   assert.equal(await page.getByLabel('Page budget',{exact:true}).inputValue(),'1');
   assert.equal(await page.getByLabel('Reservation Width',{exact:true}).inputValue(),'336');
   results.checks.emptyIssueAdSaveReload=true;
@@ -55,11 +55,11 @@ function backend(code, args={}) {
   await fs.writeFile('/tmp/ote-studio-live-fixture.json',JSON.stringify(fixture));
   backend('await mutate("updateArticleContent",{articleId:args.articleId,content:"Synthetic full copy — café 中文 🙂. ".repeat(50)});const bytes=await readFile("public/designcraft/assets/ote-horizontal-logo.png");const storage=getStorage();const path="issue-studio-qa/"+args.stamp+"/photo.png";await storage.saveFile(path,bytes);await insert("attachments",{articleId:args.articleId,attachmentType:"photo",fileName:"photo.png",originalFileName:"qa-photo.png",filePath:path,fileSize:bytes.length,mimeType:"image/png",caption:"Synthetic QA photographer",includeInExport:true});return {ok:true}',fixture);
   await page.goto(base+'/publications/issues/'+fixture.issueId+'/studio');
-  await page.getByRole('heading',{name:'Issue map',exact:true}).waitFor();
+  await page.getByRole('tab',{name:'Plan',exact:true}).click();await page.getByRole('heading',{name:'Issue map',exact:true}).waitFor();
   await page.getByLabel('qa-photo.png',{exact:true}).check();
   await page.getByRole('button',{name:'Save issue',exact:true}).click();
   await page.waitForFunction(()=>!document.body.textContent.includes('Unsaved changes')&&!document.body.textContent.includes('Saving…'));
-  await page.getByRole('button',{name:'Open designer',exact:true}).click();
+  await page.getByRole('tab',{name:'Proofs',exact:true}).click();await page.getByRole('button',{name:'Open designer',exact:true}).click();
   const frame=page.frameLocator('iframe[src*="/designcraft/index.html"]');
   await frame.locator('#import-status').filter({hasText:'1 articles imported'}).waitFor({state:'attached'});
   await frame.locator('#selected-template').selectOption('story-1-top-balanced');
@@ -73,15 +73,15 @@ function backend(code, args={}) {
   await page.waitForFunction(()=>!document.body.textContent.includes('Unsaved changes')&&!document.body.textContent.includes('Saving…'));
   view=backend('return query("getIssueStudio",{issueId:args.issueId})',fixture);
   assert.equal(view.state.pages.length,1);assert.equal(view.state.placements[0].pageIds.length,1);
-  await page.reload();await page.getByRole('button',{name:'Open designer',exact:true}).click();
+  await page.reload();await page.getByRole('tab',{name:'Proofs',exact:true}).click();await page.getByRole('button',{name:'Open designer',exact:true}).click();
   await page.frameLocator('iframe[src*="/designcraft/index.html"]').locator('#issue-pages > div').first().waitFor();
   const restored=page.frames().find(f=>f.url().includes('/designcraft/index.html'));
   assert.deepEqual(await restored.evaluate(()=>issue.articles[0].photos[0].focus),{x:.25,y:.7});
   assert.equal(await restored.evaluate(()=>issue.articles[0].photos[0].zoom),1.4);
   assert.equal(await restored.evaluate(()=>plannedPages.length),1);
   results.checks.livePlannerSaveCropReopen=true;
-  await page.getByRole('button',{name:'Close designer',exact:true}).click();
-  const second=await browser.newPage({viewport:{width:1400,height:1000}});await second.goto(page.url());await second.getByLabel('Page budget',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Close designer',exact:true}).click();await page.getByRole('tab',{name:'Plan',exact:true}).click();
+  const second=await browser.newPage({viewport:{width:1400,height:1000}});await second.goto(page.url());await second.getByRole('tab',{name:'Plan',exact:true}).click();await second.getByLabel('Page budget',{exact:true}).waitFor();
   await page.getByLabel('Page budget',{exact:true}).fill('2');await page.getByRole('button',{name:'Save issue',exact:true}).click();
   await page.waitForFunction(()=>!document.body.textContent.includes('Unsaved changes')&&!document.body.textContent.includes('Saving…'));
   await second.getByLabel('Page budget',{exact:true}).fill('3');await second.getByRole('button',{name:'Save issue',exact:true}).click();
@@ -110,7 +110,7 @@ function backend(code, args={}) {
   results.checks.nativeForkPreservesRecordedOutput=true;
   results.releaseReadiness=forkView.releaseReadiness;
   results.fixtureRetainedForReview=true;
-  await page.reload();await page.getByRole('heading',{name:'Issue map',exact:true}).waitFor();
+  await page.reload();await page.getByRole('tab',{name:'Plan',exact:true}).click();await page.getByRole('heading',{name:'Issue map',exact:true}).waitFor();
   await page.screenshot({path:out+'/studio.png',fullPage:true});
   results.passed=true;console.log(JSON.stringify(results,null,2));
  }catch(e){results.error=e.stack;if(page)await page.screenshot({path:out+'/failure.png',fullPage:true});throw e;}

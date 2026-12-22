@@ -33,5 +33,14 @@
   "growCase": {
     "case": "ote-2024-story-2-two-top-columns, CFUR + CN Centre headlines",
     "pretext": "3 lines each, bands +35.8 pt"
+  },
+  "rerun": {
+    "date": "2026-12-22",
+    "pretext": "@chenglou/pretext 1.0.0",
+    "engine": "designcraft-headless 0.23.0+e5000ff (WebAssembly)",
+    "realHeadlines": {
+      "headlines": 468,
+      "agree": 468
+    }
   }
 }

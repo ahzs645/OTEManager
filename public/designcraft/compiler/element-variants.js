@@ -3,7 +3,7 @@
 // it touches, and shows the picture and what it costs before the editor chooses it.
 import { BODY_LOOKS, BYLINE_LOOKS, CAPTION_LOOKS, accentOf, bodyOf, bylineSlot, captionSlots, composePage, headlineLeading, photosOf } from './layout-composer.js';
 import { ARRANGEMENTS, defaultSpec, patternsFor } from './layout-patterns.js';
-import { choicesOf, coverPage, draftContext, editPlacement, editTemplate, flowOf, layoutIssue, libraryOptions, overLines, runStory, settle, useLibraryPage, usePage, withArticles } from './live-issue.js';
+import { SAMPLE_COVER, choicesOf, coverPage, draftContext, editPlacement, editTemplate, flowOf, layoutIssue, libraryOptions, overLines, runStory, settle, useLibraryPage, usePage, withArticles } from './live-issue.js';
 import { pageBlocks } from './reservations.js';
 
 const clone = (v) => structuredClone(v);
@@ -175,9 +175,9 @@ export function variantGroups(model, tools, pageId, frame = null) {
   if (cover) {
     const templates = tools.library.templates.filter((t) => t.kind === 'cover' && !t.sourceCover), photoFrame = role === 'photo' && frame.id === 'cover-photo';
     if (!role || photoFrame) {
-      group('cover-photo', 'Cover photo', [...model.articles.values()].flatMap((a) => a.photos.map((p) => ({ key: p.id, label: a.title, detail: p.captionText ?? p.caption, photo: p, current: model.cover.photoPath === p.path, edit: (m) => setCover(m, { photoPath: p.path, focus: undefined, zoom: undefined }) }))));
+      group('cover-photo', 'Cover photo', [...model.articles.values()].flatMap((a) => a.photos.map((p) => ({ key: p.id, label: a.title, detail: p.captionText ?? p.caption, photo: p, current: model.cover.photoPath === p.path, edit: (m) => setCover(m, { photoPath: p.path, focus: undefined, zoom: undefined }) })).concat((a.spare ?? []).map((p) => ({ key: 'add-' + p.id, label: a.title, detail: `${p.captionText ?? p.caption ?? ''} (not chosen for print yet)`.trim(), photo: p, edit: (m) => setCover(editPlacement(m, a.id, { imageChoices: [...choicesOf(m, a.id), { attachmentId: p.id }] }), { photoPath: p.path, focus: undefined, zoom: undefined }) })))));
       const put = (key, label, fields) => ({ key, label, current: Object.entries(fields).every(([k, v]) => same(model.cover[k], v)), edit: (m) => setCover(m, fields) });
-      if (model.cover.photoPath) group('cover-crop', 'Crop', [...['centre', 'left', 'right', 'top', 'upper', 'lower', 'bottom'].map((k) => put(k, NAMES[k], { focus: { x: POINTS[k][0], y: POINTS[k][1] }, zoom: undefined, fit: undefined })), ...[1.2, 1.5, 2].map((zoom) => put('z' + zoom, `${zoom}× closer`, { zoom, fit: undefined })), put('contain', 'Show all of it', { fit: 'contain', zoom: undefined })]);
+      if (model.cover.photoPath && model.cover.photoPath !== SAMPLE_COVER) group('cover-crop', 'Crop', [...['centre', 'left', 'right', 'top', 'upper', 'lower', 'bottom'].map((k) => put(k, NAMES[k], { focus: { x: POINTS[k][0], y: POINTS[k][1] }, zoom: undefined, fit: undefined })), ...[1.2, 1.5, 2].map((zoom) => put('z' + zoom, `${zoom}× closer`, { zoom, fit: undefined })), put('contain', 'Show all of it', { fit: 'contain', zoom: undefined })]);
     }
     if (!photoFrame) group('cover-template', 'Cover layouts', templates.map((t) => ({ key: t.id, label: t.name, current: template.id === t.id, edit: (m) => { const c = coverPage(m, tools, pageId, { templateId: t.id, featured: page.articleIds, photo: m.cover.photoPath }); return { ...m, pages: m.pages.map((p) => (p.id === pageId ? c.page : p)), cover: c.cover }; } })));
     const placed = [...model.articles.values()].filter((a) => flowOf(model, a.id).length), featureIndex = Number.isInteger(frame?.articleIndex) ? frame.articleIndex : null;

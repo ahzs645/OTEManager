@@ -493,3 +493,150 @@
   color: var(--fg-muted);
   line-height: 1.7;
 }
+
+.studio-plan-views,
+.studio-plan-back {
+  display: none;
+}
+.studio-job summary {
+  margin-top: 8px;
+  cursor: pointer;
+}
+#studio-panel-plan .studio-summary {
+  margin: 0 0 16px;
+}
+#studio-panel-plan [hidden] {
+  display: none;
+}
+#studio-panel-plan,
+#studio-panel-proofs {
+  margin-top: 16px;
+}
+@media (max-width: 680px) {
+  .studio-header {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .studio-header > :first-child {
+    min-width: 0;
+    flex: 1;
+    align-items: center;
+  }
+  .studio-header > :first-child > div {
+    min-width: 0;
+  }
+  .studio-header h1 {
+    font-size: 17px;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .studio-header h1 span,
+  .studio-header p,
+  .studio-status-detail,
+  .issue-studio:not([data-tab="cover"]) .studio-actions a {
+    display: none;
+  }
+  .studio-actions {
+    flex-wrap: nowrap;
+  }
+  .studio-actions .btn {
+    min-height: 42px;
+  }
+  .studio-actions .btn-secondary {
+    min-width: 42px;
+    justify-content: center;
+  }
+  .studio-actions .btn-secondary > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .issue-studio[data-tab="pages"] .studio-actions .btn-primary {
+    display: none;
+  }
+  .studio-save-status {
+    min-height: 0;
+    padding: 4px 0 0;
+  }
+  .studio-tabs {
+    margin-top: 6px;
+  }
+  .studio-tabs button {
+    flex: 1;
+    min-height: 44px;
+  }
+  .studio-summary {
+    margin: 0 0 12px;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .studio-summary > div {
+    flex-direction: row;
+    align-items: baseline;
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  .studio-summary strong {
+    font-size: 16px;
+  }
+  .studio-plan-views {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    margin-bottom: 12px;
+    padding: 3px;
+    border-radius: 9px;
+    background: var(--bg-muted);
+  }
+  .studio-plan-views button {
+    min-height: 40px;
+    border: 0;
+    border-radius: 7px;
+    background: none;
+    color: var(--fg-default);
+    font-size: 13px;
+  }
+  .studio-plan-views button[aria-pressed="true"] {
+    background: var(--bg-surface);
+    font-weight: 600;
+  }
+  .studio-plan-back {
+    display: inline-flex;
+    min-height: 42px;
+    padding-left: 0;
+  }
+  [data-view="stories"] :is(.studio-pages, .studio-inspector),
+  [data-view="map"] :is(.studio-articles, .studio-inspector),
+  [data-view="story"] :is(.studio-articles, .studio-pages) {
+    display: none;
+  }
+  .studio-article-list {
+    max-height: none;
+  }
+  .studio-job a {
+    padding: 8px 0;
+    font-size: 13px;
+  }
+  .studio-compose-bar .btn,
+  .studio-designer .btn-primary {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
+}
+.studio-panel > .studio-history:first-child {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.studio-panel > .studio-history:first-child h2 {
+  margin-top: 0;
+}
+/* The Pages tab shows its own message beside the page. */
+.issue-studio[data-tab="pages"] .studio-save-status strong {
+  display: none;
+}

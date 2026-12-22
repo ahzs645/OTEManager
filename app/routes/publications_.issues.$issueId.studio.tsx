@@ -161,6 +161,20 @@ function IssueStudio() {
   );
 }
 
+const fileHref = (path: string) => `/api/files/${path.split("/").map(encodeURIComponent).join("/")}`;
+const KEY_FILES = new Set(["proof.pdf", "issue.designcraft"]);
+function JobFiles({ artifacts }: { artifacts: Array<{ name: string; path: string }> }) {
+  return artifacts.map((artifact) => (
+    <a key={artifact.path} href={fileHref(artifact.path)} download={artifact.name}>
+      {artifact.name === "issue.designcraft"
+        ? "Download DesignCraft document"
+        : artifact.name === "proof.pdf"
+          ? "Download PDF proof"
+          : artifact.name}
+    </a>
+  ));
+}
+
 export function IssueStudioEditor({
   initial,
   issueId,
@@ -190,7 +204,9 @@ export function IssueStudioEditor({
   const [selectedPage, setSelectedPage] = useState(1);
   const [session, setSession] = useState(0);
   const [designerExpanded, setDesignerOpen] = useState(false);
-  const [tab, setTab] = useState<"pages" | "plan">("pages");
+  const [tab, setTab] = useState<"pages" | "plan" | "proofs">("pages");
+  // Phones show one part of the plan at a time.
+  const [planView, setPlanView] = useState<"stories" | "story" | "map">("stories");
   const designerOpen = coverOnly || designerExpanded;
   const [allowedPageDraft, setAllowedPageDraft] = useState("");
   const [pageRuleError, setPageRuleError] = useState("");
@@ -292,7 +308,7 @@ export function IssueStudioEditor({
       setView(next);
       setState(copyState(next.state));
       setDirty(false);
-      setNotice(`Saved revision ${next.plan?.revision}.`);
+      setNotice("Saved.");
       if (!designerOpen) setSession((value) => value + 1);
       return next;
     } catch (error) {
@@ -661,8 +677,13 @@ export function IssueStudioEditor({
       .filter((job) => job.id !== lastJob?.id),
   ];
 
+  const proofFile = activeJobs
+    .find((job) => job.kind !== "native-fork" && ["completed", "succeeded"].includes(job.status))
+    ?.artifacts?.find((a) => a.name === "proof.pdf");
+  const proofPath = proofFile && view.releaseReadiness.level === "DesignCraft checked" ? fileHref(proofFile.path) : null;
+
   return (
-    <div className="issue-studio">
+    <div className="issue-studio" data-tab={coverOnly ? "cover" : tab}>
       {navigation.status === "blocked" && (
         <div className="studio-stale" role="alert">
           This issue has unsaved changes.
@@ -712,7 +733,7 @@ export function IssueStudioEditor({
             onClick={() => void refresh()}
             disabled={busy}
           >
-            <RefreshCw size={15} /> Refresh sources
+            <RefreshCw size={15} /> <span>Refresh sources</span>
           </button>
           <button
             className="btn btn-primary"
@@ -730,44 +751,16 @@ export function IssueStudioEditor({
           </button>
         </div>
       </header>
-      <div
-        className="studio-summary"
-        aria-label="Issue capacity"
-        hidden={coverOnly || tab === "pages"}
-      >
-        <div>
-          <strong>{state.pageBudget}</strong>
-          <span>Page budget</span>
-        </div>
-        <div>
-          <strong>{state.pages.length}</strong>
-          <span>Planned pages</span>
-        </div>
-        <div>
-          <strong>{unplaced}</strong>
-          <span>Unplaced stories</span>
-        </div>
-        <div>
-          <strong>{state.reservations.length}</strong>
-          <span>Reserved spaces</span>
-        </div>
-        <div className={stale ? "studio-attention" : ""}>
-          <strong>{stale}</strong>
-          <span>Stale placements</span>
-        </div>
-        <div className={pendingAds ? "studio-attention" : ""}>
-          <strong>{pendingAds}</strong>
-          <span>Booked ads awaiting artwork</span>
-        </div>
-      </div>
       <div className="studio-save-status" role="status">
         {dirty
           ? "Unsaved changes"
           : `Saved revision ${view.plan?.revision ?? 0}`}{" "}
         {!coverOnly && (
           <>
-            · {dirty ? "Stale" : view.releaseReadiness.level} — compose the
-            saved plan to check text fit.{" "}
+<span className="studio-status-detail">
+              · {dirty ? "Stale" : view.releaseReadiness.level}. The PDF gives
+              the final text fit.
+            </span>{" "}
           </>
         )}
         {notice && <strong>{notice}</strong>}
@@ -809,30 +802,13 @@ export function IssueStudioEditor({
           </button>
         </div>
       )}
-      {!coverOnly && tab === "plan" && <ProductionGuide />}
-      <details className="studio-release" hidden={coverOnly}>
-        <summary>
-          {!dirty && view.releaseReadiness.ready
-            ? "DesignCraft checks passed for the saved revision"
-            : `Release checks: ${view.releaseReadiness.blockers.length}${dirty ? "+" : ""} unresolved`}
-        </summary>
-        <p className="studio-muted">
-          {dirty
-            ? "Save and recheck this issue after changes."
-            : "Checks apply to the recorded revision and output."}
-        </p>
-        <ul>
-          {view.releaseReadiness.blockers.map((blocker, index) => (
-            <li key={`${blocker.code}-${index}`}>{blocker.message}</li>
-          ))}
-        </ul>
-      </details>
       {!coverOnly && (
         <div className="studio-tabs" role="tablist" aria-label="Issue Studio">
           {(
             [
               ["pages", "Pages"],
-              ["plan", "Plan, sources and files"],
+              ["plan", "Plan"],
+              ["proofs", "Proofs"],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -842,11 +818,11 @@ export function IssueStudioEditor({
               aria-selected={tab === key}
               aria-controls={`studio-panel-${key}`}
               onClick={() => {
-                if (key === "pages" && designerExpanded && dirty) {
-                  setNotice("Save the designer’s changes before going back to the pages.");
+                if (key !== "proofs" && designerExpanded && dirty) {
+                  setNotice("Save the designer’s changes before leaving it.");
                   return;
                 }
-                if (key === "pages") setDesignerOpen(false);
+                if (key !== "proofs") setDesignerOpen(false);
                 setTab(key);
               }}
             >
@@ -867,6 +843,8 @@ export function IssueStudioEditor({
             onNotice={setNotice}
             onArticleText={saveArticleText}
             onCheck={() => void composeSavedRevision()}
+            onSave={() => void save()}
+            proof={proofPath}
             onAddStories={() => setTab("plan")}
           />
         </div>
@@ -876,7 +854,44 @@ export function IssueStudioEditor({
         role={coverOnly ? undefined : "tabpanel"}
         aria-labelledby={coverOnly ? undefined : "studio-tab-plan"}
         hidden={!coverOnly && tab !== "plan"}
+        data-view={planView}
       >
+      {!coverOnly && (
+        <div className="studio-plan-views" role="group" aria-label="Part of the plan">
+          <button aria-pressed={planView !== "map"} onClick={() => setPlanView("stories")}>Stories</button>
+          <button aria-pressed={planView === "map"} onClick={() => setPlanView("map")}>Page map</button>
+        </div>
+      )}
+      <div
+        className="studio-summary"
+        aria-label="Issue capacity"
+        hidden={coverOnly}
+      >
+        <div>
+          <strong>{state.pageBudget}</strong>
+          <span>Page budget</span>
+        </div>
+        <div>
+          <strong>{state.pages.length}</strong>
+          <span>Planned pages</span>
+        </div>
+        <div>
+          <strong>{unplaced}</strong>
+          <span>Unplaced stories</span>
+        </div>
+        <div>
+          <strong>{state.reservations.length}</strong>
+          <span>Reserved spaces</span>
+        </div>
+        <div className={stale ? "studio-attention" : ""}>
+          <strong>{stale}</strong>
+          <span>Stale placements</span>
+        </div>
+        <div className={pendingAds ? "studio-attention" : ""}>
+          <strong>{pendingAds}</strong>
+          <span>Booked ads awaiting artwork</span>
+        </div>
+      </div>
       <fieldset className="studio-grid" disabled={busy} hidden={coverOnly}>
         <aside className="studio-panel studio-articles">
           <div className="studio-panel-heading">
@@ -919,7 +934,10 @@ export function IssueStudioEditor({
                 <button
                   key={item.id}
                   className={`studio-article ${selectedArticle === item.id ? "selected" : ""}`}
-                  onClick={() => setSelectedArticle(item.id)}
+                  onClick={() => {
+                    setSelectedArticle(item.id);
+                    setPlanView("story");
+                  }}
                 >
                   <strong>{item.title}</strong>
                   <span>{item.displayAuthor}</span>
@@ -1193,6 +1211,9 @@ export function IssueStudioEditor({
           </div>
         </section>
         <aside className="studio-panel studio-inspector">
+          <button className="btn btn-ghost studio-plan-back" onClick={() => setPlanView("stories")}>
+            ← All stories
+          </button>
           <h2>{article ? "Story choices" : "Print choices"}</h2>
           {article && placement ? (
             <>
@@ -1384,24 +1405,41 @@ export function IssueStudioEditor({
               editorial decisions.
             </p>
           )}
+        </aside>
+      </fieldset>
+      </div>
+      <div
+        id="studio-panel-proofs"
+        role={coverOnly ? undefined : "tabpanel"}
+        aria-labelledby={coverOnly ? undefined : "studio-tab-proofs"}
+        hidden={!coverOnly && tab !== "proofs"}
+      >
+      {!coverOnly && tab === "proofs" && <ProductionGuide />}
+      <details className="studio-release" hidden={coverOnly || tab !== "proofs"}>
+        <summary>
+          {!dirty && view.releaseReadiness.ready
+            ? "DesignCraft checks passed for the saved revision"
+            : `Release checks: ${view.releaseReadiness.blockers.length}${dirty ? "+" : ""} unresolved`}
+        </summary>
+        <p className="studio-muted">
+          {dirty
+            ? "Save and recheck this issue after changes."
+            : "Checks apply to the recorded revision and output."}
+        </p>
+        <ul>
+          {view.releaseReadiness.blockers.map((blocker, index) => (
+            <li key={`${blocker.code}-${index}`}>{blocker.message}</li>
+          ))}
+        </ul>
+      </details>
+      <section className="studio-panel" hidden={coverOnly}>
           <div className="studio-history">
-            <h3>Saved history</h3>
+            <h2>Proofs and files</h2>
             <p className="studio-muted">
               {view.revisions.length} recorded revision
-              {view.revisions.length === 1 ? "" : "s"}. Edit in DesignCraft and
-              review the saved PDF proof before release.
+              {view.revisions.length === 1 ? "" : "s"}. Review the PDF
+              proof before release.
             </p>
-            <label className="studio-artwork-upload">
-              Attach edited DesignCraft document
-              <input
-                type="file"
-                accept=".designcraft"
-                onChange={(event) => {
-                  void attachNativeFork(event.target.files?.[0]);
-                  event.target.value = "";
-                }}
-              />
-            </label>
             {activeJobs.slice(0, 8).map((job) => (
               <div className="studio-job" key={job.id}>
                 <strong>
@@ -1423,21 +1461,17 @@ export function IssueStudioEditor({
                 ) : (
                   job.diagnostics?.message && <p>{job.diagnostics.message}</p>
                 )}
-                {job.artifacts
-                  ?.filter((artifact) => artifact.name !== "issue.idml")
-                  .map((artifact) => (
-                    <a
-                      key={artifact.path}
-                      href={`/api/files/${artifact.path.split("/").map(encodeURIComponent).join("/")}`}
-                      download={artifact.name}
-                    >
-                      {artifact.name === "issue.designcraft"
-                        ? "Download DesignCraft document"
-                        : artifact.name === "proof.pdf"
-                          ? "Download PDF proof"
-                          : artifact.name}
-                    </a>
-                  ))}
+                {job.artifacts && (
+                  <>
+                    <JobFiles artifacts={job.artifacts.filter((a) => KEY_FILES.has(a.name))} />
+                    {job.artifacts.some((a) => !KEY_FILES.has(a.name) && a.name !== "issue.idml") && (
+                      <details>
+                        <summary>Working files and reports</summary>
+                        <JobFiles artifacts={job.artifacts.filter((a) => !KEY_FILES.has(a.name) && a.name !== "issue.idml")} />
+                      </details>
+                    )}
+                  </>
+                )}
                 {job.fork && (
                   <>
                     <a
@@ -1459,9 +1493,19 @@ export function IssueStudioEditor({
                 )}
               </div>
             ))}
+            <label className="studio-artwork-upload">
+              Attach edited DesignCraft document
+              <input
+                type="file"
+                accept=".designcraft"
+                onChange={(event) => {
+                  void attachNativeFork(event.target.files?.[0]);
+                  event.target.value = "";
+                }}
+              />
+            </label>
           </div>
-        </aside>
-      </fieldset>
+      </section>
       <div className="studio-compose-bar" hidden={coverOnly}>
         <div>
           <label className="studio-muted">

@@ -4,6 +4,8 @@ Implemented in OTEManager on 21 October 2026, building on the existing DesignCra
 
 ## Editorial workflow
 
+The studio has three tabs: **Pages** ([live page editing](ISSUE-STUDIO-PAGES.md)), **Plan** (steps 1 to 5 below) and **Proofs** (composition, files and the designer).
+
 1. Set the fixed page budget and house design. Reserve advertisements or fixed editorial features before their artwork arrives.
 2. Create an article from the issue-filtered Articles page, or search for an existing story in Issue Studio. Moving a story explicitly updates its issue membership. Repeated create/assignment requests retain one planning item.
 3. Choose print images, their order, captions and credits independently of WordPress/export defaults. Open the designer to choose recipes, adjust frames and photo focal points, and save pages. **Save issue** persists the planner recipe and uploaded artwork.
@@ -15,7 +17,7 @@ Implemented in OTEManager on 21 October 2026, building on the existing DesignCra
 
 ## Planning with real articles
 
-Issue Studio runs on DesignCraft 0.22.0 (`31e2697`) and uses [photo-fitted layouts](DESIGNCRAFT-PHOTO-FIT.md) when **Fit layouts to the photos** is on.
+Issue Studio runs on DesignCraft 0.23.0 (`e5000ff`) and uses [photo-fitted layouts](DESIGNCRAFT-PHOTO-FIT.md) when **Fit layouts to the photos** is on.
 
 - **Long stories:** when a story overset one page, the engine reports how much copy did not fit. The planner uses that to choose the page count and opens the story on its kindest photo layout. Later pages use a plain layout with the headline band fitted to that title. The page estimate remains the fallback.
 - **Sharing pages:** the longest pending story is tried with the shortest, and stories are composed for real up to an estimate of 1.35, because the estimate runs high.

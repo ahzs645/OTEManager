@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
-import { AlertTriangle, ArrowLeft, ArrowRight, Check, LockKeyhole, Plus, Redo2, Undo2, Wand2, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, FileText, MoreHorizontal, Save, LockKeyhole, Plus, Redo2, Undo2, Wand2, X } from "lucide-react";
 import type { IssueStudioReservation, IssueStudioState } from "../../../shared/issue-studio";
 import type { IssueStudioView } from "~/lib/issue-studio";
 import { getIssueById } from "~/lib/queries";
+import { Link } from "@tanstack/react-router";
 import { Combobox } from "~/components/Combobox";
 import { mergePlannerRecipe } from "./state";
 import { PageView, frameName, selectable, type PageViewProps } from "./PageView";
@@ -10,6 +11,12 @@ import { makeTools, useLiveModules, useOutcomes, usePhotoSizes, type LiveArticle
 import "./live.css";
 
 type Rect = [number, number, number, number];
+/** Phones and small tablets show the choices in a sheet under the page. */
+function usePhone() {
+  const [phone, setPhone] = useState(() => typeof matchMedia === "function" && matchMedia("(max-width: 900px)").matches);
+  useEffect(() => { const query = matchMedia("(max-width: 900px)"), change = () => setPhone(query.matches); change(); query.addEventListener("change", change); return () => query.removeEventListener("change", change); }, []);
+  return phone;
+}
 type Step = { model: LiveModel; label: string };
 const AD_SHAPES: { key: string; label: string; rect: Rect }[] = [
   { key: "quarter", label: "Quarter page, right", rect: [384, 420, 336, 324] }, { key: "quarter-left", label: "Quarter page, left", rect: [36, 420, 336, 324] },
@@ -24,7 +31,7 @@ const signature = (state: IssueStudioState) => JSON.stringify([state.plannerStat
 export type LivePagesProps = {
   view: IssueStudioView; state: IssueStudioState; busy: boolean; dirty: boolean; notice: string;
   onState: (update: (state: IssueStudioState) => IssueStudioState) => void; onNotice: (text: string) => void;
-  onArticleText: (articleId: string, content: string) => Promise<boolean>; onCheck: () => void; onAddStories: () => void;
+  onArticleText: (articleId: string, content: string) => Promise<boolean>; onCheck: () => void; onSave: () => void; onAddStories: () => void; proof?: string | null;
 };
 
 export function LivePages(props: LivePagesProps) {
@@ -43,7 +50,7 @@ export function LivePages(props: LivePagesProps) {
   return <LiveEditor {...props} volume={volume} modules={modules} sizeById={sizeById} />;
 }
 
-function LiveEditor({ view, state, busy, dirty, notice, onState, onNotice, onArticleText, onCheck, onAddStories, modules, sizeById, volume }: LivePagesProps & { volume: number | null; modules: LiveModules; sizeById: Map<string, { width: number; height: number } | null> }) {
+function LiveEditor({ view, state, busy, dirty, notice, onState, onNotice, onArticleText, onCheck, onSave, onAddStories, proof, modules, sizeById, volume }: LivePagesProps & { volume: number | null; modules: LiveModules; sizeById: Map<string, { width: number; height: number } | null> }) {
   const { issue: I, variants: V, art } = modules;
   const tools: LiveTools = useMemo(() => makeTools(modules, sizeById), [modules, sizeById]);
   const [textDrafts, setTextDrafts] = useState<Record<string, string>>({});
@@ -100,7 +107,17 @@ function LiveEditor({ view, state, busy, dirty, notice, onState, onNotice, onArt
   const [pageId, setPageId] = useState<string | null>(null), [frameId, setFrameId] = useState<string | null>(null), [spread, setSpread] = useState(false), [large, setLarge] = useState(false), [preview, setPreview] = useState<Outcome | null>(null), [style, setStyle] = useState("house"), [progress, setProgress] = useState("");
   const [panel, setPanel] = useState<"variants" | "checks">("variants"), [fixing, setFixing] = useState<{ pageId: string; articleId: string } | null>(null);
   const shown = pages.find((p) => p.page.id === pageId) ?? pages[0], frame = shown?.frames.find((f) => f.id === frameId) ?? null, page = shown?.page;
-  const select = (id: string, next: string | null = null) => { setPageId(id); setFrameId(next); setPreview(null); setPanel("variants"); setFixing(null); };
+  const root = useRef<HTMLDivElement>(null);
+  const phone = usePhone(), [sheetOpen, setSheet] = useState(false), [menu, setMenu] = useState(false);
+  const select = (id: string, next: string | null = null) => { setPageId(id); setFrameId(next); setPreview(null); setPanel("variants"); setFixing(null); setSheet(!!next); };
+  // With the sheet open, keep the selected thing in the part of the page that still shows.
+  useEffect(() => {
+    if (!phone || !sheetOpen) return;
+    const target = root.current?.querySelector(".live-stage .live-hit.selected") ?? root.current?.querySelector(".live-stage .live-page"), top = 118, bottom = window.innerHeight * 0.5 - 12;
+    if (!target) return;
+    const box = target.getBoundingClientRect();
+    if (box.top < top || box.bottom > bottom) window.scrollBy({ top: box.height > bottom - top ? box.top - top : box.top + box.height / 2 - (top + bottom) / 2, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [phone, sheetOpen, frameId, pageId]);
   const protectedPage = page ? I.isProtected(model, page) : false;
   const numberFamily = useCallback((family: string, face: string) => modules.type.faceOf(family, face), [modules]);
   const draw: Pick<PageViewProps, "art" | "numberFamily"> = { art, numberFamily };
@@ -149,10 +166,9 @@ function LiveEditor({ view, state, busy, dirty, notice, onState, onNotice, onArt
     event.target.addEventListener("pointermove", move as EventListener); event.target.addEventListener("pointerup", up); event.target.addEventListener("pointercancel", up);
   };
 
-  const root = useRef<HTMLDivElement>(null);
   const keys = (event: React.KeyboardEvent) => {
     const typing = (event.target as HTMLElement).closest("input, textarea, [contenteditable]");
-    if (event.key === "Escape" && !typing) { setFrameId(null); setPreview(null); return; }
+    if (event.key === "Escape" && !typing) { setFrameId(null); setPreview(null); setSheet(false); setMenu(false); return; }
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z" && !typing) { event.preventDefault(); if (event.shiftKey) redo(); else undo(); }
     if (!typing && !event.metaKey && !event.ctrlKey && shown && (event.key === "PageDown" || event.key === "PageUp")) { event.preventDefault(); const next = pages[pages.indexOf(shown) + (event.key === "PageDown" ? 1 : -1)]; if (next) select(next.page.id); }
   };
@@ -170,17 +186,23 @@ function LiveEditor({ view, state, busy, dirty, notice, onState, onNotice, onArt
   const facing = spread && shown.pageNumber > 1 ? pages.find((p) => p.pageNumber === (shown.pageNumber % 2 === 0 ? shown.pageNumber + 1 : shown.pageNumber - 1)) : null;
   const sheet = (preview?.pages ?? pages), stage = (facing ? [shown, facing].sort((a, b) => a.pageNumber - b.pageNumber) : [shown]).map((p) => sheet.find((s) => s.page.id === p.page.id) ?? p);
   return (
-    <div className="live" ref={root} onKeyDown={keys}>
+    <div className="live" data-sheet={phone && sheetOpen ? "open" : undefined} ref={root} onKeyDown={keys}>
       <div className="live-toolbar" role="toolbar" aria-label="Page tools">
-        <button className="btn btn-secondary" onClick={undo} disabled={busy || !past.length} title={past.length ? `Undo: ${past.at(-1)!.label}` : "Nothing to undo"}><Undo2 size={15} /> Undo</button>
-        <button className="btn btn-secondary" onClick={redo} disabled={busy || !future.length} title={future.length ? `Redo: ${future.at(-1)!.label}` : "Nothing to redo"}><Redo2 size={15} /> Redo</button>
-        <label className="live-toggle"><input type="checkbox" checked={spread} onChange={(e) => setSpread(e.target.checked)} /> Facing pages</label>
-        <label className="live-toggle"><input type="checkbox" checked={large} onChange={(e) => setLarge(e.target.checked)} /> Enlarge</label>
-        <span className="live-spacer" />
-        <label className="live-style">Type for a new draft<Combobox value={style} onChange={setStyle} options={STYLES} /></label>
-        <button className="btn btn-secondary" disabled={busy || !!progress} onClick={() => void draft()} title="Locked pages and stories stay as they are"><Wand2 size={15} /> {progress || "Draft again"}</button>
-        <button className={`btn btn-secondary${panel === "checks" ? " active" : ""}`} aria-pressed={panel === "checks"} onClick={() => setPanel(panel === "checks" ? "variants" : "checks")}><AlertTriangle size={15} /> {errors.length ? `${errors.length} to fix` : `${problems.length} note${problems.length === 1 ? "" : "s"}`}</button>
-        <button className="btn btn-primary" disabled={busy || missing !== 0 || !!stale.length} onClick={() => { if (errors.length) { setPanel("checks"); onNotice(`${errors.length} thing${errors.length === 1 ? "" : "s"} would stop the PDF. ${errors.length === 1 ? "It is" : "They are"} listed beside the page.`); } else onCheck(); }} title="Builds the whole issue in DesignCraft and returns the PDF">{busy ? "Working…" : dirty ? "Save and make the PDF" : "Make the PDF"}</button>
+        <button className="btn btn-secondary" aria-label="Undo" onClick={undo} disabled={busy || !past.length} title={past.length ? `Undo: ${past.at(-1)!.label}` : "Nothing to undo"}><Undo2 size={15} /><span className="live-wide">Undo</span></button>
+        <button className="btn btn-secondary" aria-label="Redo" onClick={redo} disabled={busy || !future.length} title={future.length ? `Redo: ${future.at(-1)!.label}` : "Nothing to redo"}><Redo2 size={15} /><span className="live-wide">Redo</span></button>
+        <div className="live-options" id="live-options" data-open={menu}>
+          <label className="live-toggle live-facing"><input type="checkbox" checked={spread} onChange={(e) => setSpread(e.target.checked)} /> Facing pages</label>
+          <label className="live-toggle"><input type="checkbox" checked={large} onChange={(e) => setLarge(e.target.checked)} /> Enlarge</label>
+          <span className="live-spacer" />
+          <label className="live-style">Type for a new draft<Combobox value={style} onChange={setStyle} options={STYLES} /></label>
+          <button className="btn btn-secondary" disabled={busy || !!progress} onClick={() => { setMenu(false); void draft(); }} title="Locked pages and stories stay as they are"><Wand2 size={15} /> {progress || "Draft again"}</button>
+        </div>
+        <button className={`btn btn-secondary live-notes-button${panel === "checks" ? " active" : ""}`} aria-pressed={panel === "checks"} aria-label={errors.length ? `${errors.length} to fix` : `${problems.length} note${problems.length === 1 ? "" : "s"}`} onClick={() => { const next = panel === "checks" && (!phone || sheetOpen) ? "variants" : "checks"; setPanel(next); setSheet(next === "checks"); }}><AlertTriangle size={15} /> {errors.length || problems.length}<span className="live-wide">{errors.length ? "to fix" : problems.length === 1 ? "note" : "notes"}</span></button>
+        <button className="btn btn-secondary live-narrow" aria-label="More tools" aria-expanded={menu} aria-controls="live-options" onClick={() => setMenu(!menu)}><MoreHorizontal size={17} /></button>
+        <span className="live-spacer live-narrow" />
+        {dirty && <button className="btn btn-secondary live-narrow" aria-label="Save changes" disabled={busy} onClick={onSave}><Save size={15} /> Save</button>}
+        {proof && !dirty && !busy && <a className="btn btn-secondary" href={proof} target="_blank" rel="noreferrer"><FileText size={15} /> Open<span className="live-wide">the PDF</span></a>}
+        <button className="btn btn-primary" aria-label={dirty ? "Save and make the PDF" : "Make the PDF"} disabled={busy || missing !== 0 || !!stale.length} onClick={() => { if (errors.length) { setPanel("checks"); setSheet(true); onNotice(`${errors.length} thing${errors.length === 1 ? "" : "s"} would stop the PDF. ${errors.length === 1 ? "It is" : "They are"} listed in the checks.`); } else onCheck(); }} title="Builds the whole issue in DesignCraft and returns the PDF">{busy ? "Working…" : <><span className="live-wide">{dirty ? "Save and make the PDF" : "Make the PDF"}</span><span className="live-narrow">PDF</span></>}</button>
       </div>
       {notice && <p className="live-notice" aria-hidden="true">{notice}</p>}
       {missing > 0 && <p className="studio-stale" role="alert">{model.pages.length} of {model.pageBudget} pages exist. <button className="btn btn-secondary" onClick={() => { const next = { ...model, pages: [...model.pages] }; for (let n = 1; n <= model.pageBudget; n++) if (!next.pages.some((p) => p.pageNumber === n)) next.pages.push(I.openPage(next, tools, `page-${crypto.randomUUID()}`, n)); next.pages.sort((a, b) => a.pageNumber - b.pageNumber); commit(next, "add open pages"); }}>Add {missing} open page{missing === 1 ? "" : "s"}</button></p>}
@@ -196,15 +218,21 @@ function LiveEditor({ view, state, busy, dirty, notice, onState, onNotice, onArt
             </button>; })}
         </nav>
         <div className="live-stage" data-spread={!!facing}>
-          <div className="live-stage-heading"><h2>Page {shown.pageNumber}</h2><span>{page!.template.name}{preview ? " · preview" : ""}{preview?.text ? `: ${preview.text}` : ""}</span></div>
+          <div className="live-stage-heading">
+            <button className="btn btn-ghost live-narrow" aria-label="Previous page" disabled={shown === pages[0]} onClick={() => select(pages[pages.indexOf(shown) - 1].page.id)}><ArrowLeft size={17} /></button>
+            <h2>Page {shown.pageNumber}</h2><span>{page!.template.name}{preview ? " · preview" : ""}{preview?.text ? `: ${preview.text}` : ""}</span>
+            <button className="btn btn-ghost live-narrow" aria-label="Next page" disabled={shown === pages.at(-1)} onClick={() => select(pages[pages.indexOf(shown) + 1].page.id)}><ArrowRight size={17} /></button>
+          </div>
           <div className={`live-sheets${large ? " large" : ""}`}>{stage.map((p) => <PageView key={p.page.id} set={p} {...draw} marks selected={p.page.id === page!.id ? frameId : null} onSelect={(f) => select(p.page.id, f?.id ?? null)} onPhotoDrag={p.page.id === page!.id ? dragPhoto : undefined} />)}</div>
-          <p className="studio-muted">Click anything on the page to change it. Drag a selected photo to move it inside its frame. Line breaks here are a close preview; DesignCraft sets the final ones.</p>
+          <button className="btn btn-secondary live-narrow live-page-options" onClick={() => { setFrameId(null); setPanel("variants"); setSheet(true); }}>Layouts and options for page {shown.pageNumber}</button>
+          <p className="studio-muted">{phone ? "Tap" : "Click"} anything on the page to change it. Drag a selected photo to move it inside its frame. Line breaks here are a close preview; DesignCraft sets the final ones.</p>
           {unplaced.length > 0 && <div className="live-tray"><h3>Not placed ({unplaced.length})</h3>{unplaced.map((a) => <div key={a.id}><div><strong>{a.title}</strong><small>{model.unplaced?.find((u) => u.id === a.id)?.reason ?? "Waiting for a page"}</small></div><button className="btn btn-secondary" disabled={busy || protectedPage || page!.template.kind === "cover"} onClick={() => edit((m) => I.placeStories(m, tools, page!.id, [...page!.articleIds, a.id], { style: styleSpec(style) }), `add “${a.title}” to page ${shown.pageNumber}`)}><Plus size={13} /> Put on page {shown.pageNumber}</button></div>)}</div>}
         </div>
-        <aside className="live-inspector" aria-label="Choices">
+        <aside className="live-inspector" aria-label="Choices" hidden={phone && !sheetOpen}>
+          {phone && <button className="btn btn-ghost live-sheet-close" aria-label="Close" onClick={() => { setSheet(false); setFrameId(null); setFixing(null); setPreview(null); }}><X size={18} /></button>}
           <fieldset disabled={busy}>
-            {panel === "checks" ? <Checks problems={problems} onGo={(p, w) => { select(p.page.id, w.frame ?? null); if (w.fix === "fit") { const f = p.frames.find((x) => x.id === w.frame); if (f?.articleId) setFixing({ pageId: p.page.id, articleId: f.articleId }); } }} notes={model.notes ?? []} onAnyway={errors.length && !missing && !stale.length ? onCheck : undefined} />
-              : <Inspector key={page!.id} {...{ model, tools, V, I, shown, frame, page: page!, protectedPage, sources, edit, apply, setPreview, draw, styleSpec: styleSpec(style), fixing, setFixing, onSelect: (id: string | null) => setFrameId(id), textDrafts, setTextDrafts, onArticleText, onNotice }} />}
+            {panel === "checks" ? <Checks problems={problems} onGo={(p, w) => { select(p.page.id, w.frame ?? null); setSheet(true); if (w.fix === "fit") { const f = p.frames.find((x) => x.id === w.frame); if (f?.articleId) setFixing({ pageId: p.page.id, articleId: f.articleId }); } }} notes={model.notes ?? []} onAnyway={errors.length && !missing && !stale.length ? onCheck : undefined} />
+              : <Inspector key={page!.id} {...{ model, tools, V, I, shown, frame, page: page!, protectedPage, sources, edit, apply, setPreview, draw, styleSpec: styleSpec(style), fixing, setFixing, onSelect: (id: string | null) => setFrameId(id), textDrafts, setTextDrafts, onArticleText, onNotice, phone }} />}
           </fieldset>
         </aside>
       </div>
@@ -224,7 +252,7 @@ type InspectorProps = {
   model: LiveModel; tools: LiveTools; V: any; I: any; shown: LivePage; frame: LiveFrame | null; page: LivePage["page"]; protectedPage: boolean; sources: any[]; styleSpec: object;
   edit: (change: (m: LiveModel) => any, label: string, options?: { settle?: boolean; key?: string; at?: string }) => void; apply: (outcome: Outcome, label: string) => void; setPreview: (outcome: Outcome | null) => void;
   draw: Pick<PageViewProps, "art" | "numberFamily">; fixing: { pageId: string; articleId: string } | null; setFixing: (value: { pageId: string; articleId: string } | null) => void; onSelect: (id: string | null) => void;
-  textDrafts: Record<string, string>; setTextDrafts: (update: (value: Record<string, string>) => Record<string, string>) => void; onArticleText: LivePagesProps["onArticleText"]; onNotice: (text: string) => void;
+  textDrafts: Record<string, string>; setTextDrafts: (update: (value: Record<string, string>) => Record<string, string>) => void; onArticleText: LivePagesProps["onArticleText"]; onNotice: (text: string) => void; phone: boolean;
 };
 function Inspector(p: InspectorProps) {
   const { model, tools, V, shown, frame, page, protectedPage, fixing } = p;
@@ -233,6 +261,24 @@ function Inspector(p: InspectorProps) {
     if (fixing) return [{ key: "fit", title: "Ways to make it fit", note: "Tried on this story, best first", items: V.fitOptions(model, tools, fixing.pageId, fixing.articleId).map((i: VariantItem) => ({ ...i, label: `${i.group}: ${i.label}` })) }];
     return V.variantGroups(model, tools, page.id, frame);
   }, [model, tools, V, page.id, frame?.id, protectedPage, fixing]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [chip, setChip] = useState(""), selection = `${page.id}/${frame?.id ?? ""}/${fixing?.articleId ?? ""}`, parts = shown.frames.filter(selectable);
+  useEffect(() => setChip(""), [selection]);
+  if (p.phone) {
+    const hasFields = !fixing && (!frame || frame.photo || frame.id === "cover-line" || ["headline", "body", "caption", "piece"].includes(frame.role) || frame.id.startsWith("quote-"));
+    const chips = [...groups.map((g) => ({ key: g.key, label: g.title })), ...(hasFields ? [{ key: "edit", label: !frame ? "Stories, ads and order" : frame.role === "photo" || frame.role === "caption" ? "Crop and caption" : "Edit the words" }] : []), ...(!frame && !fixing && parts.length ? [{ key: "parts", label: "Everything on this page" }] : [])];
+    const on = chips.some((c) => c.key === chip) ? chip : chips[0]?.key, group = groups.find((g) => g.key === on);
+    return (
+      <>
+        <div className="live-inspector-heading"><h2>{fixing ? "Make it fit" : frame ? frameName(frame) : `Page ${page.pageNumber}`}</h2></div>
+        {protectedPage && <p className="studio-muted">This page is kept as it is. Unlock it to change it.</p>}
+        {chips.length > 1 && <div className="live-chips" role="group" aria-label="Kinds of choice">{chips.map((c) => <button key={c.key} aria-pressed={c.key === on} data-chip={c.key} onClick={() => setChip(c.key)}>{c.label}</button>)}</div>}
+        {on === "edit" && (frame ? <Fields {...p} frame={frame} /> : <PagePanel {...p} />)}
+        {on === "parts" && <Parts frames={parts} onSelect={p.onSelect} />}
+        {group && <Variants key={`${selection}-${group.key}`} group={group} open bare {...p} />}
+        {!chips.length && !protectedPage && <p className="studio-muted">This part comes from the issue’s details.</p>}
+      </>
+    );
+  }
   return (
     <>
       <div className="live-inspector-heading"><h2>{fixing ? "Make it fit" : frame ? frameName(frame) : `Page ${page.pageNumber}`}</h2>{(frame || fixing) && <button className="btn btn-ghost" aria-label="Show the page’s choices" onClick={() => { p.setFixing(null); p.onSelect(null); }}><X size={15} /></button>}</div>
@@ -240,23 +286,26 @@ function Inspector(p: InspectorProps) {
       {!fixing && (frame ? <Fields {...p} frame={frame} /> : <PagePanel {...p} />)}
       {groups.map((group, i) => <Variants key={`${page.id}-${frame?.id ?? "page"}-${group.key}`} group={group} open={i < 2} {...p} />)}
       {!groups.length && !protectedPage && frame && <p className="studio-muted">This part comes from the issue’s details.</p>}
-      {shown.frames.filter(selectable).length > 0 && !frame && !fixing && <details className="live-group"><summary>Everything on this page</summary><ul className="live-parts">{shown.frames.filter(selectable).map((f) => <li key={f.id}><button onClick={() => p.onSelect(f.id)}><b>{frameName(f)}</b> {(f.text ?? f.photo?.captionText ?? "").slice(0, 60)}</button></li>)}</ul></details>}
+      {parts.length > 0 && !frame && !fixing && <details className="live-group"><summary>Everything on this page</summary><Parts frames={parts} onSelect={p.onSelect} /></details>}
     </>
   );
 }
+
+const Parts = ({ frames, onSelect }: { frames: LiveFrame[]; onSelect: (id: string) => void }) => <ul className="live-parts">{frames.map((f) => <li key={f.id}><button onClick={() => onSelect(f.id)}><b>{frameName(f)}</b> {(f.text ?? f.photo?.captionText ?? "").slice(0, 60)}</button></li>)}</ul>;
 
 const FULL: Rect = [0, 0, 756, 792];
 /** What a thumbnail shows: the whole page for layouts, the thing itself for smaller choices. */
 function viewOf(group: string, shown: LivePage, frame: LiveFrame | null): Rect {
   if (!frame || /^(layout|library|run|fit|place|columns|quote$|cover-template|pages|row|remove|shape|swap)/.test(group)) return FULL;
-  const f = shown.frames.find((x) => x.id === frame.id) ?? frame, [x, y, r, b] = f.rect, headline = f.role === "headline" || f.role === "byline";
+  const f = shown.frames.find((x) => x.id === frame.id) ?? frame, [x, y, r, b] = f.rect, headline = f.role === "headline";
+  if (f.role === "byline") return [Math.max(0, x - 6), Math.max(0, y - 5), Math.min(756, x + 230), Math.min(792, y + 42)];
   if (f.role === "body") return [x - 8, y - 8, Math.min(r + 8, x + 260), Math.min(b, y + 150)];
   if (headline) return [Math.max(0, x - 10), Math.max(0, y - 14), Math.min(756, r + 10), Math.min(792, y + Math.max(110, b - y + 60))];
   if (f.role === "caption") return [Math.max(0, x - 8), Math.max(0, y - 60), Math.min(756, x + 250), Math.min(792, y + 60)];
   return [Math.max(0, x - 10), Math.max(0, y - 10), Math.min(756, r + 10), Math.min(792, b + 34)];
 }
 
-function Variants({ group, open, model, tools, V, page, frame, sources, apply, setPreview, draw }: InspectorProps & { group: VariantGroup; open: boolean }) {
+function Variants({ group, open, bare = false, model, tools, V, page, frame, sources, apply, setPreview, draw }: InspectorProps & { group: VariantGroup; open: boolean; bare?: boolean }) {
   const [expanded, setExpanded] = useState(open), [limit, setLimit] = useState(12), hover = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const items = expanded ? group.items.slice(0, limit) : [], ranked = /^(layout|fit)/.test(group.key);
   const all = expanded && ranked ? group.items : items;
@@ -270,8 +319,8 @@ function Variants({ group, open, model, tools, V, page, frame, sources, apply, s
   if (waiting) list = [];
   const attempt = (item: VariantItem): Outcome => V.tryVariant(model, tools, item, page.id, { sources, frameId: frame?.id ?? null });
   return (
-    <details className="live-group" open={expanded} onToggle={(e) => setExpanded(e.currentTarget.open)} data-group={group.key}>
-      <summary>{group.title} <span>{group.items.length}</span></summary>
+    <details className="live-group" open={bare || expanded} onToggle={(e) => bare || setExpanded(e.currentTarget.open)} data-group={group.key}>
+      <summary hidden={bare}>{group.title} <span>{group.items.length}</span></summary>
       {group.note && <p className="studio-muted">{group.note}</p>}
       {waiting && <p className="studio-muted" role="status">Trying {group.items.length} options… {results.size}</p>}
       {group.key === "fit" && done && !list.length && <p className="studio-muted">None of these is enough. Shorten the text, take a photo off, or run the story over another page.</p>}
@@ -292,14 +341,14 @@ function Field({ label, value, placeholder, rows = 2, onChange, action }: { labe
 }
 
 /** The words and exact values of the selected thing. Print wording stays with this issue. */
-function Fields({ model, V, I, page, frame, protectedPage, edit, textDrafts, setTextDrafts, onArticleText, onNotice, sources }: InspectorProps & { frame: LiveFrame }) {
+function Fields({ model, V, I, page, frame, protectedPage, edit, textDrafts, setTextDrafts, onArticleText, onNotice, sources, phone }: InspectorProps & { frame: LiveFrame }) {
   const [saving, setSaving] = useState(false), disabled = protectedPage, cover = page.template.kind === "cover";
   const article: LiveArticle | undefined = cover ? undefined : model.articles.get(page.articleIds[frame.articleIndex ?? 0]), source = sources.find((s) => s.id === article?.id), placement = model.placements.find((p) => p.articleId === article?.id);
   if (frame.id === "cover-line") return <Field label="Cover line" value={model.cover.line ?? ""} onChange={(line) => edit((m) => V.setCover(m, { line }), "change the cover line", { key: "cover-line" })} />;
   if (frame.role === "headline" && article) return <fieldset disabled={disabled}><Field label="Printed headline" value={placement?.printHeadline || article.title} onChange={(value) => edit((m) => V.editPlacement(m, article.id, { printHeadline: value.replace(/\n/g, " ") }), "change the headline", { key: "headline" + article.id, at: I.flowOf(model, article.id)[0] })} action={placement?.printHeadline ? <button type="button" className="btn btn-ghost" onClick={() => edit((m) => V.editPlacement(m, article.id, { printHeadline: undefined }), "use the article’s own title")}>Use the article’s title</button> : <small>Changes the printed headline only, not the article’s title.</small>} /></fieldset>;
   if (frame.role === "body" && article) {
     const changed = article.id in textDrafts;
-    return <fieldset disabled={disabled || saving}><details className="live-group" data-group="text"><summary>Edit the text</summary><Field label={`${article.title} (Markdown)`} rows={12} value={textDrafts[article.id] ?? source?.content ?? ""} onChange={(value) => setTextDrafts((d) => ({ ...d, [article.id]: value }))} />
+    return <fieldset disabled={disabled || saving}><details className="live-group" data-group="text" open={phone || undefined}><summary>Edit the text</summary><Field label={`${article.title} (Markdown)`} rows={12} value={textDrafts[article.id] ?? source?.content ?? ""} onChange={(value) => setTextDrafts((d) => ({ ...d, [article.id]: value }))} />
       {changed && <div className="live-row"><button type="button" className="btn btn-primary" onClick={async () => { setSaving(true); if (await onArticleText(article.id, textDrafts[article.id])) setTextDrafts(({ [article.id]: _saved, ...rest }) => rest); setSaving(false); }}>{saving ? "Saving…" : "Save to the article"}</button><button type="button" className="btn btn-secondary" onClick={() => { setTextDrafts(({ [article.id]: _dropped, ...rest }) => rest); onNotice("Text changes discarded."); }}>Discard</button></div>}<p className="studio-muted">The page follows as you type. Saving changes the article itself.</p></details></fieldset>;
   }
   if ((frame.role === "photo" && frame.photo) || (frame.role === "caption" && article)) {
@@ -328,7 +377,7 @@ function Fields({ model, V, I, page, frame, protectedPage, edit, textDrafts, set
   return null;
 }
 
-function PagePanel({ model, tools, I, page, protectedPage, edit, styleSpec, onNotice }: InspectorProps) {
+function PagePanel({ model, tools, I, page, protectedPage, edit, styleSpec, onNotice, phone }: InspectorProps) {
   const cover = page.template.kind === "cover", locked = model.locked.includes(page.id), booked: IssueStudioReservation[] = model.reservations.filter((r) => r.pageNumber === page.pageNumber);
   const [story, setStory] = useState(""), [shape, setShape] = useState("quarter"), stories = [...model.articles.values()].filter((a) => !page.articleIds.includes(a.id));
   const place = (ids: string[], label: string) => edit((m) => I.placeStories(m, tools, page.id, ids, { style: styleSpec }), label);
@@ -336,13 +385,14 @@ function PagePanel({ model, tools, I, page, protectedPage, edit, styleSpec, onNo
   const swaps = model.pages.filter((p) => p.id !== page.id && p.template.kind !== "cover");
   return <>
     {page.articleIds.map((id) => { const a = model.articles.get(id), run = I.flowOf(model, id); return <div className="live-story" key={id}><div><strong>{a?.title ?? "Story left the issue"}</strong><small>{a?.author}{!cover && run.length > 1 ? ` · page ${run.indexOf(page.id) + 1} of ${run.length}` : ""}</small></div>{!cover && <button className="btn btn-ghost" disabled={protectedPage} aria-label={`Take “${a?.title}” off this page`} onClick={() => place(page.articleIds.filter((x) => x !== id), `take “${a?.title}” off page ${page.pageNumber}`)}><X size={14} /></button>}</div>; })}
-    {!cover && !protectedPage && <details className="live-group" data-group="page"><summary>Stories, ads and order</summary>
+    {!cover && !protectedPage && <details className="live-group" data-group="page" open={phone || undefined}><summary>Stories, ads and order</summary>
       <div className="live-row"><label>Add a story<Combobox value={story} onChange={setStory} placeholder="Choose a story…" options={stories.map((a) => ({ value: a.id, label: `${a.title}${I.flowOf(model, a.id).length ? ` (page ${I.flowOf(model, a.id).map((id: string) => model.pages.find((p) => p.id === id)?.pageNumber).join(", ")})` : " (not placed)"}` }))} /></label><button className="btn btn-secondary" disabled={!story} onClick={() => { place([...page.articleIds, story], `add a story to page ${page.pageNumber}`); setStory(""); }}>Add</button>{page.articleIds.length > 0 && <button className="btn btn-secondary" disabled={!story} onClick={() => { place([story], `replace the story on page ${page.pageNumber}`); setStory(""); }}>Replace</button>}</div>
       <div className="live-row"><label>Reserve space<Combobox value={shape} onChange={setShape} options={AD_SHAPES.map((s) => ({ value: s.key, label: s.label }))} /></label><button className="btn btn-secondary" onClick={() => { const s = AD_SHAPES.find((x) => x.key === shape)!; if (booked.some((r) => s.rect[0] < r.rect[0] + r.rect[2] && r.rect[0] < s.rect[0] + s.rect[2] && s.rect[1] < r.rect[1] + r.rect[3] && r.rect[1] < s.rect[1] + s.rect[3])) { onNotice(`That space overlaps one already reserved on page ${page.pageNumber}. Choose another shape.`); return; } book([...model.reservations, { id: `reservation-${crypto.randomUUID()}`, pageNumber: page.pageNumber, rect: [...s.rect], kind: "booked-ad", artworkStatus: "pending", locked: false }], `reserve space on page ${page.pageNumber}`); }}>Reserve</button></div>
       {booked.map((r) => <div className="live-story" key={r.id}><div><strong>{r.name || (r.kind === "booked-ad" ? "Booked advertisement" : "Reserved space")}</strong><small>{r.artworkPath ? "Artwork received" : "Awaiting artwork"} · {Math.round(r.rect[2])} × {Math.round(r.rect[3])} pt</small></div><button className="btn btn-ghost" disabled={r.locked} aria-label="Remove this booking" onClick={() => book(model.reservations.filter((x) => x.id !== r.id), `remove a booking from page ${page.pageNumber}`)}><X size={14} /></button></div>)}
       <div className="live-row"><label>Exchange with<Combobox value="" placeholder="Another page…" onChange={(n) => n && edit((m) => I.movePage(m, tools, page.id, Number(n)), `exchange pages ${page.pageNumber} and ${n}`)} options={swaps.map((p) => ({ value: String(p.pageNumber), label: `Page ${p.pageNumber}: ${p.articleIds.map((id) => model.articles.get(id)?.title).join(", ") || p.template.name}` }))} /></label>
         <button className="btn btn-secondary" aria-label="Move this page earlier" disabled={page.pageNumber <= 2} onClick={() => edit((m) => I.movePage(m, tools, page.id, page.pageNumber - 1), "move a page earlier")}><ArrowLeft size={14} /></button><button className="btn btn-secondary" aria-label="Move this page later" disabled={page.pageNumber >= model.pages.length} onClick={() => edit((m) => I.movePage(m, tools, page.id, page.pageNumber + 1), "move a page later")}><ArrowRight size={14} /></button></div>
     </details>}
+    {cover && <p className="studio-muted"><Link to="/publications/issues/$issueId/studio" params={{ issueId: model.info.id }} search={{ panel: "cover" }}>Open the cover form</Link> for dates, artwork files and wording.</p>}
     <label className="studio-check"><input type="checkbox" checked={locked} onChange={(e) => { const on = e.target.checked; edit((m) => ({ ...m, locked: on ? [...m.locked, page.id] : m.locked.filter((id) => id !== page.id) }), on ? `lock page ${page.pageNumber}` : `unlock page ${page.pageNumber}`, { settle: false }); }} /> Keep this page as it is</label>
   </>;
 }

@@ -153,6 +153,16 @@ test("final release blocks pending booked artwork, stale sources and unplaced co
   expect(s.reservations[0].artworkStatus).toBe("pending");
 });
 
+test("the planner's sample cover photo blocks release until it is replaced", () => {
+  const codes = (photoPath: string, sourceCover = false) => evaluateIssueRelease({
+    state: { ...state(), plannerState: { savedPages: [{ template: { kind: "cover", sourceCover } }], issueBundle: { layoutPlan: { cover: { photoPath } } } } } as never,
+    revision: 4, composition: composition(), printProfile: profile,
+  }).blockers.map((b) => b.code);
+  expect(codes("assets/source-cover-photo.jpeg")).toContain("sample-cover-photo");
+  expect(codes("assets/source-cover-photo.jpeg", true)).not.toContain("sample-cover-photo");
+  expect(codes("media/a/b.jpg")).not.toContain("sample-cover-photo");
+});
+
 test("a complete current revision releases against its DesignCraft proof and approved print profile", () => {
   const input = {
     state: state(),

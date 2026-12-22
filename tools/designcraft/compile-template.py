@@ -250,8 +250,7 @@ def compile_page(args):
         'OTE Code': ('JetBrains Mono', 'Regular', 9, 12),
     }
     for level in range(1, 7):
-        size = {1: 18, 2: 16, 3: 14, 4: 12, 5: 11, 6: 10}[level]
-        styles['OTE Heading ' + str(level)] = ('Source Sans 3', 'Bold', size, size * 1.2)
+        styles['OTE Heading ' + str(level)] = ('Source Sans 3', 'Bold', 10, 12)
     if font_profile == 'original2025':
         for name, (_, _, size, leading) in list(styles.items()):
             if name == 'OTE Code':

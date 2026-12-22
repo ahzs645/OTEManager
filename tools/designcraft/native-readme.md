@@ -2,7 +2,7 @@
 
 For browser editing, use the bundled editor at `/designcraft/editor/index.html` in OTEManager or the standalone `web-editor.zip`. Staff do not need this CLI workflow to open/edit existing documents. The instructions below are for automatic server/local recipe composition. See `docs/DESIGNCRAFT-WEB.md`.
 
-The native compiler uses DesignCraft source revision `31e2697`. Install Git, Python 3.11 or newer, Rust 1.95 or newer, Cargo and a native linker, then run:
+The native compiler uses DesignCraft source revision `e5000ff`. Install Git, Python 3.11 or newer, Rust 1.95 or newer, Cargo and a native linker, then run:
 
 ```sh
 python3 -m pip install -r tools/designcraft/requirements.txt

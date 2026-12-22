@@ -15,7 +15,7 @@ Configure the normal application runtime:
 
 The supplied Helvetica Neue faces and Salted Regular ship with the app. Mount any additional private font files so the runtime user (UID 1000 in the container) can read them. Native output bundles include the font files used for composition.
 
-For a Linux container with Python and the native CLI, build `Dockerfile.native`. Its Rust build stage compiles DesignCraft commit `31e2697` for the target architecture and copies the executable and licence notices into the runtime image. The regular Dockerfile continues to run the app without installing a native worker. Run the native image with bounded CPU/memory and writable temporary storage, for example `--cpus=4 --memory=3g --tmpfs /tmp:size=2g`. Provide the app's normal Convex/storage configuration separately. Building the Docker image is separate from deploying it.
+For a Linux container with Python and the native CLI, build `Dockerfile.native`. Its Rust build stage compiles DesignCraft commit `e5000ff` for the target architecture and copies the executable and licence notices into the runtime image. The regular Dockerfile continues to run the app without installing a native worker. Run the native image with bounded CPU/memory and writable temporary storage, for example `--cpus=4 --memory=3g --tmpfs /tmp:size=2g`. Provide the app's normal Convex/storage configuration separately. Building the Docker image is separate from deploying it.
 
 If a corporate or execution-environment proxy requires an additional trusted CA, pass it as an optional BuildKit secret:
 

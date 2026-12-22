@@ -1,6 +1,6 @@
 # DesignCraft in the browser and on the server, from one compiler
 
-OTEManager can now compose articles into editable DesignCraft, PDF/X-4 and IDML output in three ways, all using the same page/issue compiler and DesignCraft at upstream commit `31e2697`.
+OTEManager can now compose articles into editable DesignCraft, PDF/X-4 and IDML output in three ways, all using the same page/issue compiler and DesignCraft at upstream commit `e5000ff`.
 
 | Mode | Where it runs | Needs | Protected-page rebuilds |
 |---|---|---|---|
@@ -12,7 +12,7 @@ The browser mode keeps everything on the device: articles, photos and any privat
 
 ## What was built
 
-- **`packages/designcraft-headless/`** — a small Rust crate (wasm-bindgen) over the upstream DesignCraft engine, pinned to the same upstream commit (`31e2697`) as the web editor and native CLI, with the matching upstream Cargo patches. It exposes `execute`, `runScript` (exactly `designcraft-cli script` semantics), `addFont` and `renderPagePng`. Documents, images and exports travel as bytes through the engine's own `file.openBytes`, `file.place {base64}`, `file.serialize` and path-less exports. No engine source is modified.
+- **`packages/designcraft-headless/`** — a small Rust crate (wasm-bindgen) over the upstream DesignCraft engine, pinned to the same upstream commit (`e5000ff`) as the web editor and native CLI, with the matching upstream Cargo patches. It exposes `execute`, `runScript` (exactly `designcraft-cli script` semantics), `addFont` and `renderPagePng`. Documents, images and exports travel as bytes through the engine's own `file.openBytes`, `file.place {base64}`, `file.serialize` and path-less exports. No engine source is modified.
 - **`public/designcraft/headless/`** — the committed build: glue JS, gzipped module, licences and `manifest.json` with both checksums and the toolchain. The loader verifies both before use. Normal OTEManager builds need no Rust.
 - **`public/designcraft/compiler/`** — the Python compilers ported to plain ES modules (`compile-template.py`, `compile-issue.py`, `markdown_story.py`, `cover_fields.py`, `native_flow.py`, `native_references.py`, the interchange sidecar). Dependencies (`JSZip`, `markdown-it` 14.1.0) are injected, so the same modules run in the browser worker, in Node, and in tests. Commands use symbolic files (`@doc`, `@media:…`, `@out:…`) that an executor maps to bytes (WebAssembly) or real paths (CLI), keeping step indices identical.
 - **`variants.js`** — the layout-variant generator (below).
@@ -67,7 +67,7 @@ Enable the server WebAssembly engine with `DESIGNCRAFT_ENGINE=wasm` (the regular
 
 ## Upgrading DesignCraft
 
-OTEManager pins upstream `main` at commit `31e26977dfc5d2bc3e35380386a37ff9727662bf`. Upstream reports version 0.22.0. The OTE WebAssembly build reports `0.22.0+31e2697` so operators can identify this snapshot.
+OTEManager pins upstream `main` at commit `e5000ffe675b4e0fc1b992e2ae81367c9e4034f3`. Upstream reports version 0.23.0. The OTE WebAssembly build reports `0.23.0+e5000ff` so operators can identify this snapshot.
 
 1. Set the same revision in `packages/designcraft-headless/Cargo.toml`, its `build.mjs`, `packages/designcraft-web/build.sh` and `tools/designcraft/download-cli.py`. Match upstream's dependency patches and font revision. Start from upstream's Cargo.lock, resolve the headless crate, then run `npm run designcraft:headless:build`.
 2. Run `packages/designcraft-web/build.sh` with the wasm32 Rust target, wasm-bindgen CLI 0.2.129, Git, zip and Python. This rebuilds the editor, its provenance and the standalone ZIP. Run `node tools/designcraft/package-template-kit.mjs` to refresh the downloadable compiler.

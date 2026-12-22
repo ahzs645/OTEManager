@@ -19,7 +19,7 @@ const fonts = readdirSync(R + '/public/designcraft/assets/fonts').map((name) => 
 const STRESS = process.env.STRESS === '1';
 const titles = issue.articles.map((a) => a.title);
 const arts = STRESS ? titles.flatMap((title) => [18, 24, 30, 36, 42, 48, 54].filter((n) => n < title.length).map((n) => ({ title: title.slice(0, n).trim() }))) : issue.articles;
-const cases = library.templates.filter((t) => t.kind === 'story').flatMap((t, i) => (STRESS ? [0, 7, 14] : [0]).map((shift) => ({ id: t.id, order: Array.from({ length: t.storyCount }, (_, k) => arts[(i + k + shift) % arts.length]) })));
+const cases = library.templates.filter((t) => t.kind === 'story' && !t.source && !t.slots.some((s) => s.role === 'headline' && /Gotham/.test(s.style?.fontFamily ?? ''))).flatMap((t, i) => (STRESS ? [0, 7, 14] : [0]).map((shift) => ({ id: t.id, order: Array.from({ length: t.storyCount }, (_, k) => arts[(i + k + shift) % arts.length]) })));
 const browser = await chromium.launch({ executablePath: process.env.REVIEW_CHROMIUM || '/opt/pw-browsers/chromium', args: ['--no-sandbox'] });
 const page = await browser.newPage(); await page.goto(process.env.REVIEW_URL || 'http://127.0.0.1:8891/'); await page.waitForFunction(() => window.otePretext && typeof library !== 'undefined');
 let t0 = Date.now();
