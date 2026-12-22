@@ -141,6 +141,8 @@ export const queries = {
       search?: string;
       authorId?: string;
       issueId?: string;
+      /** Only stories that belong to no issue. */
+      unassigned?: boolean;
       volumeId?: string;
       page?: number;
       limit?: number;
@@ -167,6 +169,7 @@ export const queries = {
         (!labelKey || a.labels?.some((label) => articleLabelKey(label) === labelKey)) &&
         (!data.authorId || a.authorId === data.authorId) &&
         (!data.issueId || a.issueId === data.issueId) &&
+        (!data.unassigned || !a.issueId) &&
         (!issueIds || issueIds.has(a.issueId!)) &&
         (!data.search ||
           matchesSearch(a, authors.get(a.authorId), data.search)),

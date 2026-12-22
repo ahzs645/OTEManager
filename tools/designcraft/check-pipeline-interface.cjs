@@ -16,7 +16,7 @@ fs.mkdirSync(out, { recursive: true });
   page.setDefaultTimeout(20000); page.on('pageerror', (e) => failures.push(e.message));
   let steps = 0;
   const step = (text) => { steps++; console.log('ok', text); }, shot = (name) => page.screenshot({ path: path.join(out, `${phone ? 'phone' : 'desktop'}-${name}.png`) });
-  const tray = page.locator('.live-tray > div'), thumbs = page.locator('.live-thumb'), notice = page.locator('.live-notice'), tab = (name) => page.getByRole('tab', { name, exact: true }).click();
+  const tray = page.locator('.live-tray li'), thumbs = page.locator('.live-thumb'), notice = page.locator('.live-notice'), tab = (name) => page.getByRole('tab', { name, exact: true }).click();
   const titles = () => tray.locator('strong').allTextContents(), shut = async () => { const b = page.locator('.live-sheet-close'); if (await b.count() && await b.isVisible()) await b.click(); };
   const checks = async () => { const b = page.locator('.live-notes-button'); if (await b.getAttribute('aria-pressed') !== 'true') await b.click(); const text = await page.locator('.live-inspector').innerText(); await shot('checks'); await shut(); if (!phone) await b.click(); return text; };
   const room = async (title) => { await shut(); await tray.filter({ hasText: title }).getByRole('button', { name: 'Find room' }).click(); await page.locator('details[data-group="room"]').waitFor(); await page.waitForFunction(() => !document.querySelector('details[data-group="room"] [role="status"]'), null, { timeout: 60000 }); };
@@ -51,7 +51,7 @@ fs.mkdirSync(out, { recursive: true });
     // Changes in the plan reach the pages.
     const featured = await thumbs.nth(1).getAttribute('aria-label'), lead = featured.replace(/^Page \d+: /, '').replace(/, \d+ to fix$/, '');
     await tab('Plan'); await shot('plan'); const plan = await page.locator('#studio-panel-plan').innerText(); assert.match(plan, /stories approved/i); assert.match(plan, /words, about \d+ page/i); step('shows approval and length in the plan');
-    const story = page.locator('.studio-article').filter({ hasText: lead.split(', ')[0] }).first(); await story.click(); await page.getByLabel('Include in this layout').uncheck(); await tab('Pages'); await page.locator('.live-main').waitFor(); await page.waitForTimeout(900);
+    const story = page.locator('.studio-article').filter({ hasText: lead.split(', ')[0] }).first(); await story.click(); await page.getByLabel('Print in this issue').uncheck(); await tab('Pages'); await page.locator('.live-main').waitFor(); await page.waitForTimeout(900);
     assert.match(await notice.textContent(), /laid out again/); assert.doesNotMatch(await checks(), /no story|has left the issue|on no page inside/i); step('opens the page of a story taken out in the plan');
 
     // A story whose page prints exactly one photo of its own: without it, the text takes the space.
@@ -63,7 +63,7 @@ fs.mkdirSync(out, { recursive: true });
     assert.ok(story1, 'a page prints one photo'); await tab('Plan');
     if (phone && await page.locator('.studio-plan-back').isVisible()) await page.locator('.studio-plan-back').click();
     await page.locator('.studio-article').filter({ hasText: story1 }).first().click();
-    const ticked = page.locator('.studio-image input[type="checkbox"]:checked'); while (await ticked.count()) await ticked.first().uncheck();
+    const ticked = page.locator('.plan-photo input[type="checkbox"]:checked'); while (await ticked.count()) await ticked.first().uncheck();
     await tab('Pages'); await page.locator('.live-main').waitFor(); await page.waitForTimeout(900); await thumbs.nth(sheet).click();
     assert.equal(await page.locator('.live-stage .live-hit[data-role="photo"]').count(), 0, 'no empty photo frame is left'); await shot('photo-off'); step('closes the gap of a photo unticked in the plan');
 

@@ -43,6 +43,7 @@ export const getArticles = createServerFn({ method: "POST" })
       search?: string;
       authorId?: string;
       issueId?: string;
+      unassigned?: boolean;
       volumeId?: string;
       page?: number;
       limit?: number;

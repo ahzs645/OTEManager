@@ -393,7 +393,7 @@ export function draftIssue(model, tools, { style = {}, spreadOut = true, newId =
     const drop = [...units].sort((a, b) => a.priority - b.priority || a.stories.length - b.stories.length || b.order - a.order)[0];
     if (!drop) break;
     units.splice(units.indexOf(drop), 1);
-    for (const s of drop.stories) unplaced.push({ id: s.id, reason: `The issue is full: ${open.length} open pages, and this story needs ${drop.pages}` });
+    for (const s of drop.stories) unplaced.push({ id: s.id, reason: `No room was left in the last draft. It needs about ${drop.pages} page${drop.pages === 1 ? '' : 's'}` });
   }
   // Room to spare: longer stories and those with several photos open out over a second page.
   if (spreadOut) for (const u of [...units].filter((u) => u.stories.length === 1 && u.pages === 1 && (u.columns > 1.7 || (u.photos > 2 && u.columns > 1))).sort((a, b) => b.priority - a.priority || (b.columns + b.photos * 0.4) - (a.columns + a.photos * 0.4))) {

@@ -26,15 +26,16 @@ function backend(code, args={}) {
   page.on('pageerror',e=>results.pageErrors.push(e.message));
   await page.goto(base+'/publications/issues/'+fixture.issueId+'/studio');
   await page.getByRole('tab',{name:'Plan',exact:true}).click();await page.getByRole('heading',{name:'Issue map',exact:true}).waitFor();
-  assert(await page.getByText('Start with the page budget and ad reservations. Add articles whenever they are ready.').isVisible());
+  assert(await page.getByText('No stories yet. Set the number of pages and reserve ads now, and add stories whenever they are ready.').isVisible());
   await page.getByLabel('Page budget',{exact:true}).fill('1');
-  await page.getByRole('button',{name:'Quarter-page ad',exact:true}).click();
+  await page.getByRole('button',{name:/^Page 1:/}).click();await page.getByRole('button',{name:'Reserve',exact:true}).click();
   await page.getByRole('button',{name:'Save issue',exact:true}).click();
   await page.waitForFunction(()=>!document.body.textContent.includes('Unsaved changes')&&!document.body.textContent.includes('Saving…'));
   let view=backend('return query("getIssueStudio",{issueId:args.issueId})',fixture);
   assert.equal(view.state.reservations.length,1);assert.equal(view.state.pageBudget,1);
   await page.reload();await page.getByRole('tab',{name:'Plan',exact:true}).click();await page.getByRole('heading',{name:'Issue map',exact:true}).waitFor();
   assert.equal(await page.getByLabel('Page budget',{exact:true}).inputValue(),'1');
+  await page.getByRole('button',{name:/^Page 1:/}).click();await page.getByText('Name, page and exact size',{exact:true}).click();
   assert.equal(await page.getByLabel('Reservation Width',{exact:true}).inputValue(),'336');
   results.checks.emptyIssueAdSaveReload=true;
   await page.goto(base+'/articles?issueId='+fixture.issueId);

@@ -66,11 +66,11 @@ async function walk(browser, device, options, report) {
     await page.screenshot({ path: path.join(shots, 'studio.png'), fullPage: true });
     return await page.evaluate(measure);
   }) && await step('accept stories that changed after they were added', async () => {
-    const stale = () => page.locator('.studio-article').filter({ hasText: 'Stale source' });
+    const stale = () => page.locator('.studio-article[data-stale]');
     let accepted = 0;
     for (; accepted < 40 && await stale().count(); accepted++) {
       await stale().first().click();
-      await page.getByRole('button', { name: 'Use current source', exact: true }).click();
+      await page.getByRole('button', { name: 'Use the current text', exact: true }).click();
       const back = page.getByRole('button', { name: /All stories/ });
       if (await back.isVisible()) await back.click();
     }

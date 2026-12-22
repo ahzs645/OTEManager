@@ -362,7 +362,9 @@ test("deleting a volume unassigns articles and removing an article removes its c
     volumeId: volume.id,
     issueNumber: 2,
   });
+  expect((await read("getArticles", { unassigned: true })).total).toBe(1);
   await write("updateArticleIssue", { articleId, issueId: issue.id });
+  expect((await read("getArticles", { unassigned: true })).total).toBe(0);
   const { note } = await write("addArticleNote", {
     articleId,
     content: "Editorial note",

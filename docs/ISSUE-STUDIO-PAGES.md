@@ -20,15 +20,28 @@ Open **Publications → Design issue**. The **Pages** tab shows the issue as it 
 
 Undo and Redo cover every change since the page was opened. On a phone, choices open in a sheet under the page.
 
-**Plan** holds the page budget, stories, print photos and the page map. **Proofs** holds release checks, finished files, the printer profile and the full DesignCraft editor.
+**Add stories**, above the page, searches every story in the system. See [Adding stories](#adding-stories). The menu beside it has facing pages, the type for drafts and **Draft again**.
+
+**Plan** has the stories on the left, the pages as they would print in the middle, and the story or page you click on the right. **Proofs** holds release checks, finished files, the printer profile and the full DesignCraft editor.
+
+## Adding stories
+
+**Add stories** is in the plan, above the page and under it. It works the same in each place.
+
+- With nothing typed it lists the stories that belong to no issue, approved ones first. Typing searches every story by title or author.
+- **Add** assigns the story to this issue at once, for the whole system. Changes to the issue are saved first. **Undo**, in the message, puts it back.
+- A story in another issue says which one. **Move here** asks before it takes the story out of that issue and off its pages.
+- On a page, choose whether the story goes **onto the page in view** or gets a page later. If it does not fit there, **Find room** opens with the places where it does.
+
+To take a story out, click it in the plan and choose **Take out of this issue**. Untick **Print in this issue** to keep it with the issue but off the pages.
 
 ## More stories than fit, or fewer
 
-**Not placed**, under the page, lists the stories the draft could not place and why. It is there on every page, the cover included.
+**Stories with no page**, under the page, lists what the draft could not place and why. It is there on every page, the cover included.
 
 - **Find room** tries every page for one story and shows the ones that work: an open page, a page to share (keeping the photos, or keeping the type size), a long story set on fewer pages, or another story's place. Each says what it costs: the type size, photos left out, a story that comes off.
-- **Add 4 pages** puts four open pages at the end, before a booked back page. **Hold for another issue** keeps the story assigned but out of this one. Turn it back on in the plan with **Include in this layout**.
-- With space left over, the plan lists **approved stories with no issue yet**, and each open page offers sections and ads.
+- **Add 4 pages** puts four open pages at the end, before a booked back page. **Hold for another issue** keeps the story assigned but out of this one. Turn it back on in the plan with **Print in this issue**.
+- With space left over, **Add stories** lists approved stories that are in no issue, and each open page offers sections and ads.
 
 Pages follow the plan. Leaving a story out opens its page and gives its cover line to another story. Unticking a photo lets the text take its space. A notice names the pages that were laid out again, and Undo brings them back.
 
@@ -169,6 +182,12 @@ Use sections, fonts, layout code and the InDesign download in a running studio:
 
 ```bash
 node tools/designcraft/check-sections-interface.cjs --url <studio address> --device phone --indesign
+```
+
+Add stories from the plan and the page, move one from another issue and take one out. It makes its own stories in the test backend:
+
+```bash
+node tools/designcraft/check-plan-interface.cjs --url <studio address> --backend http://127.0.0.1:3999 --out <folder>
 ```
 
 Walk an issue that has more stories than fit from the draft to the PDF. Use a scratch copy, because it saves:

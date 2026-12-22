@@ -16,17 +16,16 @@ export function ProductionGuide() {
                 <strong>Set up the issue.</strong> In <strong>Issue map</strong>,
                 set the page budget and house style. Add stories and set their
                 priority, allowed pages, or placement locks. Use{" "}
-                <strong>Refresh sources</strong> and <strong>Use current source</strong>{" "}
+                <strong>Refresh stories</strong> and <strong>Use the current text</strong>{" "}
                 to bring updated copy into a saved placement.
               </li>
               <li>
-                <strong>Reserve ads.</strong> Choose a page and add a quarter-page,
-                vertical half-page, bottom, side, or full-page ad. Use{" "}
-                <strong>Reserve back page for an ad</strong> to set aside the last
-                page. Add a placeholder, upload artwork when it arrives, and use{" "}
-                <strong>Keep position</strong> to lock it. For an unlocked ad, use{" "}
-                <strong>Find room for this ad</strong> to see which pages keep more
-                room for copy.
+                <strong>Reserve ads.</strong> Click a page in the map, choose a
+                space and click <strong>Reserve</strong>. Upload artwork when it
+                arrives, and use <strong>Keep position</strong> to lock it.
+                Under <strong>Name, page and exact size</strong>,{" "}
+                <strong>Move to</strong> lists the pages that keep the most room
+                for copy.
               </li>
               <li>
                 <strong>Choose print images.</strong> With the designer closed,
@@ -77,8 +76,8 @@ export function ProductionGuide() {
               <li>
                 <strong>Keep freeform edits.</strong> Save the document and export
                 its PDF from the editor’s <strong>File</strong> menu. In{" "}
-                <strong>Saved history</strong>, use{" "}
-                <strong>Attach edited DesignCraft document</strong> to keep a
+                <strong>Proofs and files</strong>, use{" "}
+                <strong>Attach an edited DesignCraft document</strong> to keep a
                 separate editable version with the issue. Update the saved page
                 recipes if those changes should carry into a future composition.
               </li>
@@ -86,7 +85,7 @@ export function ProductionGuide() {
                 <strong>Record a checked proof.</strong> Click{" "}
                 <strong>Compose saved revision</strong>, then download the
                 DesignCraft document, PDF proof, and preflight report from{" "}
-                <strong>Saved history</strong>. For release, add the approved
+                <strong>Proofs and files</strong>. For release, add the approved
                 printer profile JSON, resolve the release checks, and review the
                 exact PDF you’ll send to the printer.
               </li>

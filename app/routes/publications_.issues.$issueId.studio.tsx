@@ -1,25 +1,19 @@
-import { Combobox } from "~/components/Combobox";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createFileRoute, Link, useBlocker } from "@tanstack/react-router";
 import {
-  LockKeyhole,
-  Plus,
   RefreshCw,
   Save,
-  Search,
-  X,
 } from "lucide-react";
 import {
   ensureIssueStudio,
   saveIssueStudio,
   archiveNativeFork,
 } from "~/lib/issue-studio";
-import { getArticles } from "~/lib/queries";
 import { updateArticleContent, updateArticleIssue } from "~/lib/mutations";
-import { StatusBadge } from "~/components/Layout";
-import { hasPassedApproval } from "../../shared/model";
 import { PageBack } from "~/components/PageHeading";
 import { LivePages } from "~/components/issue-studio/LivePages";
+import { PlanView, type PlanSelection } from "~/components/issue-studio/PlanView";
+import type { FoundStory } from "~/components/issue-studio/StoryPicker";
 import { ProductionGuide } from "~/components/issue-studio/ProductionGuide";
 import {
   mergePlannerRecipe,
@@ -31,7 +25,6 @@ import type {
   IssueStudioState,
   IssueStudioReservation,
 } from "../../shared/issue-studio";
-import { moveIssueAd, suggestAdPages } from "../../shared/issue-studio-ad-placement";
 import studioCss from "../components/issue-studio/studio.css?url";
 import workspaceCss from "../components/designcraft/workspace.css?url";
 
@@ -49,9 +42,6 @@ export const Route = createFileRoute("/publications_/issues/$issueId/studio")({
 });
 
 type StudioView = Awaited<ReturnType<typeof ensureIssueStudio>>;
-type SearchArticle = Awaited<
-  ReturnType<typeof getArticles>
->["articles"][number];
 type CompositionArtifact = { name: string; path: string; sha256?: string };
 type CompositionJob = {
   id: string;
@@ -71,57 +61,16 @@ type CompositionJob = {
     sourceRevision: number;
   };
 };
-type ImageChoice = {
-  attachmentId: string;
-  caption?: string;
-  credit?: string;
-  crop?: { x: number; y: number };
-};
 const tooManyPages = (state: IssueStudioState) =>
   `The issue has ${state.pages.length} pages but the budget is ${state.pageBudget}. Raise the budget, remove open pages, or draft the issue again.`;
-const wordsIn = (text: string | null | undefined) =>
-  (text || "").trim().split(/\s+/).filter(Boolean).length;
-/** A page of text with its photos holds about this many words at the house size. */
-const WORDS_PER_PAGE = 800;
-const reservationFootprints = {
-  quarter: [384, 420, 336, 324],
-  bottom: [36, 600, 684, 144],
-  side: [552, 100, 168, 644],
-  "vertical-half": [378, 100, 342, 644],
-  full: [36, 100, 684, 644],
-  "back-page": [0, 0, 756, 792],
-} as const;
+/** The issue with one story off its pages, its cover line and its layout record. */
+const withoutStory = (state: IssueStudioState, id: string, keep: string[]) =>
+  reconcileDepartedStories(
+    { ...state, placements: state.placements.map((p) => (p.articleId === id ? { ...p, included: false, pageIds: [] } : p)) },
+    keep,
+  );
 const copyState = (state: IssueStudioState): IssueStudioState =>
   JSON.parse(JSON.stringify(state));
-
-function AdPageChoices({state, reservation, onMove}: {
-  state: IssueStudioState;
-  reservation: IssueStudioReservation;
-  onMove: (page: number) => void;
-}) {
-  const [selection, setSelection] = useState<number>();
-  const choices = suggestAdPages(state, reservation);
-  const selected = choices.find(choice => choice.pageNumber === selection) ?? choices[0];
-  if (!selected) return null;
-  return (
-    <div>
-      <label className="studio-field">
-        Find room for this ad
-        <Combobox
-          value={String(selected.pageNumber)}
-          onChange={(pageNumber) => setSelection(Number(pageNumber))}
-          options={choices.map((choice) => ({
-            value: String(choice.pageNumber),
-            label: `Page ${choice.pageNumber} · ${Math.round(choice.retained * 100)}% of text-frame area kept`,
-          }))}
-        />
-      </label>
-      <button className="btn btn-secondary" onClick={() => onMove(selected.pageNumber)}>
-        Move to page {selected.pageNumber}
-      </button>
-    </div>
-  );
-}
 
 function IssueStudio() {
   const [initial, setInitial] = useState<StudioView | null>(null);
@@ -206,28 +155,17 @@ export function IssueStudioEditor({
   const [lastJob, setLastJob] = useState<CompositionJob | null>(null);
   const [printProfile, setPrintProfile] = useState<File | null>(null);
   const [notice, setNotice] = useState("");
-  const [search, setSearch] = useState("");
-  const [results, setResults] = useState<SearchArticle[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [selectedArticle, setSelectedArticle] = useState<string | null>(
-    initial.articles[0]?.id ?? null,
-  );
-  const [selectedPage, setSelectedPage] = useState(1);
+  // The story the last message is about, and the issue it came from, so the move can be taken back.
+  const [moved, setMoved] = useState<{ notice: string; id: string; title: string; from: string | null } | null>(null);
+  const [selection, setSelection] = useState<PlanSelection>({ kind: "add" });
+  const [added, setAdded] = useState<string | null>(null);
+  // What the Pages tab opens on when another tab sends the editor there.
+  const [focus, setFocus] = useState<{ page?: number; room?: string }>({});
   const [session, setSession] = useState(0);
   const [designerExpanded, setDesignerOpen] = useState(false);
   const [tab, setTab] = useState<"pages" | "plan" | "proofs">("pages");
-  // Phones show one part of the plan at a time.
-  const [planView, setPlanView] = useState<"stories" | "story" | "map">("stories");
   const designerOpen = coverOnly || designerExpanded;
-  const [allowedPageDraft, setAllowedPageDraft] = useState("");
   const [pageRuleError, setPageRuleError] = useState("");
-  useEffect(() => {
-    const allowed = state.placements.find(
-      (p) => p.articleId === selectedArticle,
-    )?.allowedPages;
-    setAllowedPageDraft(Array.isArray(allowed) ? allowed.join(", ") : "");
-    setPageRuleError("");
-  }, [selectedArticle]);
   const navigation = useBlocker({
     shouldBlockFn: () => dirty,
     enableBeforeUnload: () => dirty,
@@ -242,58 +180,6 @@ export function IssueStudioEditor({
     },
     [],
   );
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!search.trim()) {
-      setResults([]);
-      return;
-    }
-    const timeout = setTimeout(async () => {
-      setSearching(true);
-      try {
-        const value = await getArticles({
-          data: { search: search.trim(), limit: 30 },
-        });
-        if (!cancelled)
-          setResults(value.articles.filter((a) => a.issueId !== issueId));
-      } catch (error) {
-        if (!cancelled)
-          setNotice(
-            error instanceof Error ? error.message : "Article search failed",
-          );
-      } finally {
-        if (!cancelled) setSearching(false);
-      }
-    }, 250);
-    return () => {
-      cancelled = true;
-      clearTimeout(timeout);
-    };
-  }, [search, issueId]);
-
-  // Approved stories that belong to no issue yet, for filling space.
-  const [ready, setReady] = useState<SearchArticle[] | null>(null);
-  useEffect(() => {
-    if (tab !== "plan" || coverOnly) return;
-    let cancelled = false;
-    Promise.all(
-      ["Approved", "In Editing", "Ready for Publication"].map((status) =>
-        getArticles({ data: { status, limit: 200 } }),
-      ),
-    ).then(
-      (lists) => {
-        if (!cancelled)
-          setReady(lists.flatMap((l) => l.articles).filter((a) => !a.issueId));
-      },
-      () => {
-        if (!cancelled) setReady([]);
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [tab, coverOnly, view]);
 
   const change = useCallback(
     (update: (value: IssueStudioState) => IssueStudioState) => {
@@ -313,18 +199,18 @@ export function IssueStudioEditor({
     });
   }, []);
 
-  async function save() {
+  async function save(changed = state) {
     if (busy || pageRuleError) return null;
-    if (state.pages.length > state.pageBudget) {
-      setNotice(tooManyPages(state));
+    if (changed.pages.length > state.pageBudget) {
+      setNotice(tooManyPages(changed));
       return null;
     }
     setBusy(true);
     setNotice("");
     try {
       const savingState = snapshot.current
-        ? mergePlannerRecipe(state, await snapshot.current())
-        : state;
+        ? mergePlannerRecipe(changed, await snapshot.current())
+        : changed;
       const unlocked = unlockedState(view.state, savingState);
       const base = unlocked
         ? await saveIssueStudio({
@@ -602,73 +488,59 @@ export function IssueStudioEditor({
     }
   }
 
-  async function assign(article: SearchArticle) {
-    if (dirty && !(await save())) return;
+  /** Move a story into this issue or out of it. Changes here are saved first, so nothing is lost. */
+  async function moveStory(id: string, to: string | null, current?: IssueStudioState) {
+    if ((dirty || current) && !(await save(current))) return false;
     setBusy(true);
     try {
-      const result = await updateArticleIssue({
-        data: { articleId: article.id, issueId },
-      });
+      const result = await updateArticleIssue({ data: { articleId: id, issueId: to } });
       if (!result.success) throw new Error(result.error);
       const next = await ensureIssueStudio({ data: { issueId } });
       setView(next);
       setState(copyState(next.state));
-      setSelectedArticle(article.id);
-      setSearch("");
-      setResults([]);
+      setDirty(false);
       setSession((value) => value + 1);
-      setNotice(`“${article.title}” is now assigned to this issue.`);
+      return true;
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Assignment failed");
+      setNotice(error instanceof Error ? error.message : "The story was not moved");
+      return false;
     } finally {
       setBusy(false);
+    }
+  }
+  const say = (notice: string, story: { id: string; title: string }, from: string | null) => {
+    setNotice(notice);
+    setMoved({ notice, id: story.id, title: story.title, from });
+  };
+  async function addStory(story: FoundStory) {
+    if (!(await moveStory(story.id, issueId))) return false;
+    setAdded(story.id);
+    const other = story.issueId && story.publicationIssue;
+    say(`“${story.title}” is in this issue now${other ? `, and out of ${other.title || `Issue ${other.issueNumber}`}` : ""}.`, story, story.issueId ?? null);
+    return true;
+  }
+  async function takeOut(story: { id: string; title: string }) {
+    const rest = state.placements.filter((p) => p.articleId !== story.id && p.included !== false).map((p) => p.articleId);
+    const placed = savedRecipes.some((p) => p.articleIds?.includes(story.id));
+    const without = placed ? withoutStory(state, story.id, rest) : undefined;
+    if (!(await moveStory(story.id, null, without))) return false;
+    setSelection({ kind: "add" });
+    say(`“${story.title}” is out of this issue.`, story, issueId);
+    return true;
+  }
+  async function takeBack() {
+    if (!moved) return;
+    if (await moveStory(moved.id, moved.from)) {
+      setSelection({ kind: "add" });
+      setNotice(`“${moved.title}” is back where it was.`);
     }
   }
 
   function updatePlacement(articleId: string, fields: Record<string, unknown>) {
     change((value) => {
-      let updated = {
-        ...value,
-        placements: value.placements.map((p) =>
-          p.articleId === articleId
-            ? {
-                ...p,
-                ...fields,
-                ...(fields.included === false ? { pageIds: [] } : {}),
-              }
-            : p,
-        ),
-      };
-      if (fields.included === false)
-        updated = reconcileDepartedStories(
-          updated,
-          updated.placements
-            .filter((p) => p.included !== false)
-            .map((p) => p.articleId),
-        );
-      return updated;
+      const updated = { ...value, placements: value.placements.map((p) => (p.articleId === articleId ? { ...p, ...fields } : p)) };
+      return fields.included === false ? withoutStory(updated, articleId, updated.placements.filter((p) => p.included !== false).map((p) => p.articleId)) : updated;
     });
-  }
-  function addReservation(
-    kind: IssueStudioReservation["kind"],
-    footprint: keyof typeof reservationFootprints,
-    pageNumber = selectedPage,
-  ) {
-    const rect = reservationFootprints[footprint];
-    change((value) => ({
-      ...value,
-      reservations: [
-        ...value.reservations,
-        {
-          id: `reservation-${crypto.randomUUID()}`,
-          pageNumber,
-          rect: [...rect],
-          kind,
-          artworkStatus: "pending",
-          locked: kind === "booked-ad",
-        },
-      ],
-    }));
   }
   function updateReservation(
     id: string,
@@ -681,71 +553,12 @@ export function IssueStudioEditor({
       ),
     }));
   }
-  const article = view.articles.find((a) => a.id === selectedArticle);
-  const placement = state.placements.find(
-    (p) => p.articleId === selectedArticle,
-  );
-  const images =
-    article?.attachments.filter((a) =>
-      ["photo", "graphic"].includes(a.attachmentType),
-    ) ?? [];
-  const imageChoices: ImageChoice[] = Array.isArray(placement?.imageChoices)
-    ? (placement.imageChoices as ImageChoice[])
-    : images
-        .filter((image) => image.includeInExport !== false)
-        .map((image) => ({
-          attachmentId: image.id,
-          caption: image.caption ?? "",
-        }));
-  const printing = view.articles.filter(
-    (a) => state.placements.find((p) => p.articleId === a.id)?.included !== false,
-  );
-  const approved = printing.filter((a) => hasPassedApproval(a.internalStatus)).length;
-  const words = printing.reduce((n, a) => n + wordsIn(a.content), 0);
-  const openPages = Array.isArray(state.plannerState?.savedPages)
-    ? (state.plannerState.savedPages as { open?: boolean }[]).filter((p) => p.open).length
-    : 0;
-  const unplaced = state.placements.filter(
-    (p) => p.included !== false && !p.pageIds.length,
-  ).length;
-  const stale = state.placements.filter((p) => p.stale).length;
-  const pendingAds = state.reservations.filter(
-    (r) =>
-      r.kind === "booked-ad" && (r.artworkStatus !== "ready" || !r.artworkPath),
-  ).length;
-  const backPageReserved = state.reservations.some(
-    (reservation) =>
-      reservation.pageNumber === state.pageBudget &&
-      reservation.kind === "booked-ad" &&
-      reservation.rect.every(
-        (coordinate, index) => coordinate === reservationFootprints["back-page"][index],
-      ),
-  );
-  const page = state.pages.find((p) => p.pageNumber === selectedPage);
-  const reserved = state.reservations.filter(
-    (r) => r.pageNumber === selectedPage,
-  );
-
   const savedRecipes = Array.isArray(state.plannerState?.savedPages)
     ? (state.plannerState.savedPages as Array<{
         id: string;
         articleIds?: string[];
       }>)
     : [];
-  const pageLabel = (number: number) => {
-    const saved = (savedRecipes as {
-      pageNumber?: number;
-      open?: boolean;
-      articleIds?: string[];
-      template?: { kind?: string; name?: string };
-    }[]).find((p, i) => (p.pageNumber ?? i + 1) === number);
-    if (!saved || saved.open) return "Open page";
-    if (saved.template?.kind === "cover") return "Front cover";
-    const titles = (saved.articleIds ?? []).map(
-      (id) => view.articles.find((a) => a.id === id)?.title ?? "A story that left",
-    );
-    return titles.join(" · ") || saved.template?.name || "Layout saved";
-  };
   const departedPages = savedRecipes.filter((page) =>
     page.articleIds?.some(
       (id) => !view.articles.some((article) => article.id === id),
@@ -762,6 +575,11 @@ export function IssueStudioEditor({
   const proofFile = proofJob?.artifacts?.find((a) => a.name === "proof.pdf");
   const proofPath = proofFile && view.releaseReadiness.level === "DesignCraft checked" ? fileHref(proofFile.path) : null;
 
+  const undoMove = moved && moved.notice === notice && (
+    <button className="btn btn-secondary" disabled={busy} onClick={() => void takeBack()}>
+      Undo
+    </button>
+  );
   return (
     <div className="issue-studio" data-tab={coverOnly ? "cover" : tab}>
       {navigation.status === "blocked" && (
@@ -791,10 +609,9 @@ export function IssueStudioEditor({
               {view.issue.title || `Issue ${view.issue.issueNumber}`}{" "}
               <span>{coverOnly ? "Front cover" : "Issue Studio"}</span>
             </h1>
-            <p>
-              {coverOnly
-                ? "Choose a layout and artwork for page 1."
-                : "Plan the issue, reserve space, and keep design decisions with your articles."}
+            <p className="studio-save-status" role="status">
+              {dirty ? "Unsaved changes" : view.plan?.revision ? `Saved, revision ${view.plan.revision}` : "Nothing saved yet"}
+              {proofPath && !dirty && <span className="studio-status-detail"> · The PDF is up to date</span>}
             </p>
           </div>
         </div>
@@ -813,7 +630,7 @@ export function IssueStudioEditor({
             onClick={() => void refresh()}
             disabled={busy}
           >
-            <RefreshCw size={15} /> <span>Refresh sources</span>
+            <RefreshCw size={15} /> <span>Refresh stories</span>
           </button>
           <button
             className="btn btn-primary"
@@ -831,20 +648,6 @@ export function IssueStudioEditor({
           </button>
         </div>
       </header>
-      <div className="studio-save-status" role="status">
-        {dirty
-          ? "Unsaved changes"
-          : `Saved revision ${view.plan?.revision ?? 0}`}{" "}
-        {!coverOnly && (
-          <>
-<span className="studio-status-detail">
-              · {dirty ? "Stale" : view.releaseReadiness.level}. The PDF gives
-              the final text fit.
-            </span>{" "}
-          </>
-        )}
-        {notice && <strong>{notice}</strong>}
-      </div>
       {!coverOnly && departedPages.length > 0 && (
         <div className="studio-stale" role="alert">
           {departedPages.length} saved page
@@ -903,6 +706,8 @@ export function IssueStudioEditor({
                   return;
                 }
                 if (key !== "proofs") setDesignerOpen(false);
+                setFocus({});
+                setNotice("");
                 setTab(key);
               }}
             >
@@ -911,6 +716,7 @@ export function IssueStudioEditor({
           ))}
         </div>
       )}
+      {(coverOnly || tab !== "pages") && <div className="studio-message" role="status">{notice && <p className="live-notice">{notice}{undoMove}</p>}</div>}
       {!coverOnly && tab === "pages" && (
         <div role="tabpanel" id="studio-panel-pages" aria-labelledby="studio-tab-pages">
           <LivePages
@@ -926,7 +732,9 @@ export function IssueStudioEditor({
             onSave={() => void save()}
             proof={proofPath}
             onInDesign={() => void downloadForInDesign()}
-            onAddStories={() => setTab("plan")}
+            noticeAction={undoMove}
+            onAdd={addStory}
+            focus={focus}
           />
         </div>
       )}
@@ -935,66 +743,10 @@ export function IssueStudioEditor({
         role={coverOnly ? undefined : "tabpanel"}
         aria-labelledby={coverOnly ? undefined : "studio-tab-plan"}
         hidden={!coverOnly && tab !== "plan"}
-        data-view={planView}
       >
-      {!coverOnly && (
-        <div className="studio-plan-views" role="group" aria-label="Part of the plan">
-          <button aria-pressed={planView !== "map"} onClick={() => setPlanView("stories")}>Stories</button>
-          <button aria-pressed={planView === "map"} onClick={() => setPlanView("map")}>Page map</button>
-        </div>
-      )}
-      <div
-        className="studio-summary"
-        aria-label="Issue capacity"
-        hidden={coverOnly}
-      >
-        <div>
-          <strong>{state.pageBudget}</strong>
-          <span>Page budget</span>
-        </div>
-        <div>
-          <strong>{state.pages.length}</strong>
-          <span>Planned pages</span>
-        </div>
-        <div>
-          <strong>{unplaced}</strong>
-          <span>Unplaced stories</span>
-        </div>
-        <div>
-          <strong>{state.reservations.length}</strong>
-          <span>Reserved spaces</span>
-        </div>
-        <div className={approved < printing.length ? "studio-attention" : ""}>
-          <strong>
-            {approved} of {printing.length}
-          </strong>
-          <span>Stories approved</span>
-        </div>
-        <div>
-          <strong>{words.toLocaleString("en-CA")}</strong>
-          <span>
-            Words, about {Math.max(1, Math.round(words / WORDS_PER_PAGE))} page
-            {Math.round(words / WORDS_PER_PAGE) > 1 ? "s" : ""}
-          </span>
-        </div>
-        {openPages > 0 && (
-          <div>
-            <strong>{openPages}</strong>
-            <span>Open pages</span>
-          </div>
-        )}
-        <div className={stale ? "studio-attention" : ""}>
-          <strong>{stale}</strong>
-          <span>Stale placements</span>
-        </div>
-        <div className={pendingAds ? "studio-attention" : ""}>
-          <strong>{pendingAds}</strong>
-          <span>Booked ads awaiting artwork</span>
-        </div>
-      </div>
-      {!coverOnly && state.pages.length > state.pageBudget && (
+      {!coverOnly && tab === "plan" && state.pages.length > state.pageBudget && (
         <div className="studio-stale" role="alert">
-          {tooManyPages(state)}
+          {tooManyPages(state)}{" "}
           <button
             className="btn btn-secondary"
             onClick={() => change((s) => ({ ...s, pageBudget: s.pages.length }))}
@@ -1003,554 +755,27 @@ export function IssueStudioEditor({
           </button>
         </div>
       )}
-      <fieldset className="studio-grid" disabled={busy} hidden={coverOnly}>
-        <aside className="studio-panel studio-articles">
-          <div className="studio-panel-heading">
-            <h2>
-              Articles <span>{view.articles.length}</span>
-            </h2>
-          </div>
-          <label className="studio-search">
-            <Search size={15} />
-            <input
-              aria-label="Find articles to add"
-              placeholder="Find title or author to add…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </label>
-          {searching && <p className="studio-muted">Searching…</p>}
-          {search.trim() && !searching && !results.length && (
-            <p className="studio-muted">No additional articles match.</p>
-          )}
-          {results.map((result) => (
-            <div className="studio-search-result" key={result.id}>
-              <strong>{result.title}</strong>
-              <small className="studio-muted">
-                <StatusBadge status={result.internalStatus} />{" "}
-                {wordsIn(result.content)} words
-                {result.publicationIssue &&
-                  ` · Now in ${result.publicationIssue.title || `Issue ${result.publicationIssue.issueNumber}`}, which it would leave`}
-              </small>
-              <button
-                className="btn btn-secondary"
-                disabled={busy}
-                onClick={() => void assign(result)}
-              >
-                <Plus size={13} />
-                {result.issueId ? "Move to this issue" : "Add to issue"}
-              </button>
-            </div>
-          ))}
-          {!search.trim() && !!ready?.length && (
-            <details className="studio-ready" open={openPages > 0}>
-              <summary>Approved, with no issue yet ({ready.length})</summary>
-              {ready.slice(0, 20).map((result) => (
-                <div className="studio-search-result" key={result.id}>
-                  <strong>{result.title}</strong>
-                  <small className="studio-muted">
-                    {wordsIn(result.content)} words
-                  </small>
-                  <button
-                    className="btn btn-secondary"
-                    disabled={busy}
-                    onClick={() => void assign(result)}
-                  >
-                    <Plus size={13} /> Add to issue
-                  </button>
-                </div>
-              ))}
-              {ready.length > 20 && (
-                <p className="studio-muted">Search above for the others.</p>
-              )}
-            </details>
-          )}
-          <div className="studio-article-list">
-            {view.articles.map((item) => {
-              const p = state.placements.find(
-                (value) => value.articleId === item.id,
-              );
-              return (
-                <button
-                  key={item.id}
-                  className={`studio-article ${selectedArticle === item.id ? "selected" : ""}`}
-                  onClick={() => {
-                    setSelectedArticle(item.id);
-                    setPlanView("story");
-                  }}
-                >
-                  <strong>{item.title}</strong>
-                  <span>{item.displayAuthor}</span>
-                  <span>
-                    <StatusBadge status={item.internalStatus} />{" "}
-                    {wordsIn(item.content)} words
-                  </span>
-                  <small>
-                    {p?.included === false
-                      ? "Excluded from layout"
-                      : p?.pageIds.length
-                        ? `${p.pageIds.length} page${p.pageIds.length === 1 ? "" : "s"}`
-                        : "Unplaced"}
-                    {p?.stale ? " · Stale source" : ""}
-                    {p?.locked ? " · Locked" : ""}
-                  </small>
-                </button>
-              );
-            })}
-            {!view.articles.length && (
-              <p className="studio-empty">
-                Start with the page budget and ad reservations. Add articles
-                whenever they are ready.
-              </p>
-            )}
-          </div>
-        </aside>
-        <section className="studio-panel studio-pages">
-          <div className="studio-panel-heading">
-            <h2>Issue map</h2>
-            <label>
-              Pages{" "}
-              <input
-                className="studio-number"
-                aria-label="Page budget"
-                type="number"
-                min={1}
-                max={128}
-                value={state.pageBudget}
-                onChange={(e) => {
-                  const value = Number(e.target.value);
-                  if (Number.isInteger(value) && value > 0 && value <= 128)
-                    change((s) => ({ ...s, pageBudget: value }));
-                }}
-              />
-            </label>
-          </div>
-          <label className="studio-house-style">
-            House style
-            <Combobox
-              value={state.houseStyle}
-              onChange={(houseStyle) => change((value) => ({ ...value, houseStyle }))}
-              options={[
-                { value: "ote-2025", label: "OTE 2025–26" },
-                { value: "ote-2024", label: "OTE 2024–25" },
-                { value: "classic", label: "Classic" },
-              ]}
-            />
-          </label>
-          <div className="studio-page-map">
-            {Array.from({ length: state.pageBudget }, (_, index) => {
-              const number = index + 1,
-                saved = state.pages.find((p) => p.pageNumber === number),
-                ads = state.reservations.filter((r) => r.pageNumber === number);
-              return (
-                <button
-                  key={number}
-                  className={`studio-page ${selectedPage === number ? "selected" : ""} ${saved ? "planned" : ""}`}
-                  onClick={() => setSelectedPage(number)}
-                  aria-label={`Page ${number}: ${pageLabel(number)}`}
-                >
-                  <span>
-                    {number}
-                    {saved?.locked && <LockKeyhole size={12} />}
-                  </span>
-                  <div>{pageLabel(number)}</div>
-                  {ads.length > 0 && <small>{ads.length} reserved</small>}
-                </button>
-              );
-            })}
-          </div>
-          <div className="studio-page-inspector">
-            <h3>Page {selectedPage}</h3>
-            {page && (
-              <label className="studio-check">
-                <input
-                  type="checkbox"
-                  checked={!!page.locked}
-                  onChange={(e) =>
-                    change((s) => ({
-                      ...s,
-                      pages: s.pages.map((p) =>
-                        p.id === page.id
-                          ? { ...p, locked: e.target.checked }
-                          : p,
-                      ),
-                    }))
-                  }
-                />{" "}
-                Keep this page layout
-              </label>
-            )}
-            <div className="studio-reserve-actions">
-              <button
-                className="btn btn-secondary"
-                onClick={() => addReservation("booked-ad", "quarter")}
-              >
-                <Plus size={13} /> Quarter-page ad
-              </button>
-              <button
-                className="btn btn-secondary"
-                onClick={() => addReservation("booked-ad", "bottom")}
-              >
-                Bottom ad
-              </button>
-              <button
-                className="btn btn-secondary"
-                onClick={() => addReservation("booked-ad", "side")}
-              >
-                Side ad
-              </button>
-              <button
-                className="btn btn-secondary"
-                onClick={() => addReservation("booked-ad", "vertical-half")}
-              >
-                Vertical half-page ad
-              </button>
-              <button
-                className="btn btn-secondary"
-                onClick={() => addReservation("booked-ad", "full")}
-              >
-                Full-page ad
-              </button>
-              <button
-                className="btn btn-secondary"
-                disabled={backPageReserved}
-                onClick={() => {
-                  setSelectedPage(state.pageBudget);
-                  addReservation("booked-ad", "back-page", state.pageBudget);
-                }}
-              >
-                Reserve back page for an ad
-              </button>
-              <button
-                className="btn btn-secondary"
-                onClick={() => addReservation("editorial", "quarter")}
-              >
-                Fixed feature
-              </button>
-            </div>
-            {reserved.map((reservation) => (
-              <div className="studio-reservation" key={reservation.id}>
-                <div>
-                  <strong>
-                    {reservation.kind === "booked-ad"
-                      ? "Booked advertisement"
-                      : reservation.kind === "house-ad"
-                        ? "House advertisement"
-                        : "Fixed editorial space"}
-                  </strong>
-                  <button
-                    aria-label="Remove reservation"
-                    disabled={reservation.locked}
-                    className="btn btn-ghost"
-                    onClick={() =>
-                      change((s) => ({
-                        ...s,
-                        reservations: s.reservations.filter(
-                          (r) => r.id !== reservation.id,
-                        ),
-                      }))
-                    }
-                  >
-                    <X size={14} />
-                  </button>
-                </div>
-                {!designerOpen && !reservation.locked && view.state.reservations.find(item => item.id === reservation.id)?.locked && (
-                  <p className="studio-muted">Save the unlocked reservation to choose another page.</p>
-                )}
-                {!designerOpen && !view.state.reservations.find(item => item.id === reservation.id)?.locked && (
-                  <AdPageChoices
-                    state={state}
-                    reservation={reservation}
-                    onMove={number => {
-                      const next = moveIssueAd(state, reservation.id, number);
-                      if (!next) return;
-                      change(() => next);
-                      setSelectedPage(number);
-                      setNotice("Ad moved. Save the issue and compose a new proof to check text fit.");
-                    }}
-                  />
-                )}
-                <label className="studio-field">
-                  Placeholder label
-                  <input
-                    type="text"
-                    maxLength={120}
-                    value={reservation.name ?? ""}
-                    onChange={(e) =>
-                      updateReservation(reservation.id, { name: e.target.value })
-                    }
-                  />
-                </label>
-                <div className="studio-rect">
-                  {["X", "Y", "Width", "Height"].map((label, index) => (
-                    <label key={label}>
-                      {label}
-                      <input
-                        aria-label={`Reservation ${label}`}
-                        type="number"
-                        disabled={reservation.locked}
-                        min={index < 2 ? 0 : 1}
-                        value={reservation.rect[index]}
-                        onChange={(e) => {
-                          const rect = [
-                            ...reservation.rect,
-                          ] as IssueStudioReservation["rect"];
-                          rect[index] = Number(e.target.value);
-                          updateReservation(reservation.id, { rect });
-                        }}
-                      />
-                    </label>
-                  ))}
-                </div>
-                <label className="studio-artwork-upload">
-                  Upload artwork
-                  <input
-                    type="file"
-                    accept=".png,.jpg,.jpeg,.webp,.gif,.tif,.tiff,.pdf"
-                    onChange={(event) => {
-                      void uploadReservationArtwork(
-                        reservation.id,
-                        event.target.files?.[0],
-                      );
-                      event.target.value = "";
-                    }}
-                  />
-                </label>
-                <p className="studio-muted">
-                  {reservation.artworkPath ? (
-                    <>
-                      Artwork received ·{" "}
-                      <a
-                        href={`/api/files/${reservation.artworkPath.split("/").map(encodeURIComponent).join("/")}`}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        View original artwork
-                      </a>
-                    </>
-                  ) : (
-                    "Awaiting artwork"
-                  )}
-                </p>
-                <label className="studio-check">
-                  <input
-                    type="checkbox"
-                    checked={!!reservation.locked}
-                    onChange={(e) =>
-                      updateReservation(reservation.id, {
-                        locked: e.target.checked,
-                      })
-                    }
-                  />{" "}
-                  Keep position
-                </label>
-              </div>
-            ))}
-            {!reserved.length && (
-              <p className="studio-muted">
-                Reserve space before artwork arrives. Dimensions are in points;
-                booked ads block final release until resolved.
-              </p>
-            )}
-          </div>
-        </section>
-        <aside className="studio-panel studio-inspector">
-          <button className="btn btn-ghost studio-plan-back" onClick={() => setPlanView("stories")}>
-            ← All stories
-          </button>
-          <h2>{article ? "Story choices" : "Print choices"}</h2>
-          {article && placement ? (
-            <>
-              <h3>{article.title}</h3>
-              <p className="studio-muted">
-                {
-                  (article.content || "").trim().split(/\s+/).filter(Boolean)
-                    .length
-                }{" "}
-                words · {article.displayAuthor}
-              </p>
-              <label className="studio-check">
-                <input
-                  type="checkbox"
-                  disabled={
-                    designerOpen ||
-                    !!placement.locked ||
-                    placement.pageIds.some(
-                      (id) => state.pages.find((p) => p.id === id)?.locked,
-                    )
-                  }
-                  checked={placement.included !== false}
-                  onChange={(e) =>
-                    updatePlacement(article.id, { included: e.target.checked })
-                  }
-                />{" "}
-                Include in this layout
-              </label>
-              <label className="studio-check">
-                <input
-                  type="checkbox"
-                  checked={!!placement.locked}
-                  onChange={(e) =>
-                    updatePlacement(article.id, { locked: e.target.checked })
-                  }
-                />{" "}
-                Keep story placement
-              </label>
-              <label className="studio-story-rule">
-                Planning priority
-                <Combobox
-                  disabled={!!placement.locked}
-                  value={String(placement.priority ?? 0)}
-                  onChange={(priority) => updatePlacement(article.id, { priority: Number(priority) })}
-                  options={[
-                    { value: "-1", label: "Low" },
-                    { value: "0", label: "Normal" },
-                    { value: "1", label: "High" },
-                  ]}
-                />
-              </label>
-              <label className="studio-story-rule">
-                Allowed page numbers
-                <input
-                  disabled={!!placement.locked}
-                  placeholder="Any page, or e.g. 2, 3, 4"
-                  value={allowedPageDraft}
-                  aria-invalid={!!pageRuleError}
-                  onChange={(event) => {
-                    const text = event.target.value;
-                    setAllowedPageDraft(text);
-                    const pages = text.trim()
-                      ? text.split(",").map((value) => Number(value.trim()))
-                      : [];
-                    if (
-                      pages.some(
-                        (value) =>
-                          !Number.isInteger(value) ||
-                          value < 1 ||
-                          value > state.pageBudget,
-                      ) ||
-                      new Set(pages).size !== pages.length
-                    ) {
-                      setPageRuleError(
-                        `Use distinct page numbers from 1 to ${state.pageBudget}.`,
-                      );
-                      return;
-                    }
-                    setPageRuleError("");
-                    updatePlacement(article.id, { allowedPages: pages });
-                  }}
-                />
-              </label>
-              {pageRuleError && (
-                <p className="studio-stale" role="alert">
-                  {pageRuleError}
-                </p>
-              )}
-              {placement.stale && (
-                <div className="studio-stale">
-                  The source changed after this placement was recorded.
-                  <button
-                    className="btn btn-secondary"
-                    disabled={!!placement.locked}
-                    onClick={() =>
-                      updatePlacement(article.id, {
-                        sourceRevision: placement.currentSourceRevision,
-                        stale: false,
-                      })
-                    }
-                  >
-                    Use current source
-                  </button>
-                </div>
-              )}
-              <h3>Print images</h3>
-              <p className="studio-muted">
-                Choices here belong to this issue layout. Close the designer to
-                change images, captions, or credits.
-              </p>
-              {images.map((image) => {
-                const choice = imageChoices.find(
-                  (c) => c.attachmentId === image.id,
-                );
-                return (
-                  <div className="studio-image" key={image.id}>
-                    <label className="studio-check">
-                      <input
-                        type="checkbox"
-                        disabled={designerOpen || !!placement.locked}
-                        checked={!!choice}
-                        onChange={(e) =>
-                          updatePlacement(article.id, {
-                            imageChoices: e.target.checked
-                              ? [
-                                  ...imageChoices,
-                                  {
-                                    attachmentId: image.id,
-                                    caption: image.caption || "",
-                                  },
-                                ]
-                              : imageChoices.filter(
-                                  (c) => c.attachmentId !== image.id,
-                                ),
-                          })
-                        }
-                      />
-                      {image.originalFileName}
-                    </label>
-                    {choice && (
-                      <>
-                        <label>
-                          Print caption
-                          <textarea
-                            rows={2}
-                            disabled={designerOpen || !!placement.locked}
-                            value={choice.caption ?? image.caption ?? ""}
-                            onChange={(e) =>
-                              updatePlacement(article.id, {
-                                imageChoices: imageChoices.map((c) =>
-                                  c.attachmentId === image.id
-                                    ? { ...c, caption: e.target.value }
-                                    : c,
-                                ),
-                              })
-                            }
-                          />
-                        </label>
-                        <label>
-                          Credit
-                          <input
-                            disabled={designerOpen || !!placement.locked}
-                            value={choice.credit ?? ""}
-                            onChange={(e) =>
-                              updatePlacement(article.id, {
-                                imageChoices: imageChoices.map((c) =>
-                                  c.attachmentId === image.id
-                                    ? { ...c, credit: e.target.value }
-                                    : c,
-                                ),
-                              })
-                            }
-                          />
-                        </label>
-                      </>
-                    )}
-                  </div>
-                );
-              })}
-              {!images.length && (
-                <p className="studio-muted">
-                  No photographs or graphics attached.
-                </p>
-              )}
-            </>
-          ) : (
-            <p className="studio-empty">
-              Select a story to choose its print images and preserve its
-              editorial decisions.
-            </p>
-          )}
-        </aside>
-      </fieldset>
+      {!coverOnly && tab === "plan" && (
+        <PlanView
+          view={view}
+          state={state}
+          busy={busy}
+          onChange={change}
+          onNotice={setNotice}
+          selection={selection}
+          onSelect={setSelection}
+          added={added}
+          onPlacement={updatePlacement}
+          onRuleError={setPageRuleError}
+          onAdd={addStory}
+          onTakeOut={takeOut}
+          onArtwork={(id, file) => void uploadReservationArtwork(id, file)}
+          onOpen={(next) => {
+            setFocus(next);
+            setTab("pages");
+          }}
+        />
+      )}
       </div>
       <div
         id="studio-panel-proofs"
@@ -1588,10 +813,12 @@ export function IssueStudioEditor({
                     <button
                       className="btn btn-ghost"
                       onClick={() => {
-                        if (blocker.articleId) setSelectedArticle(blocker.articleId);
-                        if (blocker.pageNumber) setSelectedPage(blocker.pageNumber);
-                        setPlanView(blocker.articleId ? "story" : "map");
-                        setTab(blocker.code === "unplaced-story" || blocker.code === "open-page" ? "pages" : "plan");
+                        const { articleId, pageNumber } = blocker, onPages = blocker.code === "unplaced-story" || blocker.code === "open-page";
+                        setFocus(onPages ? (articleId ? { room: articleId } : { page: pageNumber }) : {});
+                        if (articleId) setSelection({ kind: "story", id: articleId });
+                        else if (pageNumber) setSelection({ kind: "page", number: pageNumber });
+                        setDesignerOpen(false);
+                        setTab(onPages ? "pages" : "plan");
                       }}
                     >
                       Show
@@ -1669,8 +896,8 @@ export function IssueStudioEditor({
                 )}
               </div>
             ))}
-            <label className="studio-artwork-upload">
-              Attach edited DesignCraft document
+            <label className="btn btn-secondary studio-upload">
+              Attach an edited DesignCraft document
               <input
                 type="file"
                 accept=".designcraft"
@@ -1684,8 +911,8 @@ export function IssueStudioEditor({
       </section>
       <div className="studio-compose-bar" hidden={coverOnly}>
         <div>
-          <label className="studio-muted">
-            Printer profile JSON (optional for a draft)
+          <label className="btn btn-secondary studio-upload">
+            {printProfile ? `Printer profile: ${printProfile.name}` : "Choose a printer profile"}
             <input
               type="file"
               accept=".json,application/json"
@@ -1695,11 +922,8 @@ export function IssueStudioEditor({
               }
             />
           </label>
-          {printProfile && (
-            <p className="studio-muted">Selected: {printProfile.name}</p>
-          )}
           <p className="studio-muted">
-            Generate the editable DesignCraft document, PDF proof and preflight report for this revision.
+            Makes the editable DesignCraft document, the PDF and the print checks for the saved revision. A draft needs no printer profile.
           </p>
         </div>
         <button
