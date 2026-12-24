@@ -11,6 +11,7 @@
 import type * as app from "../app.js";
 import type * as backup from "../backup.js";
 import type * as files from "../files.js";
+import type * as issueSections from "../issueSections.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_issueStudioFiles from "../lib/issueStudioFiles.js";
 import type * as lib_store from "../lib/store.js";
@@ -34,6 +35,7 @@ declare const fullApi: ApiFromModules<{
   app: typeof app;
   backup: typeof backup;
   files: typeof files;
+  issueSections: typeof issueSections;
   "lib/auth": typeof lib_auth;
   "lib/issueStudioFiles": typeof lib_issueStudioFiles;
   "lib/store": typeof lib_store;
